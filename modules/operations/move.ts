@@ -5,6 +5,14 @@ import { utilGetAllNodes, utilTotalExtent } from '../util/util';
 import type { EntityId } from '../osm';
 import type { CreateOperation, Operation } from '../core/history';
 
+/**
+ * Distance, in meters, that a partly visible feature may extend beyond the
+ * visible map and still be moved. Chosen by us: enough to move a feature cut by
+ * the edge of the map without zooming out, too little to move a whole river or
+ * boundary.
+ */
+const MAX_METERS_OUTSIDE_VIEW = 250;
+
 export const operationMove: CreateOperation = (context, selectedIDs) => {
     var multi = (selectedIDs.length === 1 ? 'single' : 'multiple');
     var nodes = utilGetAllNodes(selectedIDs, context.graph());
@@ -23,7 +31,10 @@ export const operationMove: CreateOperation = (context, selectedIDs) => {
 
 
     operation.disabled = function() {
-        if (extent.percentContainedIn(context.map().extent()) < 0.8) {
+        const viewExtent = context.map().extent();
+        const isCutByViewEdge = viewExtent.intersects(extent) &&
+            viewExtent.padByMeters(MAX_METERS_OUTSIDE_VIEW).contains(extent);
+        if (extent.percentContainedIn(viewExtent) < 0.8 && !isCutByViewEdge) {
             return 'too_large';
         } else if (someMissing()) {
             return 'not_downloaded';
