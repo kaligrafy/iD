@@ -71,6 +71,7 @@ function isPrivateSurfaceSkip(tags) {
 export function includeIssueInChangeset(issue) {
   if (issue.type === 'help_request') return false;
   if (issue.type === 'outdated_tags' && issue.subtype === 'imprecise_surface') return false;
+  if (issue.type === 'missing_cycleway_sides') return false;
   return true;
 }
 

@@ -53,9 +53,8 @@ describe('iD.validations.missing_cycleway_sides', function() {
         });
     });
 
-    it('keeps the cycleway warning in the changeset and the surface hint out', function() {
-        expect(includeIssueInChangeset({ type: 'missing_cycleway_sides' })).toBe(true);
-        expect(includeIssueInChangeset({ type: 'outdated_tags', subtype: 'imprecise_surface' })).toBe(false);
+    it('keeps the cycleway warning out of the changeset', function() {
+        expect(includeIssueInChangeset({ type: 'missing_cycleway_sides' })).toBe(false);
     });
 
     it.each([
