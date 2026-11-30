@@ -394,6 +394,41 @@
                 "add": "Draw every way preset",
                 "description": "Draws one {length} m segment per line preset, {spacing} m apart, in the open ocean, to check map colors and styles. Undo it before saving.",
                 "annotation": "Drew the preset gallery ({n} ways)."
+            },
+            "completeness_zones": {
+                "title": "Completeness zones",
+                "draw": "Draw a zone",
+                "draw_description": "Click the vertices of the zone, Return to close it, Backspace to remove the last vertex, Delete to abandon. A zone is never uploaded to OSM.",
+                "empty": "No zone yet.",
+                "zone": "Zone of {date}",
+                "area": "Area: {area} km²",
+                "zoom": "Zoom",
+                "delete": "Delete",
+                "delete_confirm": "Delete this zone and its certifications?",
+                "tasks": {
+                    "align_roads": "Align roads",
+                    "lanes_transitions": "Lanes and transitions",
+                    "sidewalks": "Sidewalks",
+                    "footways": "Footways",
+                    "footways_commercial": "Commercial footpaths",
+                    "footways_residential_4_plus": "Residential footpaths, 4+ dwellings",
+                    "footways_residential_3_or_less": "Residential footpaths, 3 dwellings or fewer",
+                    "tracks": "Tracks",
+                    "cycleways": "Cycleways",
+                    "buildings_non_residential": "Non-residential buildings",
+                    "buildings_residential_4_plus": "Residential buildings, 4+ dwellings",
+                    "buildings_residential_3_or_less": "Residential buildings, 3 dwellings or fewer",
+                    "driveways_commercial": "Commercial driveways",
+                    "driveways_residential_4_plus": "Residential driveways, 4+ dwellings",
+                    "driveways_residential_3_or_less": "Residential driveways, 3 dwellings or fewer"
+                },
+                "complete": "Certify complete",
+                "reopen": "Reopen",
+                "completed_on": "Complete since {date}",
+                "to_do": "To complete",
+                "unsaved": "Upload your changes for this task in the zone before certifying it.",
+                "not_loaded": "Part of the zone is not loaded: zoom out until all of it is.",
+                "export": "Export the zones (GeoJSON)"
             }
         },
         "preferences": {

@@ -7204,3 +7204,53 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     background: #c82333 !important;
     border-color: #bd2130 !important;
 }
+
+/* Completeness zones (fork) */
+.layer-completeness-zones path {
+    fill: none;
+    stroke: #e0e;
+    stroke-width: 4;
+    stroke-dasharray: 8, 6;
+    pointer-events: none;
+}
+/* An invisible band along each outline takes the clicks, the inside does not */
+.layer-completeness-zones path.completeness-zone-target {
+    stroke: transparent;
+    stroke-width: 14;
+    stroke-dasharray: none;
+    pointer-events: stroke;
+    cursor: pointer;
+}
+.ideditor:not(.mode-browse):not(.mode-select) .layer-completeness-zones path.completeness-zone-target {
+    pointer-events: none;
+}
+.layer-completeness-zones path.partial {
+    stroke: #f90;
+}
+.layer-completeness-zones path.complete {
+    stroke: #3c3;
+}
+.layer-completeness-zones path.completeness-zone-draft {
+    stroke: #ff0;
+    stroke-dasharray: none;
+}
+.completeness-zones-container .completeness-zones-list li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.completeness-zones-container .completeness-zones-list label {
+    flex: 1;
+}
+.completeness-zone-tasks li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
+}
+.completeness-zone-tasks .completeness-zone-task-name {
+    flex: 1;
+}
+.completeness-zone-tasks li.complete .completeness-zone-task-status {
+    color: #3c3;
+}
