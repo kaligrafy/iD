@@ -1,6 +1,7 @@
 import { t } from '../../core/localizer';
 import { uiPane } from '../pane';
 
+import { uiSectionCompletenessZones } from '../sections/completeness_zones';
 import { uiSectionDataLayers } from '../sections/data_layers';
 import { uiSectionLenses } from '../sections/lenses';
 import { uiSectionMapFeatures } from '../sections/map_features';
@@ -20,6 +21,7 @@ export function uiPaneMapData(context) {
             uiSectionPhotoOverlays(context),
             uiSectionMapStyleOptions(context),
             uiSectionLenses(context),
+            uiSectionCompletenessZones(context),
             uiSectionPresetGallery(context),
             uiSectionMapFeatures(context)
         ]);

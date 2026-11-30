@@ -394,6 +394,41 @@
                 "add": "Dessiner tous les presets de ways",
                 "description": "Dessine un segment de {length} m par preset de ligne, espacés de {spacing} m, en plein océan, pour vérifier les couleurs et les styles. Annulez avant d’enregistrer.",
                 "annotation": "Galerie de presets dessinée ({n} ways)."
+            },
+            "completeness_zones": {
+                "title": "Zones de complétude",
+                "draw": "Dessiner une zone",
+                "draw_description": "Clique les sommets de la zone, Entrée pour la fermer, Retour arrière pour retirer le dernier sommet, Suppr pour abandonner. Une zone n'est jamais envoyée à OSM.",
+                "empty": "Aucune zone.",
+                "zone": "Zone du {date}",
+                "area": "Superficie: {area} km²",
+                "zoom": "Centrer",
+                "delete": "Supprimer",
+                "delete_confirm": "Supprimer cette zone et ses certifications?",
+                "tasks": {
+                    "align_roads": "Aligner rues",
+                    "lanes_transitions": "Voies et transitions",
+                    "sidewalks": "Trottoirs",
+                    "footways": "Sentiers",
+                    "footways_commercial": "Chemins piéton com.",
+                    "footways_residential_4_plus": "Chemins piéton rés. 4 log. et +",
+                    "footways_residential_3_or_less": "Chemins piéton rés. 3 log. et -",
+                    "tracks": "Pistes",
+                    "cycleways": "Pistes cyclables",
+                    "buildings_non_residential": "Bâtiments non rés.",
+                    "buildings_residential_4_plus": "Bâtiments rés. 4 log. et +",
+                    "buildings_residential_3_or_less": "Bâtiments rés. 3 log. et -",
+                    "driveways_commercial": "Allées com.",
+                    "driveways_residential_4_plus": "Allées rés. 4 log. et +",
+                    "driveways_residential_3_or_less": "Allées rés. 3 log. et -"
+                },
+                "complete": "Certifier complète",
+                "reopen": "Rouvrir",
+                "completed_on": "Complète depuis le {date}",
+                "to_do": "À compléter",
+                "unsaved": "Envoie tes modifications pour cette tâche dans la zone avant de la certifier.",
+                "not_loaded": "Une partie de la zone n'est pas chargée: dézoome jusqu'à la voir en entier.",
+                "export": "Exporter les zones (GeoJSON)"
             }
         },
         "preferences": {
