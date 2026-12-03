@@ -278,7 +278,7 @@ export function applyCustomFields(presetManager) {
     customizeCyclewaySidewalk(presetManager);
     customizeLanduseFlats(presetManager);
     customizeBuildingLevels(presetManager);
-    customizeBusStopBench(presetManager);
+    customizeTransitStopAmenities(presetManager);
     setCycleFootPathDefaultSurface(presetManager);
     setCarHighwayDefaultSurface(presetManager);
     setEmergencyAccessDefaultTags(presetManager);
@@ -744,33 +744,55 @@ function customizeBuildingLevels(presetManager) {
     });
 }
 
-const BENCH_FIELD = 'bench';
-const TRANSIT_PLATFORM_PRESET = 'public_transport/platform_point';
+/** Stop amenity checks always shown on transit platform points, in this order. */
+const TRANSIT_STOP_AMENITY_FIELDS = ['shelter', 'bench', 'bin'];
 
 /**
- * Move `bench` into default fields on transit platform presets (v5 parity).
- * Upstream keeps it in moreFields; bus/trolley/etc. stops inherit `{public_transport/platform_point}`.
+ * Whether the preset is a transit stop drawn as a point (bus stop, tram stop, ...).
+ *
+ * @param {{ tags?: Object, geometry?: string[] }} preset - a preset or a category of the collection
+ * @returns {boolean}
+ */
+function isTransitPlatformPointPreset(preset) {
+    return !!preset.tags && preset.tags.public_transport === 'platform'
+        && !!preset.geometry && preset.geometry.indexOf('point') !== -1;
+}
+
+/**
+ * Move the stop amenity fields into the default fields, together, where `shelter`
+ * (the first of them in upstream) is listed; appended when none is listed.
+ * Upstream keeps `bench` and `bin` in moreFields. Idempotent, since presets may
+ * share the same field arrays.
  *
  * @param {string[]} fields
  * @param {string[]} moreFields
  */
-function promoteBenchField(fields, moreFields) {
-    removeField(fields, BENCH_FIELD);
-    removeField(moreFields, BENCH_FIELD);
+function promoteTransitStopAmenityFields(fields, moreFields) {
+    const listedIndexes = TRANSIT_STOP_AMENITY_FIELDS
+        .map(fieldID => fields.indexOf(fieldID))
+        .filter(index => index !== -1);
+    const insertAt = listedIndexes.length ? Math.min(...listedIndexes) : fields.length;
 
-    const shelterIndex = fields.indexOf('shelter');
-    const insertAt = shelterIndex === -1 ? fields.length : shelterIndex + 1;
-    fields.splice(insertAt, 0, BENCH_FIELD);
+    TRANSIT_STOP_AMENITY_FIELDS.forEach(fieldID => {
+        removeField(fields, fieldID);
+        removeField(moreFields, fieldID);
+    });
+    fields.splice(insertAt, 0, ...TRANSIT_STOP_AMENITY_FIELDS);
 }
 
 /**
- * Show the `bench` check on bus stops and other transit platform points.
+ * Show the `shelter`, `bench` and `bin` checks on bus stops and other transit
+ * platform points. The loaded schema lists the fields of each preset literally
+ * (its `{preset}` references are expanded at build time), so each preset is
+ * changed. The NSI operator presets (STM, RTC, ...) are built later from the
+ * field lists of these presets, so they show the same fields.
  *
  * @param {Object} presetManager - the preset system (`presetManager`)
  */
-function customizeBusStopBench(presetManager) {
-    const preset = presetManager.item(TRANSIT_PLATFORM_PRESET);
-    if (!preset) return;
-    promoteBenchField(preset.originalFields, preset.originalMoreFields);
+function customizeTransitStopAmenities(presetManager) {
+    presetManager.collection.forEach(preset => {
+        if (!isTransitPlatformPointPreset(preset)) return;
+        promoteTransitStopAmenityFields(preset.originalFields, preset.originalMoreFields);
+    });
 }
 
