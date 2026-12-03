@@ -1,6 +1,20 @@
 import {
+    COMPLETENESS_REGIONS_PREF,
+    addCompletenessRegion,
+    getCompletenessRegions,
+    randomPointInRegion,
+    randomZoneRequiresHighway,
+    randomZoneSizeMeters,
+    rectangleAround,
+    regionRingsOf,
+    removeCompletenessRegion,
+    zoneHoldsFeatures
+} from '../../core/completeness_regions';
+import type { CompletenessRegion } from '../../core/completeness_regions';
+import {
     COMPLETENESS_ZONE_AREA_DECIMALS,
     COMPLETENESS_TASKS,
+    addCompletenessZone,
     COMPLETENESS_ZONES_PREF,
     SELECTED_COMPLETENESS_ZONE_PREF,
     completeCompletenessTask,
@@ -14,15 +28,28 @@ import {
     setSelectedCompletenessZone
 } from '../../core/completeness_zones';
 import type { CompletenessTask, CompletenessZone } from '../../core/completeness_zones';
+import { coreGraph } from '../../core/graph';
 import { localizer, t } from '../../core/localizer';
 import { prefs } from '../../core/preferences';
+import { geoExtent } from '../../geo/extent';
 import { geoOffsetToMeters } from '../../geo/geo';
+import type { Vec2 } from '../../geo/vector';
+import type { OsmEntity } from '../../osm';
+import { utilDisplayName } from '../../util';
 import { modeDrawCompletenessZone } from '../../modes/draw_completeness_zone';
 import { uiSection } from '../section';
 
 const FLASH_DURATION_MS = 6000;
 const EXPORT_FILE_NAME = 'completeness-zones.geojson';
 const SECTION_ID = 'map-data-completeness-zones';
+/** Random zones drawn in a region before giving up, each one loading its data from the OSM API (chosen by us) */
+const MAX_RANDOM_ZONE_ATTEMPTS = 20;
+/**
+ * Size of the area loaded around a random zone, in zone sizes: the OSM API returns the ways
+ * with a node in the box, so a box larger than the zone also catches the long segments that
+ * cross the zone without a node in it.
+ */
+const RANDOM_ZONE_LOAD_FACTOR = 3;
 
 /**
  * Map data section of the completeness zones (fork): draw a zone, select one, certify each of
@@ -81,6 +108,115 @@ export function uiSectionCompletenessZones(context: any) {
         if (window.confirm(t('map_data.completeness_zones.delete_confirm'))) removeCompletenessZone(zone.id);
     }
 
+    /** Entities of an OSM API call, outside the editing graph. */
+    function loadEntities(path: string): Promise<OsmEntity[]> {
+        return new Promise((resolve, reject) => {
+            context.connection().loadFromAPI(path, (error: Error | null, entities: OsmEntity[]) => {
+                if (error) reject(error);
+                else resolve(entities);
+            }, { skipSeen: false });
+        });
+    }
+
+    /** The selected feature with its nodes and members, loaded from OSM when the graph misses some. */
+    async function selectedFeatureGraph(id: string): Promise<coreGraph> {
+        const graph = context.graph();
+        const entity = graph.entity(id);
+        if (entity.type !== 'relation' || entity.isComplete(graph)) return graph;
+        const entities: OsmEntity[] = await new Promise((resolve, reject) => {
+            context.connection().loadEntity(id, (error: Error | null, result: { data: OsmEntity[] }) => {
+                if (error) reject(error);
+                else resolve(result.data);
+            });
+        });
+        return new coreGraph(entities);
+    }
+
+    /** Copy the selected area, multipolygon or boundary as a region. */
+    async function addSelectedRegion() {
+        const ids = context.selectedIDs();
+        if (ids.length !== 1 || !['w', 'r'].includes(ids[0][0])) {
+            flash('select_region');
+            return;
+        }
+        try {
+            const graph = await selectedFeatureGraph(ids[0]);
+            const entity = graph.entity(ids[0]);
+            const rings = regionRingsOf(entity, graph);
+            if (!rings.length) {
+                flash('select_region');
+                return;
+            }
+            addCompletenessRegion({ id: entity.id, name: utilDisplayName(entity) || entity.id, rings });
+        } catch (error) {
+            console.error(error);
+            flash('load_failed');
+        }
+    }
+
+    /**
+     * Whether a random zone holds OSM features, loaded from the API around it.
+     * @param ring - the zone
+     * @param center - its centre
+     */
+    async function holdsFeatures(ring: Vec2[], center: Vec2): Promise<boolean> {
+        const { width, height } = randomZoneSizeMeters();
+        const box = rectangleAround(center, width * RANDOM_ZONE_LOAD_FACTOR, height * RANDOM_ZONE_LOAD_FACTOR);
+        const entities = await loadEntities('/api/0.6/map.json?bbox=' + geoExtent(box[0], box[2]).toParam());
+        return zoneHoldsFeatures(ring, entities, randomZoneRequiresHighway());
+    }
+
+    /**
+     * Draw a random zone of the size set in the preferences, centred in the region, that holds
+     * OSM features (a highway, when the preference asks for one); select it and zoom to it.
+     */
+    async function addRandomZone(region: CompletenessRegion, button: HTMLButtonElement) {
+        const { width, height } = randomZoneSizeMeters();
+        button.disabled = true;
+        try {
+            for (let attempt = 0; attempt < MAX_RANDOM_ZONE_ATTEMPTS; attempt++) {
+                const center = randomPointInRegion(region);
+                if (!center) break;
+                const ring = rectangleAround(center, width, height);
+                if (await holdsFeatures(ring, center)) {
+                    const zone = addCompletenessZone(ring);
+                    context.map().zoomToEase(completenessZoneExtent(zone));
+                    return;
+                }
+            }
+            flash('no_random_zone');
+        } catch (error) {
+            console.error(error);
+            flash('load_failed');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function renderRegions(container: any) {
+        container.append('h4').call(t.append('map_data.completeness_zones.regions'));
+        container.append('button')
+            .attr('class', 'button completeness-regions-add')
+            .on('click', addSelectedRegion)
+            .call(t.append('map_data.completeness_zones.add_region'));
+        container.append('div')
+            .attr('class', 'editing-option-description')
+            .call(t.append('map_data.completeness_zones.add_region_description'));
+        const items = container.append('ul').attr('class', 'layer-list completeness-regions-list')
+            .selectAll('li').data(getCompletenessRegions()).enter().append('li');
+        items.append('span')
+            .attr('class', 'completeness-region-name')
+            .text((region: CompletenessRegion) => region.name);
+        items.append('button')
+            .attr('class', 'button completeness-region-random')
+            .on('click', function(this: HTMLButtonElement, _event: Event, region: CompletenessRegion) { addRandomZone(region, this); })
+            .call(t.append('map_data.completeness_zones.random_zone'));
+        items.append('button')
+            .attr('class', 'button completeness-region-delete')
+            .on('click', (_event: Event, region: CompletenessRegion) => removeCompletenessRegion(region.id))
+            .call(t.append('map_data.completeness_zones.delete'));
+    }
+
     function renderDisclosureContent(selection: any) {
         let container = selection.selectAll('.completeness-zones-container').data([0]);
         container = container.enter().append('div').attr('class', 'completeness-zones-container').merge(container);
@@ -93,7 +229,9 @@ export function uiSectionCompletenessZones(context: any) {
         container.append('div')
             .attr('class', 'editing-option-description')
             .call(t.append('map_data.completeness_zones.draw_description'));
+        renderRegions(container);
 
+        container.append('h4').call(t.append('map_data.completeness_zones.zones'));
         const zones = getCompletenessZones();
         if (!zones.length) {
             container.append('div').attr('class', 'editing-option-description').call(t.append('map_data.completeness_zones.empty'));
@@ -175,6 +313,7 @@ export function uiSectionCompletenessZones(context: any) {
 
     context.layers().layer('completeness-zones').onZoneClick(reveal);
     prefs.onChange(COMPLETENESS_ZONES_PREF, section.reRender);
+    prefs.onChange(COMPLETENESS_REGIONS_PREF, section.reRender);
     prefs.onChange(SELECTED_COMPLETENESS_ZONE_PREF, section.reRender);
 
     return section;

@@ -454,10 +454,25 @@
                 "to_do": "To complete",
                 "unsaved": "Upload your changes for this task in the zone before certifying it.",
                 "not_loaded": "Part of the zone is not loaded: zoom out until all of it is.",
-                "export": "Export the zones (GeoJSON)"
+                "export": "Export the zones (GeoJSON)",
+                "zones": "Zones",
+                "regions": "Regions of random zones",
+                "add_region": "Add the selected area as a region",
+                "add_region_description": "Select an area, a multipolygon or a boundary (an administrative region, ...), then add it: each region draws random zones of the size set in the preferences.",
+                "random_zone": "Random zone",
+                "select_region": "Select one area, multipolygon or boundary first.",
+                "load_failed": "The OSM data could not be loaded. Try again.",
+                "no_random_zone": "No random zone holding OSM features was found in this region. Try again."
             }
         },
         "preferences": {
+            "completeness_zones": {
+                "title": "Random completeness zones",
+                "width": "Width (east-west), in metres",
+                "height": "Height (north-south), in metres",
+                "requires_highway": "At least one highway in a random zone",
+                "requires_highway_description": "Unchecked, any OSM feature that touches or crosses the zone is enough. A zone with nothing in it (water, woods) is always drawn again."
+            },
             "editing": {
                 "dense": {
                     "title": "Compact feature editor",
