@@ -7270,6 +7270,12 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     display: block;
     margin-bottom: 8px;
 }
+.completeness-zone-preferences .completeness-zone-requirement-title {
+    margin: 4px 0;
+}
+.completeness-zone-preferences .display-control.completeness-zone-requirement {
+    margin-bottom: 4px;
+}
 .completeness-zone-preferences input[type='number'] {
     display: block;
     width: 8em;

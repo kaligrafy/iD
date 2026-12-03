@@ -465,7 +465,7 @@
                 "random_zone": "Zone aléatoire",
                 "select_region": "Sélectionne d'abord une seule surface, un multipolygone ou une limite.",
                 "load_failed": "Les données OSM n'ont pas pu être chargées. Réessaie.",
-                "no_random_zone": "Aucune zone aléatoire contenant des objets OSM n'a été trouvée dans cette région. Réessaie."
+                "no_random_zone": "Aucune zone aléatoire contenant les objets exigés dans les préférences n'a été trouvée dans cette région. Réessaie."
             }
         },
         "preferences": {
@@ -473,8 +473,16 @@
                 "title": "Zones de complétude aléatoires",
                 "width": "Largeur (est-ouest), en mètres",
                 "height": "Hauteur (nord-sud), en mètres",
-                "requires_highway": "Au moins un highway dans une zone aléatoire",
-                "requires_highway_description": "Décochée, n'importe quel objet OSM qui touche ou croise la zone suffit. Une zone vide (eau, forêt) est toujours tirée de nouveau."
+                "requirement": {
+                    "title": "Une zone aléatoire contient au moins",
+                    "street": "une rue (pas une autoroute, une voie de service, une piste ou un sentier)",
+                    "cycleway": "une piste cyclable",
+                    "footway": "un sentier piéton, un chemin, un escalier ou une rue piétonne",
+                    "highway": "une route, un sentier ou une piste",
+                    "railway": "une voie ferrée",
+                    "any": "un objet OSM (complètement aléatoire)",
+                    "description": "Une voie compte quand elle touche ou croise la zone. Une zone vide (eau, forêt) est toujours tirée de nouveau."
+                }
             },
             "editing": {
                 "dense": {
