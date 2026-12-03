@@ -527,6 +527,18 @@
                 "connected_to_hidden": {
                     "single": "This can't be disconnected from roads because it is connected to a hidden feature.",
                     "multiple": "These can't be disconnected from roads because they are connected to a hidden feature."
+                },
+                "too_large": {
+                    "single": "This can't be disconnected from roads because it is too large to download the data around it.",
+                    "multiple": "These can't be disconnected from roads because they are too large to download the data around them."
+                },
+                "no_roads": {
+                    "single": "This area is not connected to any road or railway.",
+                    "multiple": "These areas are not connected to any road or railway."
+                },
+                "loading": {
+                    "one": "Downloading 1 data tile, then disconnecting from roads…",
+                    "other": "Downloading {n} data tiles, then disconnecting from roads…"
                 }
             }
         },

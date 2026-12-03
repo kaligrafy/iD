@@ -35,7 +35,20 @@ describe('iD.operationDisconnectRoads', function () {
                 ]
             })
         ]);
-        return { graph: () => graph };
+        return { graph: () => graph, connection: () => undefined, inIntro: () => false };
+    }
+
+    /** OSM service whose data is loaded where `isLoaded` says, and whose tile requests are recorded */
+    function dataService(isLoaded) {
+        const service = {
+            listeners: {},
+            requested: [],
+            tileZoom: () => 16,
+            isDataLoaded: (loc) => isLoaded(loc),
+            loadTile: (tile, callback) => service.requested.push({ tile, callback }),
+            on: (type, listener) => { service.listeners[type] = listener; }
+        };
+        return service;
     }
 
     const cases = [
@@ -60,6 +73,105 @@ describe('iD.operationDisconnectRoads', function () {
     it.each(cases)('available for $description: $expected', function ({ gluedTags, relationTags, selectedIDs, expected }) {
         const operation = iD.operationDisconnectRoads(contextWith(gluedTags, relationTags), selectedIDs);
         expect(operation.available()).toBe(expected);
+    });
+
+    describe('with data not downloaded around the area', function () {
+        //  `field` touches no loaded road; `road` is in a tile still to download.
+        //  `river` spans more than 64 data tiles.
+        const FIELD = [[0, 0], [0.002, 0], [0.002, 0.002], [0, 0.002]];
+        const RIVER = [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]];
+
+        function contextWithField(service) {
+            const corners = (prefix, locs) => locs.map((loc, index) => new iD.osmNode({ id: prefix + index, loc }));
+            const field = new iD.osmWay({ id: 'field', nodes: ['f0', 'f1', 'f2', 'f3', 'f0'], tags: { landuse: 'farmland' } });
+            const river = new iD.osmWay({ id: 'river', nodes: ['r0', 'r1', 'r2', 'r3', 'r0'], tags: { natural: 'water' } });
+            let graph = new iD.coreGraph([...corners('f', FIELD), ...corners('r', RIVER), field, river]);
+            const flash = Object.assign(() => {}, { iconName: () => flash, iconClass: () => flash, label: () => flash });
+            return {
+                graph: () => graph,
+                connection: () => service,
+                inIntro: () => false,
+                hasHiddenConnections: () => false,
+                history: () => ({ merge: (entities) => { graph = graph.replace(entities[0]); } }),
+                perform: (action) => { graph = action(graph); },
+                validator: () => ({ validate: () => {} }),
+                ui: () => ({ flash })
+            };
+        }
+
+        it('is available for an area touching no loaded road', function () {
+            const operation = iD.operationDisconnectRoads(contextWithField(dataService(() => false)), ['field']);
+
+            expect(operation.available()).toBe(true);
+            expect(operation.disabled()).toBe(false);
+        });
+
+        it('is not available for an area touching no road, with the data around it loaded', function () {
+            const operation = iD.operationDisconnectRoads(contextWithField(dataService(() => true)), ['field']);
+
+            expect(operation.available()).toBe(false);
+        });
+
+        it('is disabled for an area spanning more than 64 data tiles', function () {
+            const operation = iD.operationDisconnectRoads(contextWithField(dataService(() => false)), ['river']);
+
+            expect(operation.disabled()).toBe('too_large');
+        });
+
+        it('downloads the missing data tiles, then disconnects from the roads they hold', function () {
+            let loaded = false;
+            const service = dataService(() => loaded);
+            const context = contextWithField(service);
+            const operation = iD.operationDisconnectRoads(context, ['field']);
+
+            operation();
+            expect(service.requested.length).toBe(1);
+            expect(context.graph().hasEntity('road')).toBeUndefined();
+
+            // The tile holds a road along the south edge of the field
+            service.requested[0].callback(null, { data: [new iD.osmWay({ id: 'road', nodes: ['f0', 'f1'], tags: { highway: 'residential' } })] });
+            loaded = true;
+            service.listeners['loaded.disconnect-roads']();
+
+            const graph = context.graph();
+            expect(graph.entity('road').nodes).toEqual(['f0', 'f1']);
+            expect(graph.entity('field').nodes.filter((id) => id === 'f0' || id === 'f1')).toEqual([]);
+            expect(service.listeners['loaded.disconnect-roads']).toBeNull();
+        });
+
+        it('changes nothing when the downloaded tiles hold no road glued to the area', function () {
+            let loaded = false;
+            const service = dataService(() => loaded);
+            const context = contextWithField(service);
+            context.perform = vi.fn();
+            const operation = iD.operationDisconnectRoads(context, ['field']);
+
+            operation();
+            service.requested[0].callback(null, { data: [new iD.osmNode({ id: 'tree', loc: [0.001, 0.001], tags: { natural: 'tree' } })] });
+            loaded = true;
+            service.listeners['loaded.disconnect-roads']();
+
+            expect(context.graph().hasEntity('tree')).toBeDefined();
+            expect(context.perform).not.toHaveBeenCalled();
+        });
+
+        it('is disabled for a multipolygon with member ways not downloaded, and downloads them', function () {
+            const context = { ...contextWith({}, { landuse: 'commercial' }), connection: () => dataService(() => true), loadEntity: vi.fn() };
+            const operation = iD.operationDisconnectRoads(context, ['multipolygon']);
+
+            expect(operation.disabled()).toBe('not_downloaded');
+            expect(context.loadEntity).toHaveBeenCalledWith('multipolygon', expect.any(Function));
+        });
+
+        it('requests again the tiles still missing once no request is left', function () {
+            const service = dataService(() => false);
+            const operation = iD.operationDisconnectRoads(contextWithField(service), ['field']);
+
+            operation();
+            service.listeners['loaded.disconnect-roads']();
+
+            expect(service.requested.length).toBe(2);
+        });
     });
 
     it('relates to the nodes shared with the road', function () {
