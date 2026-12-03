@@ -1,17 +1,19 @@
 import {
     RANDOM_ZONE_HEIGHT_PREF,
-    RANDOM_ZONE_REQUIRES_HIGHWAY_PREF,
+    RANDOM_ZONE_REQUIREMENTS,
+    RANDOM_ZONE_REQUIREMENT_PREF,
     RANDOM_ZONE_WIDTH_PREF,
-    randomZoneRequiresHighway,
+    randomZoneRequirement,
     randomZoneSizeMeters
 } from '../../core/completeness_regions';
+import type { RandomZoneRequirement } from '../../core/completeness_regions';
 import { t } from '../../core/localizer';
 import { prefs } from '../../core/preferences';
 import { uiSection } from '../section';
 
 /**
  * Preferences of the random completeness zones (fork): their width and height in metres, and
- * whether a random zone must hold a highway, else any OSM feature.
+ * what a random zone must hold, one choice among the requirements.
  * @param context - the iD application context
  * @returns the section
  */
@@ -48,17 +50,22 @@ export function uiSectionCompletenessZonePreferences(context: any) {
                 .on('change', (event: Event) => setSize(key, (event.target as HTMLInputElement).value));
         });
 
-        const highway = container.append('label').attr('class', 'display-control');
-        highway.append('input')
-            .attr('type', 'checkbox')
-            .property('checked', randomZoneRequiresHighway())
-            .on('change', (event: Event) => {
-                prefs(RANDOM_ZONE_REQUIRES_HIGHWAY_PREF, (event.target as HTMLInputElement).checked ? 'true' : 'false');
-            });
-        highway.call(t.append('preferences.completeness_zones.requires_highway'));
+        container.append('div')
+            .attr('class', 'completeness-zone-requirement-title')
+            .call(t.append('preferences.completeness_zones.requirement.title'));
+        const selected = randomZoneRequirement();
+        RANDOM_ZONE_REQUIREMENTS.forEach((requirement: RandomZoneRequirement) => {
+            const control = container.append('label').attr('class', 'display-control completeness-zone-requirement');
+            control.append('input')
+                .attr('type', 'radio')
+                .attr('name', 'completeness-zone-requirement')
+                .property('checked', requirement === selected)
+                .on('change', () => prefs(RANDOM_ZONE_REQUIREMENT_PREF, requirement));
+            control.call(t.append('preferences.completeness_zones.requirement.' + requirement));
+        });
         container.append('div')
             .attr('class', 'editing-option-description')
-            .call(t.append('preferences.completeness_zones.requires_highway_description'));
+            .call(t.append('preferences.completeness_zones.requirement.description'));
     }
 
     return section;

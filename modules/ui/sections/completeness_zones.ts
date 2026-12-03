@@ -3,7 +3,7 @@ import {
     addCompletenessRegion,
     getCompletenessRegions,
     randomPointInRegion,
-    randomZoneRequiresHighway,
+    randomZoneRequirement,
     randomZoneSizeMeters,
     rectangleAround,
     regionRingsOf,
@@ -163,7 +163,7 @@ export function uiSectionCompletenessZones(context: any) {
         const { width, height } = randomZoneSizeMeters();
         const box = rectangleAround(center, width * RANDOM_ZONE_LOAD_FACTOR, height * RANDOM_ZONE_LOAD_FACTOR);
         const entities = await loadEntities('/api/0.6/map.json?bbox=' + geoExtent(box[0], box[2]).toParam());
-        return zoneHoldsFeatures(ring, entities, randomZoneRequiresHighway());
+        return zoneHoldsFeatures(ring, entities, randomZoneRequirement());
     }
 
     /**

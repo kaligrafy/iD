@@ -5,6 +5,7 @@ import { geoPathHasIntersections, geoPointInPolygon } from '../geo/geom';
 import { geoVecEqual } from '../geo/vector';
 import type { Vec2 } from '../geo/vector';
 import type { OsmEntity } from '../osm';
+import { RAILWAY_TRACKS } from './completeness_zones';
 
 /**
  * Regions of the completeness zones (fork): areas copied from OSM (a closed way, a multipolygon
@@ -14,10 +15,10 @@ import type { OsmEntity } from '../osm';
 
 /** Preference holding the regions, as JSON. */
 export const COMPLETENESS_REGIONS_PREF = 'completeness-regions';
-/** Preferences of the random zones: width (east-west) and height (north-south) in metres, and the highway check. */
+/** Preferences of the random zones: width (east-west) and height (north-south) in metres, and what they must hold. */
 export const RANDOM_ZONE_WIDTH_PREF = 'completeness-random-zone-width';
 export const RANDOM_ZONE_HEIGHT_PREF = 'completeness-random-zone-height';
-export const RANDOM_ZONE_REQUIRES_HIGHWAY_PREF = 'completeness-random-zone-requires-highway';
+export const RANDOM_ZONE_REQUIREMENT_PREF = 'completeness-random-zone-requirement';
 /** Size of a random zone when the preference is not set or not valid, in metres (chosen by us: a few blocks of a city) */
 export const DEFAULT_RANDOM_ZONE_SIZE_METERS = 500;
 /** Decimals kept for the coordinates of a region: 1e-6 degree is about 0.1 m, and keeps the preference small */
@@ -104,9 +105,37 @@ export function randomZoneSizeMeters(): { width: number; height: number } {
     return { width: read(RANDOM_ZONE_WIDTH_PREF), height: read(RANDOM_ZONE_HEIGHT_PREF) };
 }
 
-/** Whether a random zone must hold a highway; on unless the preference is `false`. */
-export function randomZoneRequiresHighway(): boolean {
-    return prefs(RANDOM_ZONE_REQUIRES_HIGHWAY_PREF) !== 'false';
+/**
+ * What a random zone must hold: a street, a cycleway, a footway, any highway (road, path or
+ * track), a railway, or any OSM feature (`any`).
+ */
+export const RANDOM_ZONE_REQUIREMENTS = ['street', 'cycleway', 'footway', 'highway', 'railway', 'any'] as const;
+export type RandomZoneRequirement = typeof RANDOM_ZONE_REQUIREMENTS[number];
+const DEFAULT_RANDOM_ZONE_REQUIREMENT: RandomZoneRequirement = 'highway';
+
+/**
+ * Streets of a neighbourhood and arterials, without motorways and their links, which have
+ * neither sidewalks nor entrances; service roads and tracks are not streets either.
+ */
+const STREET_HIGHWAYS = new Set([
+    'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street',
+    'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'
+]);
+const FOOTWAY_HIGHWAYS = new Set(['footway', 'path', 'steps', 'pedestrian']);
+
+/** Tags of the ways that meet each requirement but `any`, which any node or way meets. */
+const REQUIRED_WAY_TAGS: Record<Exclude<RandomZoneRequirement, 'any'>, (tags: Record<string, string>) => boolean> = {
+    street: (tags) => STREET_HIGHWAYS.has(tags.highway),
+    cycleway: (tags) => tags.highway === 'cycleway',
+    footway: (tags) => FOOTWAY_HIGHWAYS.has(tags.highway),
+    highway: (tags) => tags.highway !== undefined,
+    railway: (tags) => RAILWAY_TRACKS.has(tags.railway)
+};
+
+/** What a random zone must hold, from the preferences; a highway when not set or not valid. */
+export function randomZoneRequirement(): RandomZoneRequirement {
+    const value = prefs(RANDOM_ZONE_REQUIREMENT_PREF);
+    return RANDOM_ZONE_REQUIREMENTS.find((requirement) => requirement === value) ?? DEFAULT_RANDOM_ZONE_REQUIREMENT;
 }
 
 /** Draws of a point in the bounding box of a region before giving up, for regions much smaller than their box */
@@ -155,14 +184,14 @@ export function rectangleAround(center: Vec2, widthMeters: number, heightMeters:
 }
 
 /**
- * Whether OSM features touch or cross a zone: a node inside it, or a way with a node inside it
- * or crossing its edge. A polygon that holds the whole zone does not count, so that a zone in
- * the middle of a lake or a wood holds nothing.
+ * Whether OSM features meeting a requirement touch or cross a zone: a node inside it, or a way
+ * with a node inside it or crossing its edge. A polygon that holds the whole zone does not
+ * count, so that a zone in the middle of a lake or a wood holds nothing.
  * @param ring - [lon, lat] vertices of the zone, without repeating the first one
  * @param entities - nodes and ways around the zone, with the nodes of the ways
- * @param requiresHighway - when true, only a way tagged `highway` counts
+ * @param requirement - what must be in the zone; only `any` counts the nodes
  */
-export function zoneHoldsFeatures(ring: Vec2[], entities: OsmEntity[], requiresHighway: boolean): boolean {
+export function zoneHoldsFeatures(ring: Vec2[], entities: OsmEntity[], requirement: RandomZoneRequirement): boolean {
     const closedRing = [...ring, ring[0]];
     const locs = new Map<string, Vec2>();
     entities.forEach((entity) => {
@@ -171,9 +200,9 @@ export function zoneHoldsFeatures(ring: Vec2[], entities: OsmEntity[], requiresH
     const isInside = (loc: Vec2) => geoPointInPolygon(loc, ring);
 
     return entities.some((entity) => {
-        if (entity.type === 'node') return !requiresHighway && isInside(entity.loc);
+        if (entity.type === 'node') return requirement === 'any' && isInside(entity.loc);
         if (entity.type !== 'way') return false;
-        if (requiresHighway && entity.tags.highway === undefined) return false;
+        if (requirement !== 'any' && !REQUIRED_WAY_TAGS[requirement](entity.tags)) return false;
         const path = entity.nodes.map((id) => locs.get(id)).filter((loc): loc is Vec2 => loc !== undefined);
         return path.some(isInside) || geoPathHasIntersections(path, closedRing);
     });

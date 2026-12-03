@@ -75,7 +75,7 @@ const NON_POI_AMENITIES = new Set(['bench', 'post_box', 'parking', 'parking_spac
 /** Values of `parking` of an outdoor parking lot; a lot without `parking` is a surface lot */
 const OUTDOOR_PARKINGS = new Set(['surface', 'lane', 'street_side']);
 /** Railways whose track geometry is aligned; abandoned, razed and platform features are not tracks */
-const RAILWAY_TRACKS = new Set(['rail', 'light_rail', 'subway', 'tram', 'narrow_gauge', 'monorail', 'funicular', 'preserved', 'disused']);
+export const RAILWAY_TRACKS = new Set(['rail', 'light_rail', 'subway', 'tram', 'narrow_gauge', 'monorail', 'funicular', 'preserved', 'disused']);
 
 function isWay(entity: OsmEntity) {
     return entity.type === 'way';

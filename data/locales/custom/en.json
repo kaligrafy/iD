@@ -465,7 +465,7 @@
                 "random_zone": "Random zone",
                 "select_region": "Select one area, multipolygon or boundary first.",
                 "load_failed": "The OSM data could not be loaded. Try again.",
-                "no_random_zone": "No random zone holding OSM features was found in this region. Try again."
+                "no_random_zone": "No random zone holding the features required in the preferences was found in this region. Try again."
             }
         },
         "preferences": {
@@ -473,8 +473,16 @@
                 "title": "Random completeness zones",
                 "width": "Width (east-west), in metres",
                 "height": "Height (north-south), in metres",
-                "requires_highway": "At least one highway in a random zone",
-                "requires_highway_description": "Unchecked, any OSM feature that touches or crosses the zone is enough. A zone with nothing in it (water, woods) is always drawn again."
+                "requirement": {
+                    "title": "A random zone holds at least one",
+                    "street": "street (not a motorway, a service road, a track or a path)",
+                    "cycleway": "cycleway",
+                    "footway": "footway, path, steps or pedestrian street",
+                    "highway": "road, path or track",
+                    "railway": "railway",
+                    "any": "OSM feature (completely random)",
+                    "description": "A way counts when it touches or crosses the zone. A zone with nothing in it (water, woods) is always drawn again."
+                }
             },
             "editing": {
                 "dense": {

@@ -2,13 +2,13 @@ import {
     COMPLETENESS_REGIONS_PREF,
     DEFAULT_RANDOM_ZONE_SIZE_METERS,
     RANDOM_ZONE_HEIGHT_PREF,
-    RANDOM_ZONE_REQUIRES_HIGHWAY_PREF,
+    RANDOM_ZONE_REQUIREMENT_PREF,
     RANDOM_ZONE_WIDTH_PREF,
     addCompletenessRegion,
     getCompletenessRegions,
     isInCompletenessRegion,
     randomPointInRegion,
-    randomZoneRequiresHighway,
+    randomZoneRequirement,
     randomZoneSizeMeters,
     rectangleAround,
     regionRingsOf,
@@ -28,7 +28,7 @@ describe('completeness regions', function () {
     const ZONE: Vec2[] = [[0.02, 0.02], [0.03, 0.02], [0.03, 0.03], [0.02, 0.03]];
 
     afterEach(function () {
-        [COMPLETENESS_REGIONS_PREF, RANDOM_ZONE_WIDTH_PREF, RANDOM_ZONE_HEIGHT_PREF, RANDOM_ZONE_REQUIRES_HIGHWAY_PREF]
+        [COMPLETENESS_REGIONS_PREF, RANDOM_ZONE_WIDTH_PREF, RANDOM_ZONE_HEIGHT_PREF, RANDOM_ZONE_REQUIREMENT_PREF]
             .forEach((key) => iD.prefs(key, null));
     });
 
@@ -120,18 +120,24 @@ describe('completeness regions', function () {
     });
 
     describe('random zone preferences', function () {
-        it('gives the default size and the highway check when nothing is set', function () {
+        it('gives the default size and requirement when nothing is set', function () {
             expect(randomZoneSizeMeters()).toEqual({ width: DEFAULT_RANDOM_ZONE_SIZE_METERS, height: DEFAULT_RANDOM_ZONE_SIZE_METERS });
-            expect(randomZoneRequiresHighway()).toEqual(true);
+            expect(randomZoneRequirement()).toEqual('highway');
         });
 
-        it('gives the size and the highway check set', function () {
+        it('gives the size and the requirement set', function () {
             iD.prefs(RANDOM_ZONE_WIDTH_PREF, '300');
             iD.prefs(RANDOM_ZONE_HEIGHT_PREF, '200');
-            iD.prefs(RANDOM_ZONE_REQUIRES_HIGHWAY_PREF, 'false');
+            iD.prefs(RANDOM_ZONE_REQUIREMENT_PREF, 'street');
 
             expect(randomZoneSizeMeters()).toEqual({ width: 300, height: 200 });
-            expect(randomZoneRequiresHighway()).toEqual(false);
+            expect(randomZoneRequirement()).toEqual('street');
+        });
+
+        it('falls back to the default requirement for an unknown value', function () {
+            iD.prefs(RANDOM_ZONE_REQUIREMENT_PREF, 'true');
+
+            expect(randomZoneRequirement()).toEqual('highway');
         });
 
         test.each(['0', '-5', 'abc'])('falls back to the default size for %s', function (stored) {
@@ -172,55 +178,50 @@ describe('completeness regions', function () {
         function node(id: EntityId, loc: Vec2, tags = {}) {
             return new iD.osmNode({ id, loc, tags });
         }
+        /** A way from inside the zone to its east, with these tags */
+        function wayInZone(tags: Record<string, string>) {
+            return [node('n1', [0.025, 0.025]), node('n2', [0.05, 0.025]), new iD.osmWay({ id: 'w1', nodes: ['n1', 'n2'], tags })];
+        }
+        function buildingInZone() {
+            return [node('n1', [0.025, 0.025]), node('n2', [0.026, 0.025]), node('n3', [0.026, 0.026]),
+                new iD.osmWay({ id: 'w1', nodes: ['n1', 'n2', 'n3', 'n1'], tags: { building: 'yes' } })];
+        }
 
         test.each([
+            { description: 'a residential street, for a street', entities: () => wayInZone({ highway: 'residential' }), requirement: 'street' as const, expected: true },
+            { description: 'a trunk, for a street', entities: () => wayInZone({ highway: 'trunk' }), requirement: 'street' as const, expected: true },
+            { description: 'a motorway, for a street', entities: () => wayInZone({ highway: 'motorway' }), requirement: 'street' as const, expected: false },
+            { description: 'a motorway link, for a street', entities: () => wayInZone({ highway: 'motorway_link' }), requirement: 'street' as const, expected: false },
+            { description: 'a service road, for a street', entities: () => wayInZone({ highway: 'service' }), requirement: 'street' as const, expected: false },
+            { description: 'a track, for a street', entities: () => wayInZone({ highway: 'track' }), requirement: 'street' as const, expected: false },
+            { description: 'a footway, for a street', entities: () => wayInZone({ highway: 'footway' }), requirement: 'street' as const, expected: false },
+            { description: 'a cycleway, for a cycleway', entities: () => wayInZone({ highway: 'cycleway' }), requirement: 'cycleway' as const, expected: true },
+            { description: 'a residential street, for a cycleway', entities: () => wayInZone({ highway: 'residential' }), requirement: 'cycleway' as const, expected: false },
+            { description: 'a sidewalk, for a footway', entities: () => wayInZone({ highway: 'footway', footway: 'sidewalk' }), requirement: 'footway' as const, expected: true },
+            { description: 'steps, for a footway', entities: () => wayInZone({ highway: 'steps' }), requirement: 'footway' as const, expected: true },
+            { description: 'a cycleway, for a footway', entities: () => wayInZone({ highway: 'cycleway' }), requirement: 'footway' as const, expected: false },
             {
-                description: 'a highway with a node in the zone',
-                entities: () => [node('n1', [0.025, 0.025]), node('n2', [0.05, 0.025]), new iD.osmWay({ id: 'w1', nodes: ['n1', 'n2'], tags: { highway: 'residential' } })],
-                requiresHighway: true,
-                expected: true
-            },
-            {
-                description: 'a highway crossing the zone without a node in it',
+                description: 'a highway crossing the zone without a node in it, for a highway',
                 entities: () => [node('n1', [0.01, 0.025]), node('n2', [0.05, 0.025]), new iD.osmWay({ id: 'w1', nodes: ['n1', 'n2'], tags: { highway: 'track' } })],
-                requiresHighway: true,
+                requirement: 'highway' as const,
                 expected: true
             },
+            { description: 'a building, for a highway', entities: buildingInZone, requirement: 'highway' as const, expected: false },
+            { description: 'a railway, for a railway', entities: () => wayInZone({ railway: 'rail' }), requirement: 'railway' as const, expected: true },
+            { description: 'an abandoned railway, for a railway', entities: () => wayInZone({ railway: 'abandoned' }), requirement: 'railway' as const, expected: false },
+            { description: 'a building, for any feature', entities: buildingInZone, requirement: 'any' as const, expected: true },
+            { description: 'a tree, for any feature', entities: () => [node('n1', [0.025, 0.025], { natural: 'tree' })], requirement: 'any' as const, expected: true },
+            { description: 'a tree, for a highway', entities: () => [node('n1', [0.025, 0.025], { natural: 'tree' })], requirement: 'highway' as const, expected: false },
             {
-                description: 'a building in the zone, when a highway is required',
-                entities: () => [node('n1', [0.025, 0.025]), node('n2', [0.026, 0.025]), node('n3', [0.026, 0.026]),
-                    new iD.osmWay({ id: 'w1', nodes: ['n1', 'n2', 'n3', 'n1'], tags: { building: 'yes' } })],
-                requiresHighway: true,
-                expected: false
-            },
-            {
-                description: 'a building in the zone',
-                entities: () => [node('n1', [0.025, 0.025]), node('n2', [0.026, 0.025]), node('n3', [0.026, 0.026]),
-                    new iD.osmWay({ id: 'w1', nodes: ['n1', 'n2', 'n3', 'n1'], tags: { building: 'yes' } })],
-                requiresHighway: false,
-                expected: true
-            },
-            {
-                description: 'a tree in the zone',
-                entities: () => [node('n1', [0.025, 0.025], { natural: 'tree' })],
-                requiresHighway: false,
-                expected: true
-            },
-            {
-                description: 'a lake holding the whole zone',
+                description: 'a lake holding the whole zone, for any feature',
                 entities: () => [node('n1', [0, 0]), node('n2', [0.1, 0]), node('n3', [0.1, 0.1]), node('n4', [0, 0.1]),
                     new iD.osmWay({ id: 'w1', nodes: ['n1', 'n2', 'n3', 'n4', 'n1'], tags: { natural: 'water' } })],
-                requiresHighway: false,
+                requirement: 'any' as const,
                 expected: false
             },
-            {
-                description: 'nothing',
-                entities: () => [],
-                requiresHighway: false,
-                expected: false
-            }
-        ])('is $expected for $description', function ({ entities, requiresHighway, expected }) {
-            expect(zoneHoldsFeatures(ZONE, entities(), requiresHighway)).toEqual(expected);
+            { description: 'nothing, for any feature', entities: () => [], requirement: 'any' as const, expected: false }
+        ])('is $expected for $description', function ({ entities, requirement, expected }) {
+            expect(zoneHoldsFeatures(ZONE, entities(), requirement)).toEqual(expected);
         });
     });
 });
