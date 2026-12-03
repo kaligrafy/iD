@@ -306,7 +306,10 @@
             "copy": "Copy",
             "copy_tooltip": "Copy the category, the duration in seconds, the area of the zone in km² and its id, separated by tabs, to paste them in a spreadsheet.",
             "copied": "Copied: {text}",
-            "cancel": "Cancel"
+            "cancel": "Cancel",
+            "save": "Save",
+            "save_tooltip": "Add the duration to the time spent on this task in the selected zone, exported with the zones, and reset the timer.",
+            "saved": "Saved: {duration} for {category} in the zone."
         },
         "map_data": {
             "lens": {

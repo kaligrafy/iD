@@ -9,6 +9,7 @@ import type { ActionTimerState } from '../../core/action_timer';
 import {
     COMPLETENESS_TASKS,
     COMPLETENESS_ZONE_AREA_DECIMALS,
+    addCompletenessTaskTime,
     completenessZoneAreaSquareKm,
     getSelectedCompletenessZone
 } from '../../core/completeness_zones';
@@ -21,10 +22,11 @@ const FLASH_DURATION_MS = 3000;
 
 /**
  * Top bar timer of an editing session (fork): Start/Stop, the time, and once stopped, the
- * category of the session, a button that copies the category, the seconds, the area and the id
- * of the zone to paste them in a spreadsheet, and Cancel, which resets the timer. Started again
- * before either, it goes on from its duration. The top bar shows it while a completeness zone is
- * selected; it keeps running while hidden.
+ * category of the session, Save, which adds the seconds to the time spent on that task in the
+ * selected completeness zone and resets the timer, a button that copies the category, the
+ * seconds, the area and the id of the zone to paste them in a spreadsheet, and Cancel, which
+ * resets the timer. Started again before Save or Cancel, it goes on from its duration. The top
+ * bar shows it while a completeness zone is selected; it keeps running while hidden.
  * @param context - the iD application context
  * @returns the tool
  */
@@ -71,6 +73,19 @@ export function uiToolActionTimer(context: any) {
         timer = ACTION_TIMER_ZERO;
         category = '';
         render();
+    }
+
+    function save() {
+        const zone = getSelectedCompletenessZone();
+        if (!category || !zone) return;
+        const seconds = actionTimerSeconds(timer, Date.now());
+        addCompletenessTaskTime(zone.id, category, seconds);
+        context.ui().flash
+            .duration(FLASH_DURATION_MS)
+            .iconName('#iD-icon-data')
+            .iconClass('')
+            .label(t.append('action_timer.saved', { duration: formatActionDuration(seconds), category: categoryLabel(category) }))();
+        cancel();
     }
 
     function copy() {
@@ -122,6 +137,12 @@ export function uiToolActionTimer(context: any) {
             .attr('value', (task: CompletenessTask) => task)
             .text(categoryLabel);
         select.property('value', category);
+        content.append('button')
+            .attr('class', 'bar-button action-timer-save')
+            .attr('title', t('action_timer.save_tooltip'))
+            .property('disabled', !category)
+            .on('click', save)
+            .call(t.append('action_timer.save'));
         content.append('button')
             .attr('class', 'bar-button action-timer-copy')
             .attr('title', t('action_timer.copy_tooltip'))
