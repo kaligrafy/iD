@@ -21,25 +21,42 @@ export const COMPLETENESS_ZONES_PREF = 'completeness-zones';
 export const SELECTED_COMPLETENESS_ZONE_PREF = 'completeness-zone-selected';
 
 /**
- * Mapping tasks certified separately, in display order. Tasks can be added anywhere in the
- * list, but a slug is stored with the certifications: it never changes once used.
+ * Mapping tasks certified separately, in display order; they are also the categories of the
+ * action timer. Tasks can be added anywhere in the list, but a slug is stored with the
+ * certifications: it never changes once used.
  */
 export const COMPLETENESS_TASKS = [
-    'align_roads',
-    'lanes_transitions',
-    'sidewalks',
-    'footways',
-    'footways_commercial',
-    'footways_residential_4_plus',
-    'footways_residential_3_or_less',
-    'tracks',
+    'sidewalks_crossings_bus_stops',
     'cycleways',
-    'buildings_non_residential',
-    'buildings_residential_4_plus',
-    'buildings_residential_3_or_less',
-    'driveways_commercial',
-    'driveways_residential_4_plus',
-    'driveways_residential_3_or_less'
+    'align_roads',
+    'stop_signs_traffic_signals',
+    'highway_attributes',
+    'maxspeeds',
+    'entrances_non_residential',
+    'access_roads_non_residential',
+    'access_footways_non_residential',
+    'entrances_residential_4_plus',
+    'entrances_residential_3_or_less',
+    'access_roads_residential_4_plus',
+    'access_roads_residential_3_or_less',
+    'access_footways_residential_4_plus',
+    'access_footways_residential_3_or_less',
+    'tracks',
+    'pois',
+    'buildings_areas',
+    'building_parts',
+    'building_attributes',
+    'parking_areas',
+    'parking_capacities',
+    'street_parking',
+    'landuse',
+    'natural',
+    'trees',
+    'streetlights',
+    'post_boxes',
+    'benches_picnic_tables',
+    'fences',
+    'align_railways'
 ] as const;
 export type CompletenessTask = typeof COMPLETENESS_TASKS[number];
 
@@ -47,20 +64,26 @@ const ROAD_HIGHWAYS = new Set([
     'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'motorway_link',
     'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link', 'living_street', 'service', 'pedestrian', 'busway', 'road'
 ]);
-/** Service roads inside a property, the "driveways" tasks */
+/** Service roads inside a property, the "access roads" tasks */
 const DRIVEWAY_SERVICES = new Set(['driveway', 'parking_aisle', 'drive-through']);
 const PATH_TAG_KEYS = ['footway', 'cycleway', 'path'];
-/** Nodes that control traffic on a street, part of the street attributes */
+/** Signs and signals that control traffic at a node of a street */
 const TRAFFIC_CONTROL_HIGHWAYS = new Set(['stop', 'give_way', 'traffic_signals']);
-const RESIDENTIAL_BUILDINGS = new Set([
-    'residential', 'apartments', 'dormitory', 'house', 'detached', 'semidetached_house', 'terrace', 'bungalow'
-]);
-/** Residential building values that hold 4 dwellings or more, and 3 or fewer, when `building:flats` is missing */
-const BUILDINGS_4_PLUS = new Set(['apartments', 'dormitory']);
-const BUILDINGS_3_OR_LESS = new Set(['house', 'detached', 'semidetached_house', 'terrace', 'bungalow']);
+/** Keys of a point of interest; `amenity` too, except the values that other tasks hold */
+const POI_KEYS = ['shop', 'office', 'craft', 'tourism', 'healthcare'];
+const NON_POI_AMENITIES = new Set(['bench', 'post_box', 'parking', 'parking_space', 'parking_entrance', 'waste_basket']);
+/** Values of `parking` of an outdoor parking lot; a lot without `parking` is a surface lot */
+const OUTDOOR_PARKINGS = new Set(['surface', 'lane', 'street_side']);
+/** Railways whose track geometry is aligned; abandoned, razed and platform features are not tracks */
+const RAILWAY_TRACKS = new Set(['rail', 'light_rail', 'subway', 'tram', 'narrow_gauge', 'monorail', 'funicular', 'preserved', 'disused']);
 
 function isWay(entity: OsmEntity) {
     return entity.type === 'way';
+}
+
+/** Way or relation, the features that can be areas */
+function isLineOrArea(entity: OsmEntity) {
+    return entity.type !== 'node';
 }
 
 function isRoad(entity: OsmEntity) {
@@ -84,59 +107,76 @@ function isCrossing(entity: OsmEntity, key: 'footway' | 'cycleway') {
     return isWay(entity) && (entity.tags[key] === 'crossing' || entity.tags.path === 'crossing');
 }
 
+function isBusStop(entity: OsmEntity) {
+    return entity.type === 'node' && (entity.tags.highway === 'bus_stop' ||
+        (entity.tags.public_transport === 'platform' && entity.tags.bus === 'yes'));
+}
+
 /** Footway, path or steps that is neither a sidewalk nor a crossing. */
 function isPedestrianPath(entity: OsmEntity) {
     return isWay(entity) && ['footway', 'path', 'steps'].includes(entity.tags.highway) && !isSidewalkOrCrossing(entity);
 }
 
+function isEntrance(entity: OsmEntity) {
+    return entity.type === 'node' && entity.tags.entrance !== undefined;
+}
+
 function isBuilding(entity: OsmEntity) {
-    return entity.type !== 'node' && entity.tags.building !== undefined && entity.tags.building !== 'no';
+    return isLineOrArea(entity) && entity.tags.building !== undefined && entity.tags.building !== 'no';
 }
 
-/**
- * Number of dwellings of a residential building as `4_plus` or `3_or_less`, from
- * `building:flats`, else from the building value; undefined when the tags do not tell.
- */
-function dwellingClass(entity: OsmEntity): '4_plus' | '3_or_less' | undefined {
-    const flats = Number.parseInt(entity.tags['building:flats'], 10);
-    if (Number.isFinite(flats)) return flats >= 4 ? '4_plus' : '3_or_less';
-    if (BUILDINGS_4_PLUS.has(entity.tags.building)) return '4_plus';
-    if (BUILDINGS_3_OR_LESS.has(entity.tags.building)) return '3_or_less';
-    return undefined;
+function isPoi(entity: OsmEntity) {
+    return POI_KEYS.some((key) => entity.tags[key] !== undefined) ||
+        (entity.tags.amenity !== undefined && !NON_POI_AMENITIES.has(entity.tags.amenity));
 }
 
-function isResidentialBuilding(entity: OsmEntity, dwellings: '4_plus' | '3_or_less') {
-    if (!isBuilding(entity) || !RESIDENTIAL_BUILDINGS.has(entity.tags.building)) return false;
-    const known = dwellingClass(entity);
-    return known === undefined || known === dwellings;
+function isOutdoorParking(entity: OsmEntity) {
+    return isLineOrArea(entity) && entity.tags.amenity === 'parking' &&
+        (entity.tags.parking === undefined || OUTDOOR_PARKINGS.has(entity.tags.parking));
 }
 
 /**
  * Whether an entity belongs to a task: what the snapshot of a certification holds. Tags do not
- * tell whether a pedestrian path is public (`footways`) or serves a commercial or residential
- * site (the other `footways_*` tasks), nor which kind of site a driveway serves: those tasks
- * hold all of them, and the certification tells which ones the user completed. A residential
- * building whose number of dwellings the tags do not tell belongs to both residential tasks.
+ * tell which kind of site (non-residential, residential of 4 dwellings or more, of 3 or fewer)
+ * an entrance, an access road or an access footway serves: the tasks of each kind hold all of
+ * them, and the certification tells which ones the user completed. The street tasks (alignment,
+ * attributes, maxspeeds, street parking) hold the same roads for the same reason.
  */
 const TASK_MEMBERSHIP: Record<CompletenessTask, (entity: OsmEntity) => boolean> = {
-    align_roads: isRoad,
-    // Lanes, transitions and the other attributes of the street: stops, give ways, traffic signals
-    lanes_transitions: (entity) => isRoad(entity) || (entity.type === 'node' && TRAFFIC_CONTROL_HIGHWAYS.has(entity.tags.highway)),
-    sidewalks: (entity) => (isWay(entity) && (entity.tags.footway === 'sidewalk' || entity.tags.path === 'sidewalk')) ||
-        isCrossing(entity, 'footway'),
-    footways: isPedestrianPath,
-    footways_commercial: isPedestrianPath,
-    footways_residential_4_plus: isPedestrianPath,
-    footways_residential_3_or_less: isPedestrianPath,
-    tracks: (entity) => isWay(entity) && entity.tags.highway === 'track',
+    sidewalks_crossings_bus_stops: (entity) => (isWay(entity) && (entity.tags.footway === 'sidewalk' || entity.tags.path === 'sidewalk')) ||
+        isCrossing(entity, 'footway') || isBusStop(entity),
     cycleways: (entity) => (isWay(entity) && !isSidewalkOrCrossing(entity) && (entity.tags.highway === 'cycleway' ||
         (isRoad(entity) && Object.keys(entity.tags).some((key) => key.startsWith('cycleway'))))) || isCrossing(entity, 'cycleway'),
-    buildings_non_residential: (entity) => isBuilding(entity) && !RESIDENTIAL_BUILDINGS.has(entity.tags.building),
-    buildings_residential_4_plus: (entity) => isResidentialBuilding(entity, '4_plus'),
-    buildings_residential_3_or_less: (entity) => isResidentialBuilding(entity, '3_or_less'),
-    driveways_commercial: isDriveway,
-    driveways_residential_4_plus: isDriveway,
-    driveways_residential_3_or_less: isDriveway
+    align_roads: isRoad,
+    stop_signs_traffic_signals: (entity) => entity.type === 'node' && TRAFFIC_CONTROL_HIGHWAYS.has(entity.tags.highway),
+    highway_attributes: isRoad,
+    maxspeeds: isRoad,
+    entrances_non_residential: isEntrance,
+    access_roads_non_residential: isDriveway,
+    access_footways_non_residential: isPedestrianPath,
+    entrances_residential_4_plus: isEntrance,
+    entrances_residential_3_or_less: isEntrance,
+    access_roads_residential_4_plus: isDriveway,
+    access_roads_residential_3_or_less: isDriveway,
+    access_footways_residential_4_plus: isPedestrianPath,
+    access_footways_residential_3_or_less: isPedestrianPath,
+    tracks: (entity) => isWay(entity) && entity.tags.highway === 'track',
+    pois: isPoi,
+    // Building footprints, and areas of leisure: pitches, playgrounds, parks, ...
+    buildings_areas: (entity) => isBuilding(entity) || (isLineOrArea(entity) && entity.tags.leisure !== undefined),
+    building_parts: (entity) => isLineOrArea(entity) && entity.tags['building:part'] !== undefined && entity.tags['building:part'] !== 'no',
+    building_attributes: isBuilding,
+    parking_areas: isOutdoorParking,
+    parking_capacities: isOutdoorParking,
+    street_parking: isRoad,
+    landuse: (entity) => isLineOrArea(entity) && entity.tags.landuse !== undefined,
+    natural: (entity) => isLineOrArea(entity) && entity.tags.natural !== undefined && entity.tags.natural !== 'tree_row',
+    trees: (entity) => entity.tags.natural === 'tree' || (isWay(entity) && entity.tags.natural === 'tree_row'),
+    streetlights: (entity) => entity.type === 'node' && entity.tags.highway === 'street_lamp',
+    post_boxes: (entity) => entity.tags.amenity === 'post_box',
+    benches_picnic_tables: (entity) => entity.tags.amenity === 'bench' || entity.tags.leisure === 'picnic_table',
+    fences: (entity) => isWay(entity) && entity.tags.barrier === 'fence',
+    align_railways: (entity) => isWay(entity) && RAILWAY_TRACKS.has(entity.tags.railway)
 };
 
 /** Certification of one task of a zone. */

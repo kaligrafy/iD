@@ -7205,6 +7205,25 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     border-color: #bd2130 !important;
 }
 
+/* Action timer of the top bar (fork) */
+.top-toolbar .action-timer .item-content {
+    align-items: center;
+    gap: 5px;
+}
+.top-toolbar .action-timer-duration {
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.top-toolbar button.action-timer-toggle.running {
+    background: #c33;
+    color: #fff;
+}
+.top-toolbar .action-timer-category {
+    height: 40px;
+    max-width: 260px;
+}
+
 /* Completeness zones (fork) */
 .layer-completeness-zones path {
     fill: none;
