@@ -306,7 +306,10 @@
             "copy": "Copier",
             "copy_tooltip": "Copier la catégorie, la durée en secondes, la superficie de la zone en km² et son identifiant, séparés par des tabulations, pour les coller dans un chiffrier.",
             "copied": "Copié: {text}",
-            "cancel": "Annuler"
+            "cancel": "Annuler",
+            "save": "Enregistrer",
+            "save_tooltip": "Ajouter la durée au temps passé sur cette tâche dans la zone sélectionnée, exporté avec les zones, et remettre le chronomètre à zéro.",
+            "saved": "Enregistré: {duration} pour {category} dans la zone."
         },
         "map_data": {
             "lens": {

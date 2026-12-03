@@ -7,6 +7,7 @@ import {
     completenessTaskEntities,
     completenessZoneAreaSquareKm,
     completenessZoneBbox,
+    addCompletenessTaskTime,
     completenessZonesGeoJSON,
     getCompletenessZones,
     getSelectedCompletenessZone,
@@ -270,6 +271,57 @@ describe('completeness zones', function () {
                     properties: { id: zone.id, created_at: NOW.toISOString(), tasks: {} }
                 }]
             });
+        });
+
+        it('gives the certification and the time of each task, a timed task without certification included', function () {
+            addCompletenessZone(RING, NOW);
+            const zoneId = getCompletenessZones()[0].id;
+            complete('sidewalks_crossings_bus_stops');
+            addCompletenessTaskTime(zoneId, 'sidewalks_crossings_bus_stops', 125);
+            addCompletenessTaskTime(zoneId, 'trees', 40);
+
+            expect(completenessZonesGeoJSON(getCompletenessZones()).features[0].properties.tasks).toEqual({
+                sidewalks_crossings_bus_stops: {
+                    completed_at: NOW.toISOString(),
+                    imagery: IMAGERY,
+                    entities: [{ id: 'n5', version: 3, changeset: '100' }, { id: 'w1', version: 2, changeset: '101' }],
+                    time_seconds: 125
+                },
+                trees: { time_seconds: 40 }
+            });
+        });
+    });
+
+    describe('addCompletenessTaskTime', function () {
+        it('adds up the sessions of a task, apart from the certifications', function () {
+            const zone = addCompletenessZone(RING, NOW);
+            addCompletenessTaskTime(zone.id, 'trees', 125);
+            addCompletenessTaskTime(zone.id, 'trees', 40);
+            addCompletenessTaskTime(zone.id, 'fences', 10);
+
+            expect(getCompletenessZones()[0].times).toEqual({ trees: 165, fences: 10 });
+            expect(getCompletenessZones()[0].tasks).toEqual({});
+        });
+
+        it('keeps the time of a task when its certification is withdrawn', function () {
+            addCompletenessZone(RING, NOW);
+            const zoneId = getCompletenessZones()[0].id;
+            complete('align_roads');
+            addCompletenessTaskTime(zoneId, 'align_roads', 60);
+            reopenCompletenessTask(zoneId, 'align_roads');
+
+            expect(getCompletenessZones()[0].times).toEqual({ align_roads: 60 });
+        });
+
+        test.each([0, -5, 1.5, Number.NaN])('refuses a duration of %s seconds', function (seconds) {
+            const zone = addCompletenessZone(RING, NOW);
+
+            expect(() => addCompletenessTaskTime(zone.id, 'trees', seconds)).toThrow();
+            expect(getCompletenessZones()[0].times).toBeUndefined();
+        });
+
+        it('refuses an unknown zone', function () {
+            expect(() => addCompletenessTaskTime('zone-unknown', 'trees', 10)).toThrow();
         });
     });
 });

@@ -196,6 +196,11 @@ export type CompletenessZone = {
     /** [lon, lat] vertices of the polygon, without repeating the first one */
     ring: Vec2[];
     tasks: Partial<Record<CompletenessTask, TaskCompletion>>;
+    /**
+     * Seconds spent on each task in the zone, the sum of the sessions recorded with the action
+     * timer; kept apart from the certifications, since a task can be timed before it is complete
+     */
+    times?: Partial<Record<CompletenessTask, number>>;
 };
 
 /** Why a task cannot be certified, or `ok`. */
@@ -361,7 +366,37 @@ export function reopenCompletenessTask(zoneId: string, task: CompletenessTask): 
     saveZones(zones);
 }
 
-/** The zones as a GeoJSON FeatureCollection of polygons, their certifications in the properties. */
+/**
+ * Add a session timed by hand to the time spent on a task of a zone.
+ * @param zoneId - the zone
+ * @param task - the task
+ * @param seconds - duration of the session, a positive whole number of seconds
+ */
+export function addCompletenessTaskTime(zoneId: string, task: CompletenessTask, seconds: number): void {
+    if (!Number.isInteger(seconds) || seconds <= 0) throw new Error(`invalid duration ${seconds}`);
+    const zones = getCompletenessZones();
+    const zone = zones.find((item) => item.id === zoneId);
+    if (!zone) throw new Error(`unknown completeness zone ${zoneId}`);
+    zone.times = { ...zone.times, [task]: (zone.times?.[task] ?? 0) + seconds };
+    saveZones(zones);
+}
+
+/**
+ * The tasks of a zone for the export: the certification of each certified task, and the time
+ * spent on each timed task as `time_seconds`.
+ */
+function exportedTasks(zone: CompletenessZone) {
+    const tasks: Partial<Record<CompletenessTask, Partial<TaskCompletion> & { time_seconds?: number }>> = {};
+    COMPLETENESS_TASKS.forEach((task) => {
+        const completion = zone.tasks[task];
+        const seconds = zone.times?.[task];
+        if (!completion && seconds === undefined) return;
+        tasks[task] = { ...completion, ...(seconds === undefined ? {} : { time_seconds: seconds }) };
+    });
+    return tasks;
+}
+
+/** The zones as a GeoJSON FeatureCollection of polygons, their certifications and times in the properties. */
 export function completenessZonesGeoJSON(zones: CompletenessZone[]) {
     return {
         type: 'FeatureCollection',
@@ -369,7 +404,7 @@ export function completenessZonesGeoJSON(zones: CompletenessZone[]) {
             type: 'Feature',
             id: zone.id,
             geometry: { type: 'Polygon', coordinates: [[...zone.ring, zone.ring[0]]] },
-            properties: { id: zone.id, created_at: zone.created_at, tasks: zone.tasks }
+            properties: { id: zone.id, created_at: zone.created_at, tasks: exportedTasks(zone) }
         }))
     };
 }
