@@ -18,16 +18,28 @@ const UPSTREAM_BUILDING_PRESETS = {
     },
     'building/residential': {
         icon: 'maki-residential-community',
-        fields: ['{building}'],
-        moreFields: ['{building}'],
+        fields: ['name', 'building', 'building/levels', 'height', 'address'],
+        moreFields: [
+            'architect',
+            'building/colour',
+            'building/levels/underground',
+            'building/material',
+            'roof/height'
+        ],
         geometry: ['area'],
         tags: { building: 'residential' },
         name: 'Residential Building'
     },
     'building/apartments': {
         icon: 'maki-building',
-        fields: ['{building}', 'building/flats'],
-        moreFields: ['{building}'],
+        fields: ['name', 'building', 'building/levels', 'height', 'address', 'building/flats'],
+        moreFields: [
+            'architect',
+            'building/colour',
+            'building/levels/underground',
+            'building/material',
+            'roof/height'
+        ],
         geometry: ['area'],
         tags: { building: 'apartments' },
         name: 'Apartment Building'
@@ -178,22 +190,16 @@ describe('building level fields (custom_fields)', function() {
         ]);
     });
 
-    const inheritsFromBuilding = [
+    it.each([
         'building/residential',
         'building/apartments'
-    ];
-
-    inheritsFromBuilding.forEach(function(id) {
-        it(`${id} inherits level fields from {building}`, function() {
-            const preset = iD.presetManager.item(id);
-            LEVEL_FIELDS.forEach(fieldID => {
-                expect(preset.originalFields.indexOf(fieldID)).to.equal(-1);
-            });
-            const resolved = preset.fields();
-            const keys = resolved.map(f => f.key);
-            expect(keys.indexOf('building:levels')).to.be.at.least(0);
-            expect(keys.indexOf('building:levels:underground')).to.be.at.least(0);
-            expect(keys.indexOf('roof:levels')).to.be.at.least(0);
+    ])('%s keeps building/levels and shows the two other level fields after it', function(id) {
+        const preset = iD.presetManager.item(id);
+        const fields = preset.originalFields;
+        const levelsIndex = fields.indexOf('building/levels');
+        expect(fields.slice(levelsIndex, levelsIndex + 3)).to.eql(LEVEL_FIELDS);
+        LEVEL_FIELDS.forEach(fieldID => {
+            expect(preset.originalMoreFields.indexOf(fieldID), `moreFields ${fieldID}`).to.equal(-1);
         });
     });
 
