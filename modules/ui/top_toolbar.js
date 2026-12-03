@@ -5,7 +5,7 @@ import {
 import { debounce } from 'es-toolkit';
 import { COMPLETENESS_ZONES_PREF, SELECTED_COMPLETENESS_ZONE_PREF, getSelectedCompletenessZone } from '../core/completeness_zones';
 import { prefs } from '../core/preferences';
-import { uiToolActionTimer, uiToolDrawModes, uiToolNotes, uiToolSave, uiToolSidebarToggle, uiToolUndoRedo } from './tools';
+import { uiToolActionTimer, uiToolDrawModes, uiToolLanduseToggle, uiToolNotes, uiToolSave, uiToolSidebarToggle, uiToolUndoRedo } from './tools';
 
 
 export function uiTopToolbar(context) {
@@ -15,7 +15,8 @@ export function uiTopToolbar(context) {
         notes = uiToolNotes(context),
         undoRedo = uiToolUndoRedo(context),
         save = uiToolSave(context),
-        actionTimer = uiToolActionTimer(context);
+        actionTimer = uiToolActionTimer(context),
+        landuseToggle = uiToolLanduseToggle(context);
 
     function notesEnabled() {
         var noteLayer = context.layers().layer('notes');
@@ -46,7 +47,9 @@ export function uiTopToolbar(context) {
             var tools = [
                 sidebarToggle,
                 'spacer',
-                modes
+                modes,
+                'spacer',
+                landuseToggle
             ];
 
             tools.push('spacer');

@@ -298,6 +298,12 @@
                 "custom": "Personnalisée"
             }
         },
+        "landuse_toggle": {
+            "hide_label": "Masquer landuse",
+            "show_label": "Afficher landuse",
+            "hide": "Masquer les aires landuse, natural et leisure, les terrains des écoles, hôpitaux, stationnements... et les interpolations d'adresses, pour travailler sur les rues et les trottoirs. Les bâtiments et l'eau restent visibles.",
+            "show": "Afficher les aires landuse, natural et leisure, les terrains des écoles, hôpitaux, stationnements... et les interpolations d'adresses."
+        },
         "action_timer": {
             "label": "Chronomètre",
             "start": "Démarrer",
