@@ -3,7 +3,9 @@ import {
 } from 'd3-selection';
 
 import { debounce } from 'es-toolkit';
-import { uiToolDrawModes, uiToolNotes, uiToolSave, uiToolSidebarToggle, uiToolUndoRedo } from './tools';
+import { COMPLETENESS_ZONES_PREF, SELECTED_COMPLETENESS_ZONE_PREF, getSelectedCompletenessZone } from '../core/completeness_zones';
+import { prefs } from '../core/preferences';
+import { uiToolActionTimer, uiToolDrawModes, uiToolNotes, uiToolSave, uiToolSidebarToggle, uiToolUndoRedo } from './tools';
 
 
 export function uiTopToolbar(context) {
@@ -12,7 +14,8 @@ export function uiTopToolbar(context) {
         modes = uiToolDrawModes(context),
         notes = uiToolNotes(context),
         undoRedo = uiToolUndoRedo(context),
-        save = uiToolSave(context);
+        save = uiToolSave(context),
+        actionTimer = uiToolActionTimer(context);
 
     function notesEnabled() {
         var noteLayer = context.layers().layer('notes');
@@ -32,6 +35,9 @@ export function uiTopToolbar(context) {
         var debouncedUpdate = debounce(update, 500, { edges: ['leading', 'trailing'] });
         context.layers()
             .on('change.topToolbar', debouncedUpdate);
+        // the action timer is shown while a completeness zone is selected
+        prefs.onChange(SELECTED_COMPLETENESS_ZONE_PREF, debouncedUpdate);
+        prefs.onChange(COMPLETENESS_ZONES_PREF, debouncedUpdate);
 
         update();
 
@@ -47,6 +53,10 @@ export function uiTopToolbar(context) {
 
             if (notesEnabled()) {
                 tools = tools.concat([notes, 'spacer']);
+            }
+
+            if (getSelectedCompletenessZone()) {
+                tools = tools.concat([actionTimer, 'spacer']);
             }
 
             tools = tools.concat([undoRedo, save]);

@@ -39,6 +39,12 @@ describe('completeness zones', function () {
         ]);
     }
 
+    // Tasks that hold the same features, in display order
+    const ROAD_TASKS = ['align_roads', 'highway_attributes', 'maxspeeds', 'street_parking'];
+    const ENTRANCE_TASKS = ['entrances_non_residential', 'entrances_residential_4_plus', 'entrances_residential_3_or_less'];
+    const ACCESS_ROAD_TASKS = ['access_roads_non_residential', 'access_roads_residential_4_plus', 'access_roads_residential_3_or_less'];
+    const ACCESS_FOOTWAY_TASKS = ['access_footways_non_residential', 'access_footways_residential_4_plus', 'access_footways_residential_3_or_less'];
+
     const IDS = ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'w1', 'w2', 'w3'];
 
     // Entities of a graph built from a list are in its base: list them by id
@@ -104,33 +110,40 @@ describe('completeness zones', function () {
             const zone = addCompletenessZone(RING, NOW);
             const g = graph();
             expect(completenessTaskEntities(zone, 'align_roads', entities(g), g).map((entity) => entity.id)).toEqual(['w3']);
-            expect(completenessTaskEntities(zone, 'sidewalks', entities(g), g).map((entity) => entity.id)).toEqual(['n5', 'w1']);
+            expect(completenessTaskEntities(zone, 'sidewalks_crossings_bus_stops', entities(g), g).map((entity) => entity.id)).toEqual(['n5', 'w1']);
         });
 
         // Tasks holding one way with these tags, drawn inside the zone
         [
-            { description: 'a road', tags: { highway: 'residential' }, tasks: ['align_roads', 'lanes_transitions'] },
-            { description: 'a road with a cycle lane', tags: { highway: 'tertiary', 'cycleway:right': 'lane' }, tasks: ['align_roads', 'lanes_transitions', 'cycleways'] },
+            { description: 'a road', tags: { highway: 'residential' }, tasks: ROAD_TASKS },
+            { description: 'a road with a cycle lane', tags: { highway: 'tertiary', 'cycleway:right': 'lane' }, tasks: ['cycleways', ...ROAD_TASKS] },
+            { description: 'a service road', tags: { highway: 'service' }, tasks: ROAD_TASKS },
             { description: 'a cycleway', tags: { highway: 'cycleway' }, tasks: ['cycleways'] },
             { description: 'a track', tags: { highway: 'track' }, tasks: ['tracks'] },
-            { description: 'a sidewalk', tags: { highway: 'footway', footway: 'sidewalk' }, tasks: ['sidewalks'] },
-            { description: 'a pedestrian crossing', tags: { highway: 'footway', footway: 'crossing' }, tasks: ['sidewalks'] },
+            { description: 'a sidewalk', tags: { highway: 'footway', footway: 'sidewalk' }, tasks: ['sidewalks_crossings_bus_stops'] },
+            { description: 'a path tagged as a sidewalk', tags: { highway: 'path', path: 'sidewalk' }, tasks: ['sidewalks_crossings_bus_stops'] },
+            { description: 'a pedestrian crossing', tags: { highway: 'footway', footway: 'crossing' }, tasks: ['sidewalks_crossings_bus_stops'] },
             { description: 'a bicycle crossing', tags: { highway: 'cycleway', cycleway: 'crossing' }, tasks: ['cycleways'] },
-            { description: 'a shared crossing', tags: { highway: 'path', path: 'crossing' }, tasks: ['sidewalks', 'cycleways'] },
-            { description: 'a path', tags: { highway: 'path' }, tasks: ['footways', 'footways_commercial', 'footways_residential_4_plus', 'footways_residential_3_or_less'] },
-            { description: 'a footway', tags: { highway: 'footway' }, tasks: ['footways', 'footways_commercial', 'footways_residential_4_plus', 'footways_residential_3_or_less'] },
-            { description: 'steps', tags: { highway: 'steps' }, tasks: ['footways', 'footways_commercial', 'footways_residential_4_plus', 'footways_residential_3_or_less'] },
-            { description: 'a path tagged as a sidewalk', tags: { highway: 'path', path: 'sidewalk' }, tasks: ['sidewalks'] },
-            { description: 'a driveway', tags: { highway: 'service', service: 'driveway' }, tasks: ['driveways_commercial', 'driveways_residential_4_plus', 'driveways_residential_3_or_less'] },
-            { description: 'a parking aisle', tags: { highway: 'service', service: 'parking_aisle' }, tasks: ['driveways_commercial', 'driveways_residential_4_plus', 'driveways_residential_3_or_less'] },
-            { description: 'a service road', tags: { highway: 'service' }, tasks: ['align_roads', 'lanes_transitions'] },
-            { description: 'a commercial building', tags: { building: 'retail' }, tasks: ['buildings_non_residential'] },
-            { description: 'an apartment building', tags: { building: 'apartments' }, tasks: ['buildings_residential_4_plus'] },
-            { description: 'a house', tags: { building: 'house' }, tasks: ['buildings_residential_3_or_less'] },
-            { description: 'a residential building of 6 flats', tags: { building: 'residential', 'building:flats': '6' }, tasks: ['buildings_residential_4_plus'] },
-            { description: 'a triplex', tags: { building: 'residential', 'building:flats': '3' }, tasks: ['buildings_residential_3_or_less'] },
-            { description: 'a residential building of unknown size', tags: { building: 'residential' }, tasks: ['buildings_residential_4_plus', 'buildings_residential_3_or_less'] },
-            { description: 'a building=no', tags: { building: 'no' }, tasks: [] }
+            { description: 'a shared crossing', tags: { highway: 'path', path: 'crossing' }, tasks: ['sidewalks_crossings_bus_stops', 'cycleways'] },
+            { description: 'a path', tags: { highway: 'path' }, tasks: ACCESS_FOOTWAY_TASKS },
+            { description: 'a footway', tags: { highway: 'footway' }, tasks: ACCESS_FOOTWAY_TASKS },
+            { description: 'steps', tags: { highway: 'steps' }, tasks: ACCESS_FOOTWAY_TASKS },
+            { description: 'a driveway', tags: { highway: 'service', service: 'driveway' }, tasks: ACCESS_ROAD_TASKS },
+            { description: 'a parking aisle', tags: { highway: 'service', service: 'parking_aisle' }, tasks: ACCESS_ROAD_TASKS },
+            { description: 'a building', tags: { building: 'retail' }, tasks: ['buildings_areas', 'building_attributes'] },
+            { description: 'a building=no', tags: { building: 'no' }, tasks: [] },
+            { description: 'a building part', tags: { 'building:part': 'yes' }, tasks: ['building_parts'] },
+            { description: 'a pitch', tags: { leisure: 'pitch' }, tasks: ['buildings_areas'] },
+            { description: 'a supermarket area', tags: { shop: 'supermarket' }, tasks: ['pois'] },
+            { description: 'a surface parking lot', tags: { amenity: 'parking', parking: 'surface' }, tasks: ['parking_areas', 'parking_capacities'] },
+            { description: 'a parking lot without parking type', tags: { amenity: 'parking' }, tasks: ['parking_areas', 'parking_capacities'] },
+            { description: 'a multi-storey parking', tags: { amenity: 'parking', parking: 'multi-storey' }, tasks: [] },
+            { description: 'a residential landuse', tags: { landuse: 'residential' }, tasks: ['landuse'] },
+            { description: 'a wood', tags: { natural: 'wood' }, tasks: ['natural'] },
+            { description: 'a tree row', tags: { natural: 'tree_row' }, tasks: ['trees'] },
+            { description: 'a fence', tags: { barrier: 'fence' }, tasks: ['fences'] },
+            { description: 'a railway', tags: { railway: 'rail' }, tasks: ['align_railways'] },
+            { description: 'an abandoned railway', tags: { railway: 'abandoned' }, tasks: [] }
         ].forEach(({ description, tags, tasks }) => {
             it(`puts ${description} in ${tasks.length ? tasks.join(', ') : 'no task'}`, function () {
                 const zone = addCompletenessZone(RING, NOW);
@@ -144,11 +157,21 @@ describe('completeness zones', function () {
     describe('completenessTaskEntities for nodes', function () {
         // Tasks holding one node with these tags, inside the zone
         [
-            { description: 'a stop', tags: { highway: 'stop' }, tasks: ['lanes_transitions'] },
-            { description: 'a give way', tags: { highway: 'give_way' }, tasks: ['lanes_transitions'] },
-            { description: 'traffic signals', tags: { highway: 'traffic_signals' }, tasks: ['lanes_transitions'] },
-            { description: 'a crossing node', tags: { highway: 'crossing', crossing: 'unmarked' }, tasks: ['sidewalks', 'cycleways'] },
-            { description: 'a bus stop', tags: { highway: 'bus_stop' }, tasks: [] }
+            { description: 'a stop', tags: { highway: 'stop' }, tasks: ['stop_signs_traffic_signals'] },
+            { description: 'a give way', tags: { highway: 'give_way' }, tasks: ['stop_signs_traffic_signals'] },
+            { description: 'traffic signals', tags: { highway: 'traffic_signals' }, tasks: ['stop_signs_traffic_signals'] },
+            { description: 'a crossing node', tags: { highway: 'crossing', crossing: 'unmarked' }, tasks: ['sidewalks_crossings_bus_stops', 'cycleways'] },
+            { description: 'a bus stop', tags: { highway: 'bus_stop' }, tasks: ['sidewalks_crossings_bus_stops'] },
+            { description: 'a bus platform', tags: { public_transport: 'platform', bus: 'yes' }, tasks: ['sidewalks_crossings_bus_stops'] },
+            { description: 'an entrance', tags: { entrance: 'main' }, tasks: ENTRANCE_TASKS },
+            { description: 'a shop', tags: { shop: 'bakery' }, tasks: ['pois'] },
+            { description: 'a cafe', tags: { amenity: 'cafe' }, tasks: ['pois'] },
+            { description: 'a bench', tags: { amenity: 'bench' }, tasks: ['benches_picnic_tables'] },
+            { description: 'a picnic table', tags: { leisure: 'picnic_table' }, tasks: ['benches_picnic_tables'] },
+            { description: 'a post box', tags: { amenity: 'post_box' }, tasks: ['post_boxes'] },
+            { description: 'a tree', tags: { natural: 'tree' }, tasks: ['trees'] },
+            { description: 'a street lamp', tags: { highway: 'street_lamp' }, tasks: ['streetlights'] },
+            { description: 'a peak', tags: { natural: 'peak' }, tasks: [] }
         ].forEach(({ description, tags, tasks }) => {
             it(`puts ${description} in ${tasks.length ? tasks.join(', ') : 'no task'}`, function () {
                 const zone = addCompletenessZone(RING, NOW);
@@ -163,9 +186,9 @@ describe('completeness zones', function () {
         it('certifies the task with the imagery and the version and changeset of its features', function () {
             addCompletenessZone(RING, NOW);
 
-            expect(complete('sidewalks')).toEqual('ok');
+            expect(complete('sidewalks_crossings_bus_stops')).toEqual('ok');
             expect(getCompletenessZones()[0].tasks).toEqual({
-                sidewalks: {
+                sidewalks_crossings_bus_stops: {
                     completed_at: NOW.toISOString(),
                     imagery: IMAGERY,
                     entities: [{ id: 'n5', version: 3, changeset: '100' }, { id: 'w1', version: 2, changeset: '101' }]
@@ -176,7 +199,7 @@ describe('completeness zones', function () {
         it('refuses while part of the zone is not loaded', function () {
             addCompletenessZone(RING, NOW);
 
-            expect(complete('sidewalks', { isLoaded: ([lon]) => lon < 0.01 })).toEqual('not_loaded');
+            expect(complete('sidewalks_crossings_bus_stops', { isLoaded: ([lon]) => lon < 0.01 })).toEqual('not_loaded');
             expect(getCompletenessZones()[0].tasks).toEqual({});
         });
 
@@ -184,7 +207,7 @@ describe('completeness zones', function () {
             addCompletenessZone(RING, NOW);
             const g = graph();
 
-            expect(complete('sidewalks', { changed: [{ entity: g.entity('w1'), graph: g }] })).toEqual('unsaved');
+            expect(complete('sidewalks_crossings_bus_stops', { changed: [{ entity: g.entity('w1'), graph: g }] })).toEqual('unsaved');
         });
 
         it('ignores unsaved changes of other tasks or outside the zone', function () {
@@ -192,23 +215,23 @@ describe('completeness zones', function () {
             const g = graph();
             const changed = [{ entity: g.entity('w3'), graph: g }, { entity: g.entity('w2'), graph: g }];
 
-            expect(complete('sidewalks', { changed })).toEqual('ok');
+            expect(complete('sidewalks_crossings_bus_stops', { changed })).toEqual('ok');
         });
 
         it('refuses a feature never uploaded', function () {
             addCompletenessZone(RING, NOW);
             const g = graph().replace(new iD.osmWay({ id: 'w-1', nodes: ['n1', 'n2'], tags: { footway: 'sidewalk' } }));
 
-            expect(complete('sidewalks', { candidates: entities(g, [...IDS, 'w-1']), graph: g })).toEqual('unsaved');
+            expect(complete('sidewalks_crossings_bus_stops', { candidates: entities(g, [...IDS, 'w-1']), graph: g })).toEqual('unsaved');
         });
     });
 
     describe('reopenCompletenessTask', function () {
         it('withdraws the certification of the task only', function () {
             addCompletenessZone(RING, NOW);
-            complete('sidewalks');
+            complete('sidewalks_crossings_bus_stops');
             complete('align_roads');
-            reopenCompletenessTask(getCompletenessZones()[0].id, 'sidewalks');
+            reopenCompletenessTask(getCompletenessZones()[0].id, 'sidewalks_crossings_bus_stops');
 
             expect(Object.keys(getCompletenessZones()[0].tasks)).toEqual(['align_roads']);
         });
@@ -232,6 +255,7 @@ describe('completeness zones', function () {
             expect(completenessZoneBbox(addCompletenessZone(RING, NOW))).toEqual([0, 0, 0.01, 0.01]);
         });
     });
+
 
     describe('completenessZonesGeoJSON', function () {
         it('gives closed polygons with the zone properties', function () {
