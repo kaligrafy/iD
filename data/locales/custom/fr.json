@@ -527,6 +527,18 @@
                 "connected_to_hidden": {
                     "single": "Cette zone ne peut pas être séparée des routes, car elle est connectée à un élément masqué.",
                     "multiple": "Ces zones ne peuvent pas être séparées des routes, car elles sont connectées à un élément masqué."
+                },
+                "too_large": {
+                    "single": "Cette zone ne peut pas être séparée des routes, car elle est trop grande pour télécharger les données autour.",
+                    "multiple": "Ces zones ne peuvent pas être séparées des routes, car elles sont trop grandes pour télécharger les données autour."
+                },
+                "no_roads": {
+                    "single": "Cette zone n’est connectée à aucune route ni voie ferrée.",
+                    "multiple": "Ces zones ne sont connectées à aucune route ni voie ferrée."
+                },
+                "loading": {
+                    "one": "Téléchargement de 1 tuile de données, puis séparation des routes…",
+                    "other": "Téléchargement de {n} tuiles de données, puis séparation des routes…"
                 }
             }
         },
