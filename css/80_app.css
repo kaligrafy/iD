@@ -7253,13 +7253,27 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     stroke: #ff0;
     stroke-dasharray: none;
 }
-.completeness-zones-container .completeness-zones-list li {
+.completeness-zones-container .completeness-zones-list li,
+.completeness-zones-container .completeness-regions-list li {
     display: flex;
     align-items: center;
     gap: 4px;
 }
 .completeness-zones-container .completeness-zones-list label {
     flex: 1;
+}
+.completeness-zones-container .completeness-regions-list .completeness-region-name {
+    flex: 1;
+    padding: 0 8px;
+}
+.completeness-zone-preferences .display-control {
+    display: block;
+    margin-bottom: 8px;
+}
+.completeness-zone-preferences input[type='number'] {
+    display: block;
+    width: 8em;
+    margin-top: 2px;
 }
 .completeness-zone-tasks li {
     display: flex;

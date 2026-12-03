@@ -454,10 +454,25 @@
                 "to_do": "À compléter",
                 "unsaved": "Envoie tes modifications pour cette tâche dans la zone avant de la certifier.",
                 "not_loaded": "Une partie de la zone n'est pas chargée: dézoome jusqu'à la voir en entier.",
-                "export": "Exporter les zones (GeoJSON)"
+                "export": "Exporter les zones (GeoJSON)",
+                "zones": "Zones",
+                "regions": "Régions des zones aléatoires",
+                "add_region": "Ajouter la surface sélectionnée comme région",
+                "add_region_description": "Sélectionne une surface, un multipolygone ou une limite (région administrative, ...), puis ajoute-la: chaque région tire des zones aléatoires de la taille réglée dans les préférences.",
+                "random_zone": "Zone aléatoire",
+                "select_region": "Sélectionne d'abord une seule surface, un multipolygone ou une limite.",
+                "load_failed": "Les données OSM n'ont pas pu être chargées. Réessaie.",
+                "no_random_zone": "Aucune zone aléatoire contenant des objets OSM n'a été trouvée dans cette région. Réessaie."
             }
         },
         "preferences": {
+            "completeness_zones": {
+                "title": "Zones de complétude aléatoires",
+                "width": "Largeur (est-ouest), en mètres",
+                "height": "Hauteur (nord-sud), en mètres",
+                "requires_highway": "Au moins un highway dans une zone aléatoire",
+                "requires_highway_description": "Décochée, n'importe quel objet OSM qui touche ou croise la zone suffit. Une zone vide (eau, forêt) est toujours tirée de nouveau."
+            },
             "editing": {
                 "dense": {
                     "title": "Éditeur d'objet compact",
