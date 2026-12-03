@@ -298,6 +298,12 @@
                 "custom": "Custom"
             }
         },
+        "landuse_toggle": {
+            "hide_label": "Hide landuse",
+            "show_label": "Show landuse",
+            "hide": "Hide the landuse, natural and leisure areas, the grounds of schools, hospitals, parkings..., and the address interpolations, to work on streets and sidewalks. Buildings and water stay visible.",
+            "show": "Show the landuse, natural and leisure areas, the grounds of schools, hospitals, parkings..., and the address interpolations."
+        },
         "action_timer": {
             "label": "Action timer",
             "start": "Start",
