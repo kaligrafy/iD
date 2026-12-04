@@ -1,6 +1,7 @@
 import { t } from '../core/localizer';
 import { actionClone, tagHasPrefix } from '../actions/clone';
 import { behaviorOperation } from '../behavior/operation';
+import { utilArrayUniq } from '../util';
 
 /** A clone type: the menu/i18n id, the tags it copies, and optional extras. */
 interface CloneType {
@@ -12,6 +13,8 @@ interface CloneType {
     languageSuffixes?: string[];
     /** Keyboard shortcut. Left undefined for now; set it to enable a per-type shortcut. */
     key?: string;
+    /** When one way is selected, copy the tags from the ways attached at its ends (see `cloneIDs`). */
+    fromAttachedWays?: boolean;
 }
 
 /**
@@ -31,7 +34,7 @@ export const cloneTypes: CloneType[] = [
     { id: 'clone_name', key: '%', tags: [
         'name', 'operator', 'alt_name', 'old_name', 'short_name', 'official_name', 'int_name',
         'loc_name', 'name:left', 'name:right', 'nat_name', 'ref_name', 'reg_name', 'sorting_name', 'nickname'
-    ], languageSuffixes: ['fr', 'en'] },
+    ], languageSuffixes: ['fr', 'en'], fromAttachedWays: true },
     { id: 'clone_lanes', tags: ['lanes', 'lanes:forward', 'lanes:backward'] },
     { id: 'clone_turn_lanes', tags: ['turn:lanes', 'turn:lanes:forward', 'turn:lanes:backward'] },
     { id: 'clone_sidewalk', key: '*', tags: ['sidewalk', 'sidewalk:both', 'sidewalk:right', 'sidewalk:left', 'foot'] },
@@ -51,13 +54,46 @@ export const cloneTypes: CloneType[] = [
     { id: 'clone_dual_carriageway', tags: ['dual_carriageway'] }
 ];
 
-/** True when the source has one of `tags`, or a key covered by `tagPrefixes`. */
-function sourceHasAnyTag(context: iD.Context, selectedIDs: EntityID[], tags: string[], tagPrefixes: string[] = []): boolean {
-    if (selectedIDs.length < 2) return false;
-    const source = context.hasEntity(selectedIDs[0]);
-    if (!source) return false;
-    if (tags.some((tag) => source.tags[tag] !== undefined)) return true;
-    return Object.keys(source.tags).some((key) => tagHasPrefix(key, tagPrefixes));
+/** Tags of `type` held by an entity, as sorted `key=value` strings. */
+function clonedTags(tags: Tags, type: CloneType): string[] {
+    const suffixes = type.languageSuffixes ?? [];
+    const prefixes = type.tagPrefixes ?? [];
+    return Object.keys(tags)
+        .filter((key) => type.tags.some((tag) => key === tag || suffixes.some((suffix) => key === tag + ':' + suffix)) ||
+            tagHasPrefix(key, prefixes))
+        .map((key) => key + '=' + tags[key])
+        .sort();
+}
+
+/**
+ * Source and targets of a clone, with the source first. When the type copies from the attached
+ * ways and one way is selected, the source is a way attached at one of its ends, so that a way
+ * just drawn after another one (a sidewalk after a crossing) takes its tags. The attached ways
+ * without tags of the type are left out, and the others must all hold the same ones: the way
+ * continues one street on both sides, never two.
+ * @param context - the iD application context
+ * @param selectedIDs - currently selected entity ids
+ * @param type - the clone type
+ * @returns the selected ids, or the attached source followed by the selected way
+ */
+function cloneIDs(context: iD.Context, selectedIDs: EntityID[], type: CloneType): EntityID[] {
+    if (!type.fromAttachedWays || selectedIDs.length !== 1) return selectedIDs;
+    const way = context.hasEntity(selectedIDs[0]);
+    if (way?.type !== 'way') return selectedIDs;
+    const graph = context.graph();
+    const tagged = utilArrayUniq([way.first(), way.last()].flatMap((id) => graph.parentWays(graph.entity(id))))
+        .filter((attached) => attached.id !== way.id && clonedTags(attached.tags, type).length > 0);
+    if (!tagged.length) return selectedIDs;
+    const sourceTags = clonedTags(tagged[0].tags, type).join('\n');
+    if (tagged.some((attached) => clonedTags(attached.tags, type).join('\n') !== sourceTags)) return selectedIDs;
+    return [tagged[0].id, way.id];
+}
+
+/** True when there is a target, and the source (first id) has a tag of the type. */
+function sourceHasAnyTag(context: iD.Context, ids: EntityID[], type: CloneType): boolean {
+    if (ids.length < 2) return false;
+    const source = context.hasEntity(ids[0]);
+    return !!source && clonedTags(source.tags, type).length > 0;
 }
 
 /**
@@ -71,7 +107,8 @@ function sourceHasAnyTag(context: iD.Context, selectedIDs: EntityID[], tags: str
 function makeCloneOperation(type: CloneType) {
     return function (context: iD.Context, selectedIDs: EntityID[]) {
 
-        const action = actionClone(selectedIDs, type.tags, type.languageSuffixes, type.tagPrefixes);
+        const ids = cloneIDs(context, selectedIDs, type);
+        const action = actionClone(ids, type.tags, type.languageSuffixes, type.tagPrefixes);
 
         function operation() {
             context.perform(action, operation.annotation());
@@ -82,7 +119,7 @@ function makeCloneOperation(type: CloneType) {
         }
 
         operation.available = function (): boolean {
-            return sourceHasAnyTag(context, selectedIDs, type.tags, type.tagPrefixes);
+            return sourceHasAnyTag(context, ids, type);
         };
 
         operation.disabled = function (): boolean {
@@ -126,7 +163,7 @@ export function operationClone(context: iD.Context, selectedIDs: EntityID[]) {
     }
 
     operation.available = function (): boolean {
-        return cloneTypes.some((type) => sourceHasAnyTag(context, selectedIDs, type.tags, type.tagPrefixes));
+        return cloneTypes.some((type) => sourceHasAnyTag(context, cloneIDs(context, selectedIDs, type), type));
     };
 
     operation.disabled = function (): boolean {
