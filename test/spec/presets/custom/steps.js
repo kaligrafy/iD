@@ -12,7 +12,7 @@ describe('custom presets — steps variants', function() {
     CASES.forEach(function({ id, tags, alias }) {
         it(`defines ${id} with concrete surface default`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.tags).to.eql(tags);
             expect(preset.addTags.surface).to.equal('concrete');
             expect(preset.tags).to.not.have.property('surface');

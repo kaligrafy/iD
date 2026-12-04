@@ -46,7 +46,7 @@ describe('core/preset_shortcut_format', function() {
         });
 
         it('accepts uppercase after normalization', function() {
-            expect(isValidPresetShortcut(normalizePresetShortcut('8A'))).to.be.true;
+            expect(isValidPresetShortcut(normalizePresetShortcut('8A'))).toBe(true);
         });
     });
 
@@ -204,16 +204,14 @@ describe('core/preset_shortcut_format', function() {
             }
         ];
 
-        cases.forEach(function(c) {
-            it(c.label, function() {
-                expect(presetShortcutShouldRedraw(
-                    c.shortcut,
-                    c.preset,
-                    c.currentPresetIds,
-                    c.currentShortcuts,
-                    c.compatible
-                )).to.equal(c.expected);
-            });
+        it.each(cases)('$label', function(c) {
+            expect(presetShortcutShouldRedraw(
+                c.shortcut,
+                c.preset,
+                c.currentPresetIds,
+                c.currentShortcuts,
+                c.compatible
+            )).to.equal(c.expected);
         });
     });
 });

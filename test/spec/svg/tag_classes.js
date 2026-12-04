@@ -88,7 +88,7 @@ describe('iD.svgTagClasses', function () {
         selection
             .datum(new iD.osmWay({tags: {highway: 'secondary', placement: 'transition'}}))
             .call(iD.svgTagClasses());
-        expect(selection.classed('tag-placement-transition')).to.be.true;
+        expect(selection.classed('tag-placement-transition')).toBe(true);
     });
 
     it.each([
@@ -107,7 +107,7 @@ describe('iD.svgTagClasses', function () {
         selection
             .datum(new iD.osmWay({tags: {highway: 'cycleway', cycleway: 'link'}}))
             .call(iD.svgTagClasses());
-        expect(selection.classed('tag-cycleway-link')).to.be.true;
+        expect(selection.classed('tag-cycleway-link')).toBe(true);
     });
 
     [
@@ -368,8 +368,8 @@ describe('iD.svgTagClasses', function () {
             sel
                 .datum(new iD.osmWay({ tags: { building: 'apartments', [key]: value } }))
                 .call(iD.svgTagClasses());
-            expect(sel.classed('tag-has-flats')).to.be.true;
-            expect(sel.classed(expectedClass)).to.be.true;
+            expect(sel.classed('tag-has-flats')).toBe(true);
+            expect(sel.classed(expectedClass)).toBe(true);
         });
     }
 
@@ -377,8 +377,8 @@ describe('iD.svgTagClasses', function () {
         selection
             .datum(new iD.osmWay({ tags: { landuse: 'residential', flats: '4' } }))
             .call(iD.svgTagClasses());
-        expect(selection.classed('tag-has-flats')).to.be.true;
-        expect(selection.classed('tag-flats-4')).to.be.true;
+        expect(selection.classed('tag-has-flats')).toBe(true);
+        expect(selection.classed('tag-flats-4')).toBe(true);
     });
 
     const validationCases = [
@@ -447,7 +447,7 @@ describe('iD.svgTagClasses', function () {
             sel
                 .datum(new iD.osmWay({ tags }))
                 .call(iD.svgTagClasses());
-            expect(sel.classed(expectedClass)).to.be.true;
+            expect(sel.classed(expectedClass)).toBe(true);
         });
     }
 
@@ -457,7 +457,7 @@ describe('iD.svgTagClasses', function () {
             sel
                 .datum(new iD.osmWay({ tags }))
                 .call(iD.svgTagClasses());
-            expect(sel.classed(expectedClass)).to.be.true;
+            expect(sel.classed(expectedClass)).toBe(true);
         });
     }
 
@@ -467,7 +467,7 @@ describe('iD.svgTagClasses', function () {
                 tags: { highway: 'footway', footway: 'sidewalk', name: 'Rue Example' }
             }))
             .call(iD.svgTagClasses());
-        expect(selection.classed('tag-name-no')).to.be.false;
+        expect(selection.classed('tag-name-no')).toBe(false);
     });
 
     it.each([
@@ -495,7 +495,7 @@ describe('iD.svgTagClasses', function () {
     ])('does not mark missing cycleway sides for %s', function(_label, tags) {
         const sel = d3_select(document.createElement('div'));
         sel.datum(new iD.osmWay({ tags: tags })).call(iD.svgTagClasses());
-        expect(sel.classed('tag-cycleway-sides-missing')).to.be.false;
+        expect(sel.classed('tag-cycleway-sides-missing')).toBe(false);
     });
 
     it('hides the cycleway and surface error styles when their preferences are off', function() {
@@ -504,8 +504,8 @@ describe('iD.svgTagClasses', function () {
         try {
             const sel = d3_select(document.createElement('div'));
             sel.datum(new iD.osmWay({ tags: { highway: 'primary' } })).call(iD.svgTagClasses());
-            expect(sel.classed('tag-cycleway-sides-missing')).to.be.false;
-            expect(sel.classed('tag-surface-undefined')).to.be.false;
+            expect(sel.classed('tag-cycleway-sides-missing')).toBe(false);
+            expect(sel.classed('tag-surface-undefined')).toBe(false);
         } finally {
             prefs(CYCLEWAY_SIDES_PREF, null);
             prefs(SURFACE_ERROR_PREF, null);
@@ -517,8 +517,8 @@ describe('iD.svgTagClasses', function () {
         sel
             .datum(new iD.osmWay({ tags: { highway: 'primary', maxspeed: '70', 'maxspeed:advisory': '50' } }))
             .call(iD.svgTagClasses());
-        expect(sel.classed('tag-maxspeed-advisory-only')).to.be.false;
-        expect(sel.classed('tag-maxspeed-undefined')).to.be.false;
+        expect(sel.classed('tag-maxspeed-advisory-only')).toBe(false);
+        expect(sel.classed('tag-maxspeed-undefined')).toBe(false);
     });
 
     it('does not also mark maxspeed undefined when only the advisory speed is set', function() {
@@ -526,7 +526,7 @@ describe('iD.svgTagClasses', function () {
         sel
             .datum(new iD.osmWay({ tags: { highway: 'primary', 'maxspeed:advisory': '50' } }))
             .call(iD.svgTagClasses());
-        expect(sel.classed('tag-maxspeed-undefined')).to.be.false;
+        expect(sel.classed('tag-maxspeed-undefined')).toBe(false);
     });
 
     for (const [expectedClass, tags] of validationCases) {
@@ -535,7 +535,7 @@ describe('iD.svgTagClasses', function () {
             sel
                 .datum(new iD.osmWay({ tags }))
                 .call(iD.svgTagClasses());
-            expect(sel.classed(expectedClass)).to.be.true;
+            expect(sel.classed(expectedClass)).toBe(true);
         });
     }
 
@@ -543,23 +543,23 @@ describe('iD.svgTagClasses', function () {
         selection
             .datum(new iD.osmWay({ tags: { highway: 'footway', access: 'private' } }))
             .call(iD.svgTagClasses());
-        expect(selection.classed('tag-surface-undefined')).to.be.false;
+        expect(selection.classed('tag-surface-undefined')).toBe(false);
     });
 
     it('adds tag-entrance-yes for entrance nodes', function() {
         selection
             .datum(new iD.osmNode({ tags: { entrance: 'yes', access: 'private' } }))
             .call(iD.svgTagClasses());
-        expect(selection.classed('tag-entrance-yes')).to.be.true;
-        expect(selection.classed('tag-access-private')).to.be.true;
+        expect(selection.classed('tag-entrance-yes')).toBe(true);
+        expect(selection.classed('tag-access-private')).toBe(true);
     });
 
     it('adds gate access classes for barrier vertices', function() {
         selection
             .datum(new iD.osmNode({ tags: { barrier: 'gate', access: 'customers' } }))
             .call(iD.svgTagClasses());
-        expect(selection.classed('tag-barrier-gate')).to.be.true;
-        expect(selection.classed('tag-access-customers')).to.be.true;
+        expect(selection.classed('tag-barrier-gate')).toBe(true);
+        expect(selection.classed('tag-access-customers')).toBe(true);
     });
 
     /** [tags, access category, wide casing] (data/custom-tagging/src/presets/highway/access_categories.ts) */

@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * Generate field and preset JSON under data/custom-tagging/ from TypeScript sources in src/.
  */

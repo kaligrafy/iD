@@ -19,7 +19,7 @@ describe('custom presets — cycleway', function() {
     for (const [id, tags, addTags] of CYCLEWAY_PATH_CASES) {
         it(`defines ${id} without required bicycle or lcn tags`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.originalFields).to.include('name');
             expect(preset.tags).to.include(tags);
             expect(preset.tags).to.not.have.property('bicycle');
@@ -29,7 +29,7 @@ describe('custom presets — cycleway', function() {
             expect(preset.addTags).to.not.have.property('lcn');
             expect(preset.removeTags).to.have.property('bicycle', '*');
             expect(preset.removeTags).to.have.property('lcn', '*');
-            expect(preset.addable()).to.be.true;
+            expect(preset.addable()).toBe(true);
         });
     }
 
@@ -77,9 +77,9 @@ describe('custom presets — cycleway', function() {
 
     it('loads cycleway link preset with expected name', function() {
         const cycleway = iD.presetManager.item('highway/cycleway/cycleway_link');
-        expect(cycleway, 'cycleway link preset').to.exist;
+        expect(cycleway, 'cycleway link preset').toBeDefined();
         expect(cycleway.originalFields).to.include('name');
-        expect(cycleway.addable()).to.be.true;
+        expect(cycleway.addable()).toBe(true);
     });
 
     it('finds cycleway link preset via line geometry search', function() {
@@ -90,7 +90,7 @@ describe('custom presets — cycleway', function() {
 
     it('defines traffic signals dots cycleway crossing preset tags', function() {
         const preset = iD.presetManager.item('highway/cycleway/crossing/traffic_signals-dots_no_foot');
-        expect(preset, 'traffic signals dots no foot').to.exist;
+        expect(preset, 'traffic signals dots no foot').toBeDefined();
         expect(preset.originalFields).to.include('name');
         expect(preset.name()).to.equal('Traffic Signals Dots Cycleway Crossing No Foot');
         expect(preset.tags).to.include({
@@ -100,7 +100,7 @@ describe('custom presets — cycleway', function() {
             'crossing:markings': 'dots',
             foot: 'no'
         });
-        expect(preset.addable()).to.be.true;
+        expect(preset.addable()).toBe(true);
     });
 
     it('finds cycleway crossing presets via alias and name search', function() {
@@ -114,7 +114,7 @@ describe('custom presets — cycleway', function() {
 
     it('omits crossing:markings for other-marking cycleway crossing variants', function() {
         const other = iD.presetManager.item('highway/cycleway/crossing/traffic_signals-other_segregated');
-        expect(other, 'traffic signals other segregated').to.exist;
+        expect(other, 'traffic signals other segregated').toBeDefined();
         expect(other.tags).to.include({
             crossing: 'traffic_signals',
             segregated: 'yes'
@@ -124,13 +124,13 @@ describe('custom presets — cycleway', function() {
 
     it('uses crosswalk icon for zebra cycleway crossings', function() {
         const trafficZebra = iD.presetManager.item('highway/cycleway/crossing/traffic_signals-zebra_no_foot');
-        expect(trafficZebra, 'traffic signals zebra').to.exist;
+        expect(trafficZebra, 'traffic signals zebra').toBeDefined();
         expect(trafficZebra.icon).to.equal('temaki-pedestrian_crosswalk');
     });
 
     it('uses dashes crossing markings tag for dashes variants', function() {
         const dashes = iD.presetManager.item('highway/cycleway/crossing/uncontrolled-dashes_not_segregated');
-        expect(dashes, 'uncontrolled dashes not segregated').to.exist;
+        expect(dashes, 'uncontrolled dashes not segregated').toBeDefined();
         expect(dashes.tags['crossing:markings']).to.equal('dashes');
     });
 
@@ -145,7 +145,7 @@ describe('custom presets — cycleway', function() {
     for (const [footMode, footTags] of CYCLEWAY_CROSSING_FOOT_MODES) {
         it(`defines unmarked cycleway crossing for ${footMode}`, function() {
             const preset = iD.presetManager.item(`highway/cycleway/crossing/unmarked_${footMode}`);
-            expect(preset, `unmarked_${footMode}`).to.exist;
+            expect(preset, `unmarked_${footMode}`).toBeDefined();
             expect(preset.tags).to.include({
                 highway: 'cycleway',
                 cycleway: 'crossing',
@@ -159,7 +159,7 @@ describe('custom presets — cycleway', function() {
 
         it(`defines traffic signals no-marking cycleway crossing for ${footMode}`, function() {
             const preset = iD.presetManager.item(`highway/cycleway/crossing/traffic_signals_${footMode}`);
-            expect(preset, `traffic_signals_${footMode}`).to.exist;
+            expect(preset, `traffic_signals_${footMode}`).toBeDefined();
             expect(preset.tags).to.include({
                 highway: 'cycleway',
                 cycleway: 'crossing',

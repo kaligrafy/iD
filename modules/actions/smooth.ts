@@ -492,6 +492,8 @@ interface WaySegment {
 }
 
 // Smooth across multiple connected ways
+// Too complex for the lint rule; it needs more tests before it can be split safely.
+// eslint-disable-next-line complexity
 function smoothAcrossWays(graph: iD.Graph, node1: iD.OsmNode, node2: iD.OsmNode, orderedWays: iD.OsmWay[]): iD.Graph {
     // Track what portion of each way we're smoothing
     const waySegments: WaySegment[] = [];

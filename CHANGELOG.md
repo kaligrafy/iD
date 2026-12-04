@@ -63,7 +63,9 @@ _Breaking developer changes, which may affect downstream projects or sites that 
 * Implement functionality to show tooltips for individual validation fixes.
 * Improve wording for "connect the features (manually)" fix for routing-islands validator, and show tooltip with further instructions ([#8402])
 * Show all `mutually_exclusive_tags` validation warnings when there are multiple present on a single object ([#13016], thanks [@matkoniecz])
+* Show "reset ignored issues" button also if only a part of the visible issues have been ignored ([#7978])
 #### :bug: Bugfixes
+* Preserve universal fields when changing presets ([#13105], thanks [@Hirdyansh-bh])
 * Fix crash when using the osmose integration ([#13043], [#13074], thanks [@k-yle])
 * Fix exceptions when resizing the browser tab when nothing is selected ([#12800], thanks [@k-yle])
 * Allow tags like `not:*:wikidata` to have multiple values ([#12736], thanks [@k-yle])
@@ -71,15 +73,19 @@ _Breaking developer changes, which may affect downstream projects or sites that 
 * Fix some tags (such as `railway:preferred_direction`) from being falsely detected as non-reversible ([#13018], thanks [@matkoniecz])
 * Prevent certain keyboard shortcuts causing work on the currently drawn feature to be lost ([#10118], thanks [@k-yle])
 * Fix wrong preset icon for platform_edge ([#13098], thanks [@k-yle])
+* Fix linebreaks being deleted by the raw tag editor ([#13146], thanks [@k-yle])
 * Fix exception when dragging some undraggable parts of the UI ([#13030], thanks [@k-yle])
+* Fix Node selection at stacked vertices ([#12000], thanks [@tordans])
 * Fix some preset icons unreadable in dark mode ([#13100], thanks [@k-yle])
 * Fix minor labelling bug - try 85 and 95 offsets rather than trying 95 twice ([#13009], thanks [@matkoniecz])
 * Fix mistake in right-to-left text detection ([#13032], thanks [@matkoniecz])
+* Do not attempt to clean image and wikimedia_commons values ([#13090], thanks [@matkoniecz])
 * Fix hundreds of API requests sent when you resize the sidebar ([#13102], thanks [@k-yle])
 * Fix some checkbox fields from not setting the "checked" state on the first click when editing a multiselection with multiple values
 * Fix double-click zoom not working after cancelling drawing a line or area ([#11926], thanks [@aditya1010-max])
 * Fix the undo/redo annotation shown after converting an area to a line, or a line to an area, through a validation fix ([#12978], thanks [@wantaekchoi])
 * Fix bug where `ref=*` labels did not appear for relation members ([#13097], thanks [@k-yle])
+* Fix the browser freezing when hovering over or selecting large GPX tracks loaded as custom map data, by truncating very long property values ([#13169], thanks [@jonorossi])
 #### :earth_asia: Localization
 * Support 835 new languages in the dropdown when adding a `name:*` tag ([#12802])
 * Fix the streetside photo resizer backwards in RTL layouts ([#13180], thanks [@k-yle])
@@ -92,6 +98,7 @@ _Breaking developer changes, which may affect downstream projects or sites that 
 * When searching for a language in the multilingual name field, also consider the respective _base_ language's native name (e.g. `српски` for `sr` in `Cyrl` script) ([#8015])
 * Fix translated tag values leaking into tags when a field has limited options ([#13233])
 #### :hourglass: Performance
+* Don't fetch data of disabled vector tile overlays ([#7951])
 #### :mortar_board: Walkthrough / Help
 #### :rocket: Presets
 * Show reasonable default on `access` field for `barrier=stile` nodes ([#12971], thanks [@matkoniecz])
@@ -103,6 +110,8 @@ _Breaking developer changes, which may affect downstream projects or sites that 
 * Drop support for `oneway=1` ([#13026], thanks [@k-yle])
 * Drop confusing dead code ([#13014], thanks [@matkoniecz])
 
+[#7951]: https://github.com/openstreetmap/iD/issues/7951
+[#7978]: https://github.com/openstreetmap/iD/issues/7978
 [#7983]: https://github.com/openstreetmap/iD/issues/7983
 [#8015]: https://github.com/openstreetmap/iD/issues/8015
 [#8402]: https://github.com/openstreetmap/iD/issues/8402
@@ -111,6 +120,7 @@ _Breaking developer changes, which may affect downstream projects or sites that 
 [#9931]: https://github.com/openstreetmap/iD/pull/9931
 [#10118]: https://github.com/openstreetmap/iD/pull/10118
 [#11926]: https://github.com/openstreetmap/iD/pull/11926
+[#12000]: https://github.com/openstreetmap/iD/pull/12000
 [#12340]: https://github.com/openstreetmap/iD/pull/12340
 [#12540]: https://github.com/openstreetmap/iD/issues/12540
 [#12678]: https://github.com/openstreetmap/iD/pull/12678
@@ -145,10 +155,14 @@ _Breaking developer changes, which may affect downstream projects or sites that 
 [#13043]: https://github.com/openstreetmap/iD/pull/13043
 [#13074]: https://github.com/openstreetmap/iD/pull/13074
 [#13081]: https://github.com/openstreetmap/iD/pull/13081
+[#13090]: https://github.com/openstreetmap/iD/pull/13090
 [#13097]: https://github.com/openstreetmap/iD/pull/13097
 [#13098]: https://github.com/openstreetmap/iD/pull/13098
 [#13100]: https://github.com/openstreetmap/iD/pull/13100
 [#13102]: https://github.com/openstreetmap/iD/pull/13102
+[#13105]: https://github.com/openstreetmap/iD/pull/13105
+[#13146]: https://github.com/openstreetmap/iD/pull/13146
+[#13169]: https://github.com/openstreetmap/iD/pull/13169
 [#13178]: https://github.com/openstreetmap/iD/pull/13178
 [#13180]: https://github.com/openstreetmap/iD/pull/13180
 [#13181]: https://github.com/openstreetmap/iD/pull/13181
@@ -158,6 +172,8 @@ _Breaking developer changes, which may affect downstream projects or sites that 
 [@aditya1010-max]: https://github.com/aditya1010-max
 [@Geo-2695]: https://github.com/Geo-2695
 [@hemaksh2007jain-bit]: https://github.com/hemaksh2007jain-bit
+[@Hirdyansh-bh]: https://github.com/Hirdyansh-bh
+[@jonorossi]: https://github.com/jonorossi
 [@kalucky0]: https://github.com/kalucky0
 [@SaifuddinM23]: https://github.com/SaifuddinM23
 

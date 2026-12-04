@@ -16,10 +16,10 @@ describe('custom presets — motorway link transition', function() {
 
     it(`defines ${ID} with expected tags`, function() {
         const preset = iD.presetManager.item(ID);
-        expect(preset, ID).to.exist;
+        expect(preset, ID).toBeDefined();
         expect(preset.tags).to.include(EXPECTED_TAGS);
         expect(preset.addTags).to.include(EXPECTED_TAGS);
-        expect(preset.addable()).to.be.true;
+        expect(preset.addable()).toBe(true);
     });
 
     it('finds preset via search alias mlt1', function() {
@@ -41,7 +41,7 @@ describe('custom presets — motorway link advisory speed', function() {
     ADVISORY_CASES.forEach(function({ id, alias, speed }) {
         it(`defines ${id} with expected tags`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.tags).to.eql({
                 highway: 'motorway_link',
                 lanes: '1',
@@ -85,7 +85,7 @@ describe('custom fields — motorway_link maxspeed defaults (US/CA regional shap
 
     it('shows both maxspeed and maxspeed_advisory as default fields, maxspeed_advisory right after maxspeed', function() {
         const preset = iD.presetManager.item('highway/motorway_link');
-        expect(preset).to.exist;
+        expect(preset).toBeDefined();
 
         const fields = preset.originalFields;
         const maxspeedIndex = fields.indexOf('maxspeed');

@@ -17,10 +17,10 @@ describe('custom presets — entrance', function() {
     for (const [id, icon, tags] of entranceIcons) {
         it(`loads ${id} with icon ${icon}`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.icon).to.equal(icon);
-            expect(preset.matchGeometry('vertex')).to.be.true;
-            expect(preset.matchGeometry('point')).to.be.true;
+            expect(preset.matchGeometry('vertex')).toBe(true);
+            expect(preset.matchGeometry('point')).toBe(true);
             expect(preset.matchScore(tags)).to.be.above(0);
         });
     }
@@ -34,10 +34,10 @@ describe('custom presets — entrance', function() {
     for (const [id, tags] of routingEntrancePresets) {
         it(`loads ${id} with maki-marker icon`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.icon).to.equal('maki-marker');
-            expect(preset.matchGeometry('vertex')).to.be.true;
-            expect(preset.matchGeometry('point')).to.be.true;
+            expect(preset.matchGeometry('vertex')).toBe(true);
+            expect(preset.matchGeometry('point')).toBe(true);
             expect(preset.matchScore(tags)).to.be.above(0);
             expect(preset.fields().map((f) => f.id)).to.include('routing_entrance');
         });

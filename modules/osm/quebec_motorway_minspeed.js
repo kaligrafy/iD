@@ -36,7 +36,7 @@ export function isInQuebec(loc) {
  * @returns {number|null}
  */
 function speedKmh(value) {
-    if (value == null || value === '') return null;
+    if (value === undefined || value === null || value === '') return null;
     const match = String(value).trim().match(/^(\d+(?:\.\d+)?)(?:\s*km\/h)?$/i);
     return match ? Number(match[1]) : null;
 }
