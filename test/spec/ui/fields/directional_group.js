@@ -21,7 +21,7 @@ describe('iD.uiFieldDirectionalGroup', function() {
     /** Render a fresh field instance for `fieldId` into `selection`. */
     function renderInstance(context, fieldId, selection) {
         const presetField = iD.presetManager.field(fieldId);
-        expect(presetField, fieldId).to.exist;
+        expect(presetField, fieldId).toBeDefined();
         const field = iD.uiField(context, presetField, [], { wrap: true });
         field.show();
         field.tags(TAGS);

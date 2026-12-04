@@ -46,7 +46,7 @@ describe('core/preset_shortcut_format', function() {
         });
 
         it('accepts uppercase after normalization', function() {
-            expect(isValidPresetShortcut(normalizePresetShortcut('8A'))).to.be.true;
+            expect(isValidPresetShortcut(normalizePresetShortcut('8A'))).toBe(true);
         });
     });
 

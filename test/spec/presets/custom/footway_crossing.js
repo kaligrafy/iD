@@ -5,7 +5,7 @@ describe('custom presets — footway crossing', function() {
 
     it('defines traffic signals footway crossing without markings', function() {
         const preset = iD.presetManager.item('highway/footway/crossing/traffic_signals');
-        expect(preset, 'traffic signals no markings').to.exist;
+        expect(preset, 'traffic signals no markings').toBeDefined();
         expect(preset.originalFields).to.include('name');
         expect(preset.tags).to.include({
             crossing: 'traffic_signals',
@@ -15,7 +15,7 @@ describe('custom presets — footway crossing', function() {
 
     it('defines traffic signals dots footway crossing preset tags', function() {
         const preset = iD.presetManager.item('highway/footway/crossing/traffic_signals-dots');
-        expect(preset, 'traffic signals dots').to.exist;
+        expect(preset, 'traffic signals dots').toBeDefined();
         expect(preset.name()).to.equal('Traffic Signals Dots Footway Crossing');
         expect(preset.tags).to.include({
             highway: 'footway',
@@ -26,13 +26,13 @@ describe('custom presets — footway crossing', function() {
         expect(preset.tags).to.not.have.property('foot');
         expect(preset.tags).to.not.have.property('segregated');
         expect(preset.tags).to.not.have.property('bicycle');
-        expect(preset.addable()).to.be.true;
+        expect(preset.addable()).toBe(true);
     });
 
     it('does not register segregated or no_foot footway crossing presets', function() {
-        expect(iD.presetManager.item('highway/footway/crossing/traffic_signals-dots_not_segregated')).to.be.undefined;
-        expect(iD.presetManager.item('highway/footway/crossing/traffic_signals-dots_no_foot')).to.be.undefined;
-        expect(iD.presetManager.item('highway/footway/crossing/unmarked_segregated')).to.be.undefined;
+        expect(iD.presetManager.item('highway/footway/crossing/traffic_signals-dots_not_segregated')).toBeUndefined();
+        expect(iD.presetManager.item('highway/footway/crossing/traffic_signals-dots_no_foot')).toBeUndefined();
+        expect(iD.presetManager.item('highway/footway/crossing/unmarked_segregated')).toBeUndefined();
     });
 
     it('finds footway crossing presets via alias search', function() {
@@ -99,7 +99,7 @@ describe('custom presets — footway crossing', function() {
     uncontrolledAccessCases.forEach(function({ id, markings, access, name, alias }) {
         it(`${id} sets ${markings} crossing tags, default asphalt, and ${access} access`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.name()).to.equal(name);
             expect(preset.tags).to.include({
                 highway: 'footway',

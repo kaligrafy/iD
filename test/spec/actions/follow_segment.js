@@ -102,9 +102,9 @@ describe('iD.actionFollowSegment', function () {
             { id: 'src', nodes: ['b', 'x', 'c'] }
         ]);
         graph = iD.actionFollowSegment(['tgt', 'src'], true)(graph);
-        expect(graph.hasEntity('d')).not.to.be.ok;  // far-arc interior, now orphan
-        expect(graph.hasEntity('a')).not.to.be.ok;
-        expect(graph.hasEntity('x')).to.be.ok;       // from the source path
+        expect(graph.hasEntity('d')).toBeFalsy();  // far-arc interior, now orphan
+        expect(graph.hasEntity('a')).toBeFalsy();
+        expect(graph.hasEntity('x')).toBeTruthy();       // from the source path
     });
 
     it('preserves an intersection node by snapping it onto the new path', function () {
@@ -125,7 +125,7 @@ describe('iD.actionFollowSegment', function () {
         );
         graph = iD.actionFollowSegment(['tgt', 'src'])(graph);
         var nodes = graph.entity('tgt').nodes;
-        expect(graph.hasEntity('m')).to.be.ok;
+        expect(graph.hasEntity('m')).toBeTruthy();
         expect(nodes).to.include('m');
         expect(nodes).to.include('x');
         expect(nodes[0]).to.equal('a');

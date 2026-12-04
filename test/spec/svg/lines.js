@@ -307,9 +307,9 @@ describe('iD.svgLines', function () {
         function expectWaysHighlighted(ids) {
             ids.forEach(function(id) {
                 var paths = shadowGroup(true).selectAll('path.' + id);
-                expect(paths.empty(), id + ' in shadow-highlighted').to.be.false;
+                expect(paths.empty(), id + ' in shadow-highlighted').toBe(false);
                 paths.each(function() {
-                    expect(d3_select(this).classed('selected'), id + ' selected class').to.be.true;
+                    expect(d3_select(this).classed('selected'), id + ' selected class').toBe(true);
                 });
             });
         }
@@ -317,7 +317,7 @@ describe('iD.svgLines', function () {
         function expectWaysNotInNormalShadow(ids) {
             ids.forEach(function(id) {
                 expect(shadowGroup(false).selectAll('path.' + id).empty(), id + ' not in shadow')
-                    .to.be.true;
+                    .toBe(true);
             });
         }
 
@@ -356,7 +356,7 @@ describe('iD.svgLines', function () {
             context.enter(iD.modeSelect(context, fewer));
             partialRedraw(fewer);
             expectWaysHighlighted(fewer);
-            expect(shadowGroup(true).selectAll('path.' + allIds[3]).empty()).to.be.true;
+            expect(shadowGroup(true).selectAll('path.' + allIds[3]).empty()).toBe(true);
         });
 
         it('restores deselected ways to normal shadow when prev selection is redrawn', function() {
@@ -375,16 +375,16 @@ describe('iD.svgLines', function () {
             var filter = function(d) { return d.id in affected; };
             surface.call(iD.svgLines(projection, context), graph, data, filter);
 
-            expect(shadowGroup(true).selectAll('path.' + deselected).empty()).to.be.true;
-            expect(shadowGroup(false).selectAll('path.' + deselected).empty()).to.be.false;
+            expect(shadowGroup(true).selectAll('path.' + deselected).empty()).toBe(true);
+            expect(shadowGroup(false).selectAll('path.' + deselected).empty()).toBe(false);
         });
 
         it('moves highway over-stroke into highlighted group when selected', function() {
             var id = ways[0].id;
             context.enter(iD.modeSelect(context, [id]));
             partialRedraw([id]);
-            expect(surface.selectAll('g.line-over-stroke-highlighted path.' + id).empty()).to.be.false;
-            expect(surface.selectAll('g.line-over-stroke path.' + id).empty()).to.be.true;
+            expect(surface.selectAll('g.line-over-stroke-highlighted path.' + id).empty()).toBe(false);
+            expect(surface.selectAll('g.line-over-stroke path.' + id).empty()).toBe(true);
         });
 
         [
@@ -439,9 +439,9 @@ describe('iD.svgLines', function () {
                 function(d) { return splitWays.indexOf(d) !== -1; }
             );
 
-            expect(touchLayer.selectAll('.line.target-allowed.w-long').empty()).to.be.true;
+            expect(touchLayer.selectAll('.line.target-allowed.w-long').empty()).toBe(true);
             splitWays.forEach(function(w) {
-                expect(touchLayer.selectAll('.line.target-allowed[class*="' + w.id + '"]').empty()).to.be.false;
+                expect(touchLayer.selectAll('.line.target-allowed[class*="' + w.id + '"]').empty()).toBe(false);
             });
         });
     });

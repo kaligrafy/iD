@@ -141,7 +141,7 @@ describe('building level fields (custom_fields)', function() {
     const expectLevelFieldsAfter = (id, anchor) => {
         it(`${id} shows levels, underground and roof levels after ${anchor}`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             const fields = preset.originalFields;
             const anchorIndex = fields.indexOf(anchor);
             expect(anchorIndex, `${id} fields`).to.be.at.least(0);

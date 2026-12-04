@@ -40,7 +40,7 @@ describe('custom presets — highway=crossing node', function() {
     for (const { id, tags, geometry = ['vertex'], alias, icon } of vertexCases) {
         it(`defines ${id}`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.geometry).to.eql(geometry);
             expect(preset.tags).to.eql(tags);
             expect(preset.addTags).to.eql(tags);

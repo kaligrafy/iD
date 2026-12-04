@@ -31,13 +31,13 @@ describe('custom highway surface defaults (v5 parity)', function() {
 
     it.each(cases)('%s addTags default surface=asphalt', function(presetID) {
         const preset = iD.presetManager.item(presetID);
-        expect(preset, presetID).to.exist;
+        expect(preset, presetID).toBeDefined();
         expect(preset.addTags.surface).to.equal('asphalt');
     });
 
     it('does not override unpaved service variant addTags', function() {
         const preset = iD.presetManager.item('highway/service/private_unpaved');
-        expect(preset).to.exist;
+        expect(preset).toBeDefined();
         expect(preset.addTags.surface).to.equal('unpaved');
     });
 });

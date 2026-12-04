@@ -130,9 +130,9 @@ describe('lens tag classes', function() {
 
         it('detects quebec core preservation from css', function() {
             const snippet = 'path.line.casing.tag-access-customers:not(.tag-highway-footway)';
-            expect(lensCssPreservesCoreHighwayClasses(snippet)).to.be.true;
-            expect(lensCssPreservesMotorAccessClasses(snippet)).to.be.true;
-            expect(lensCssPreservesCoreHighwayClasses('.tag-maxspeed-30{}')).to.be.false;
+            expect(lensCssPreservesCoreHighwayClasses(snippet)).toBe(true);
+            expect(lensCssPreservesMotorAccessClasses(snippet)).toBe(true);
+            expect(lensCssPreservesCoreHighwayClasses('.tag-maxspeed-30{}')).toBe(false);
         });
     });
 
