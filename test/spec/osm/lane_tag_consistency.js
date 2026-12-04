@@ -1,5 +1,3 @@
-import { setTimeout } from 'node:timers/promises';
-
 describe('iD.osm.lane_tag_consistency', function() {
     const {
         getLaneConsistencyIssues,
@@ -38,11 +36,9 @@ describe('iD.osm.lane_tag_consistency', function() {
         }, ['count_lanes_total_mismatch']]
     ];
 
-    totalMismatchCases.forEach(function([label, tags, expectedTypes]) {
-        it(label, function() {
-            const issues = getLaneConsistencyIssues(tags);
-            expect(issues.map(i => i.type)).to.eql(expectedTypes);
-        });
+    it.each(totalMismatchCases)('%s', function(label, tags, expectedTypes) {
+        const issues = getLaneConsistencyIssues(tags);
+        expect(issues.map(i => i.type)).to.eql(expectedTypes);
     });
 
     it('flags missing directional lanes on multi-lane two-way roads', function() {

@@ -23,15 +23,11 @@ describe('iD.actionInsertWaypoint', function () {
         ['insert on the last edge', { index: 2, loc: [15, 0] }, 2]
     ];
 
-    cases.forEach(function (c) {
-        var name = c[0], choice = c[1], newIndex = c[2];
-
-        it(name, function () {
-            var r = run(locs, choice, choice.loc);
-            expect(r.newNodeID, 'a new node was added').to.be.a('string');
-            expect(r.way.nodes.length).to.equal(locs.length + 1);
-            expect(r.way.nodes.indexOf(r.newNodeID)).to.equal(newIndex);
-        });
+    it.each(cases)('%s', function (name, choice, newIndex) {
+        var r = run(locs, choice, choice.loc);
+        expect(r.newNodeID, 'a new node was added').to.be.a('string');
+        expect(r.way.nodes.length).to.equal(locs.length + 1);
+        expect(r.way.nodes.indexOf(r.newNodeID)).to.equal(newIndex);
     });
 
     it('places the new node at the provided location', function () {

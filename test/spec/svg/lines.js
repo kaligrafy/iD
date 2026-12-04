@@ -193,19 +193,16 @@ describe('iD.svgLines', function () {
             ['untagged way', {}, false]
         ];
 
-        cases.forEach(function(testCase) {
-            var name = testCase[0], tags = testCase[1], expected = testCase[2];
-            it(name + (expected ? ' gets an over-stroke path' : ' gets no over-stroke path'), function() {
-                var a = new iD.osmNode({loc: [0, 0]});
-                var b = new iD.osmNode({loc: [1, 1]});
-                var line = new iD.osmWay({nodes: [a.id, b.id], tags: tags});
-                var graph = new iD.coreGraph([a, b, line]);
+        it.each(cases)('%s gets an over-stroke path: %s', function(name, tags, expected) {
+            var a = new iD.osmNode({loc: [0, 0]});
+            var b = new iD.osmNode({loc: [1, 1]});
+            var line = new iD.osmWay({nodes: [a.id, b.id], tags: tags});
+            var graph = new iD.coreGraph([a, b, line]);
 
-                surface.call(iD.svgLines(projection, context), graph, [line], all);
+            surface.call(iD.svgLines(projection, context), graph, [line], all);
 
-                var selection = surface.selectAll('g.line-over-stroke > path.line');
-                expect(selection.size()).to.eql(expected ? 1 : 0);
-            });
+            var selection = surface.selectAll('g.line-over-stroke > path.line');
+            expect(selection.size()).to.eql(expected ? 1 : 0);
         });
     });
 
@@ -304,45 +301,41 @@ describe('iD.svgLines', function () {
             );
         }
 
-        function expectWaysHighlighted(ids) {
-            ids.forEach(function(id) {
+        /** Ids among `ids` whose paths are missing from the highlighted shadow or lack the `selected` class */
+        function notHighlighted(ids) {
+            return ids.filter(function(id) {
                 var paths = shadowGroup(true).selectAll('path.' + id);
-                expect(paths.empty(), id + ' in shadow-highlighted').toBe(false);
-                paths.each(function() {
-                    expect(d3_select(this).classed('selected'), id + ' selected class').toBe(true);
-                });
+                return paths.empty() || paths.nodes().some(function(node) { return !d3_select(node).classed('selected'); });
             });
         }
 
-        function expectWaysNotInNormalShadow(ids) {
-            ids.forEach(function(id) {
-                expect(shadowGroup(false).selectAll('path.' + id).empty(), id + ' not in shadow')
-                    .toBe(true);
+        /** Ids among `ids` that still have a path in the normal shadow */
+        function inNormalShadow(ids) {
+            return ids.filter(function(id) {
+                return !shadowGroup(false).selectAll('path.' + id).empty();
             });
         }
 
-        [1, 2, 3, 4].forEach(function(n) {
-            it('keeps ' + n + ' selected way(s) in highlighted shadow after partial redraw', function() {
-                var ids = ways.slice(0, n).map(function(w) { return w.id; });
-                context.enter(iD.modeSelect(context, ids));
-                partialRedraw(ids);
-                expectWaysHighlighted(ids);
-                expectWaysNotInNormalShadow(ids);
-            });
+        it.each([1, 2, 3, 4])('keeps %i selected way(s) in highlighted shadow after partial redraw', function(n) {
+            var ids = ways.slice(0, n).map(function(w) { return w.id; });
+            context.enter(iD.modeSelect(context, ids));
+            partialRedraw(ids);
+            expect(notHighlighted(ids)).toEqual([]);
+            expect(inNormalShadow(ids)).toEqual([]);
         });
 
         it('survives incremental partial redraws on the same surface (multi-shift+click)', function() {
             var ids = [ways[0].id];
             context.enter(iD.modeSelect(context, ids));
             partialRedraw(ids);
-            expectWaysHighlighted(ids);
+            expect(notHighlighted(ids)).toEqual([]);
 
             for (var n = 1; n < ways.length; n++) {
                 ids = ways.slice(0, n + 1).map(function(w) { return w.id; });
                 context.enter(iD.modeSelect(context, ids));
                 partialRedraw(ids);
-                expectWaysHighlighted(ids);
-                expectWaysNotInNormalShadow(ids);
+                expect(notHighlighted(ids)).toEqual([]);
+                expect(inNormalShadow(ids)).toEqual([]);
             }
         });
 
@@ -350,12 +343,12 @@ describe('iD.svgLines', function () {
             var allIds = ways.map(function(w) { return w.id; });
             context.enter(iD.modeSelect(context, allIds));
             partialRedraw(allIds);
-            expectWaysHighlighted(allIds);
+            expect(notHighlighted(allIds)).toEqual([]);
 
             var fewer = allIds.slice(0, 3);
             context.enter(iD.modeSelect(context, fewer));
             partialRedraw(fewer);
-            expectWaysHighlighted(fewer);
+            expect(notHighlighted(fewer)).toEqual([]);
             expect(shadowGroup(true).selectAll('path.' + allIds[3]).empty()).toBe(true);
         });
 
@@ -363,7 +356,7 @@ describe('iD.svgLines', function () {
             var allIds = ways.map(function(w) { return w.id; });
             context.enter(iD.modeSelect(context, allIds));
             partialRedraw(allIds);
-            expectWaysHighlighted(allIds);
+            expect(notHighlighted(allIds)).toEqual([]);
 
             var fewer = allIds.slice(0, 3);
             var deselected = allIds[3];
@@ -387,22 +380,21 @@ describe('iD.svgLines', function () {
             expect(surface.selectAll('g.line-over-stroke path.' + id).empty()).toBe(true);
         });
 
-        [
+        it.each([
             ['w1', 'w3'],
             ['w3', 'w1'],
             ['w1', 'w2'],
             ['w2', 'w1'],
-        ].forEach(function(pair) {
-            it('keeps both halos when incrementally selecting ' + pair.join(' then '), function() {
-                context.enter(iD.modeSelect(context, [pair[0]]));
-                partialRedraw([pair[0]]);
-                expectWaysHighlighted([pair[0]]);
+        ])('keeps both halos when incrementally selecting %s then %s', function(first, second) {
+            var pair = [first, second];
+            context.enter(iD.modeSelect(context, [pair[0]]));
+            partialRedraw([pair[0]]);
+            expect(notHighlighted([pair[0]])).toEqual([]);
 
-                context.enter(iD.modeSelect(context, pair));
-                partialRedraw([pair[1]]);
-                expectWaysHighlighted(pair);
-                expectWaysNotInNormalShadow(pair);
-            });
+            context.enter(iD.modeSelect(context, pair));
+            partialRedraw([pair[1]]);
+            expect(notHighlighted(pair)).toEqual([]);
+            expect(inNormalShadow(pair)).toEqual([]);
         });
 
         it('updates touch targets for topology changes when included in redraw data', function() {
