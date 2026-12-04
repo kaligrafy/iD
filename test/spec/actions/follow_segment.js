@@ -83,17 +83,14 @@ describe('iD.actionFollowSegment', function () {
         }
     ];
 
-    cases.forEach(function (c) {
-        it(c.name, function () {
-            var graph = makeGraph(c.nodes, c.ways);
-            graph = iD.actionFollowSegment(c.selectedIDs, c.reverse || false)(graph);
-            expect(graph.entity('tgt').nodes).to.eql(c.expected);
-            // a closed result must keep its first node repeated at the end
-            var nodes = graph.entity('tgt').nodes;
-            if (c.ways[0].nodes[0] === c.ways[0].nodes[c.ways[0].nodes.length - 1]) {
-                expect(nodes[0]).to.equal(nodes[nodes.length - 1]);
-            }
-        });
+    it.each(cases)('$name', function (c) {
+        var graph = makeGraph(c.nodes, c.ways);
+        graph = iD.actionFollowSegment(c.selectedIDs, c.reverse || false)(graph);
+        expect(graph.entity('tgt').nodes).to.eql(c.expected);
+        // a closed result must keep its first node repeated at the end
+        var nodes = graph.entity('tgt').nodes;
+        var isClosed = c.ways[0].nodes[0] === c.ways[0].nodes[c.ways[0].nodes.length - 1];
+        expect(nodes[0] === nodes[nodes.length - 1]).toBe(isClosed);
     });
 
     it('reverse on a closed way deletes the orphan tagless nodes of the replaced arc', function () {

@@ -44,12 +44,17 @@ describe('custom presets — highway=crossing node', function() {
             expect(preset.geometry).to.eql(geometry);
             expect(preset.tags).to.eql(tags);
             expect(preset.addTags).to.eql(tags);
-            if (icon) expect(preset.icon).to.equal(icon);
             expect(preset.tags).to.not.have.property('footway');
             expect(preset.tags).to.not.have.property('cycleway');
             expect(preset.tags).to.not.have.property('foot');
             expect(preset.tags).to.not.have.property('surface');
         });
+
+        if (icon) {
+            it(`gives ${id} the icon ${icon}`, function() {
+                expect(iD.presetManager.item(id).icon).to.equal(icon);
+            });
+        }
 
         if (alias) {
             it(`finds ${id} via alias ${alias}`, function() {

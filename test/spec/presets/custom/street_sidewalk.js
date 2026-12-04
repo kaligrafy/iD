@@ -28,11 +28,7 @@ describe('custom presets — street sidewalk variants', function() {
             const preset = iD.presetManager.item(id);
             expect(preset, id).toBeDefined();
             expect(preset.tags).to.include({ highway, ...extraTags });
-            if (useSidepath) {
-                expect(preset.tags).to.include({ foot: 'use_sidepath' });
-            } else {
-                expect(preset.tags).to.not.have.property('foot');
-            }
+            expect(preset.tags.foot).toBe(useSidepath ? 'use_sidepath' : undefined);
             expect(preset.addTags.surface).to.equal('asphalt');
             expect(preset.tags).to.not.have.property('surface');
         });
