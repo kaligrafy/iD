@@ -456,15 +456,13 @@ export const validationCrossingWays: CreateValidator = (context) => {
             }
         }
 
-        var sharedVertexCrossings = findSharedVertexCrossings(way1, graph);
-        for (i = 0; i < sharedVertexCrossings.length; i++) {
-            var sharedCrossing = sharedVertexCrossings[i];
+        findSharedVertexCrossings(way1, graph).forEach(function(sharedCrossing) {
             var duplicate = edgeCrossInfos.some(function(existing) {
                 return existing.crossPoint[0].toFixed(4) === sharedCrossing.crossPoint[0].toFixed(4) &&
                     existing.crossPoint[1].toFixed(4) === sharedCrossing.crossPoint[1].toFixed(4);
             });
             if (!duplicate) edgeCrossInfos.push(sharedCrossing);
-        }
+        });
 
         return edgeCrossInfos;
     }
