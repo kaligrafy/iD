@@ -6,7 +6,7 @@ describe('custom presets — motorway lane change / transition', function() {
     it('defines the 3-lane, offset left_of:2, lane-drop-right preset', function() {
         const id = 'highway/motorway/left_of_2_lanes_3_change_yes_not_right_no';
         const preset = iD.presetManager.item(id);
-        expect(preset, id).to.exist;
+        expect(preset, id).toBeDefined();
         expect(preset.tags).to.eql({
             highway: 'motorway',
             lanes: '3',
@@ -27,7 +27,7 @@ describe('custom presets — motorway lane change / transition', function() {
         it(`defines the ${from}-to-${to} lane transition preset`, function() {
             const id = `highway/motorway/placement_transition_lanes_${from}_to_${to}`;
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.tags).to.eql({
                 highway: 'motorway',
                 lanes: String(lanes),

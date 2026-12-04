@@ -51,14 +51,14 @@ describe('custom presets — service roads', function() {
         expect(raw['highway/service/private_sidewalk_both'].removeTags).to.eql({ foot: 'use_sidepath' });
         expect(raw['highway/service/destination_opposite_use_sidepath'].removeTags).to.eql({ foot: 'use_sidepath' });
         // base / unpaved / subtype presets carry no removeTags
-        expect(raw['highway/service/private'].removeTags).to.be.undefined;
-        expect(raw['highway/service/private_driveway'].removeTags).to.be.undefined;
+        expect(raw['highway/service/private'].removeTags).toBeUndefined();
+        expect(raw['highway/service/private_driveway'].removeTags).toBeUndefined();
     });
 
     it('omits matchScore so plain service roads are not captured', function() {
         const raw = iD.fileFetcher.cache().preset_custom_presets;
-        expect(raw['highway/service/private'].matchScore).to.be.undefined;
-        expect(raw['highway/service/destination_sidewalk_left'].matchScore).to.be.undefined;
+        expect(raw['highway/service/private'].matchScore).toBeUndefined();
+        expect(raw['highway/service/destination_sidewalk_left'].matchScore).toBeUndefined();
     });
 
     it('finds service presets by alias search', function() {
@@ -73,14 +73,14 @@ describe('custom presets — service roads', function() {
 
     it('defines the private unmaintained track preset', function() {
         const preset = iD.presetManager.item('highway/track_private');
-        expect(preset).to.exist;
+        expect(preset).toBeDefined();
         expect(preset.tags).to.eql({ highway: 'track', access: 'private' });
         expect(preset.addTags.surface).to.equal('unpaved');
     });
 
     it('defines the disused service road preset', function() {
         const preset = iD.presetManager.item('highway/service/disused');
-        expect(preset).to.exist;
+        expect(preset).toBeDefined();
         expect(preset.name()).to.equal('Disused service road');
         expect(preset.tags).to.eql({ 'disused:highway': 'service' });
         expect(preset.geometry).to.eql(['line']);

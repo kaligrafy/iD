@@ -18,9 +18,9 @@ describe('custom presets — bus operators', function() {
     BUS_CASES.forEach(function({ id, tags }) {
         it(`defines ${id} with expected tags`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.tags).to.eql(tags);
-            expect(preset.name(), id).to.be.a('string').that.is.not.empty;
+            expect(preset.name(), id).toMatch(/./);
         });
     });
 });

@@ -26,7 +26,7 @@ describe('custom presets — street sidewalk variants', function() {
     CASES.forEach(function({ id, highway, useSidepath, extraTags }) {
         it(`defines ${id} with expected sidewalk tags`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.tags).to.include({ highway, ...extraTags });
             if (useSidepath) {
                 expect(preset.tags).to.include({ foot: 'use_sidepath' });
@@ -40,8 +40,8 @@ describe('custom presets — street sidewalk variants', function() {
 
     it('omits matchScore so plain roads are not captured', function() {
         const raw = iD.fileFetcher.cache().preset_custom_presets;
-        expect(raw['highway/primary_sidewalk_both'].matchScore).to.be.undefined;
-        expect(raw['highway/primary-opposite-use_sidepath'].matchScore).to.be.undefined;
+        expect(raw['highway/primary_sidewalk_both'].matchScore).toBeUndefined();
+        expect(raw['highway/primary-opposite-use_sidepath'].matchScore).toBeUndefined();
     });
 
     it('only force-removes foot=use_sidepath on preset change', function() {

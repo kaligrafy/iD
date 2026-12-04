@@ -8,7 +8,7 @@ describe('custom presets — tactile paving (yes)', function() {
 
     it(`defines ${ID}`, function() {
         const preset = iD.presetManager.item(ID);
-        expect(preset, ID).to.exist;
+        expect(preset, ID).toBeDefined();
         expect(preset.tags).to.eql(TAGS);
         expect(preset.addTags).to.eql(TAGS);
         expect(preset.geometry).to.eql(['vertex']);
