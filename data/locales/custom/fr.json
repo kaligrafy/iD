@@ -590,6 +590,14 @@
                 "fix": "Convertir en surface simple",
                 "annotation": "Conversion d'un multipolygone à une seule ligne en surface simple."
             },
+            "mismatched_crossing_node": {
+                "title": "Nœud de traverse différent de sa traverse",
+                "tip": "Repérer les nœuds de traverse dont le type ou le marquage diffère de la ligne de traverse.",
+                "message": "{feature} a un nœud de traverse d'un autre type ou avec un autre marquage.",
+                "reference": "Le nœud highway=crossing où une ligne de traverse rejoint la rue porte les mêmes tags crossing et crossing:markings que la ligne.",
+                "fix": "Copier les tags de traverse de la ligne au nœud",
+                "annotation": "Mise à jour des tags d'un nœud de traverse."
+            },
             "quebec_motorway_minspeed": {
                 "title": "Vitesse minimale manquante sur une autoroute à 100 km/h",
                 "tip": "Repérer les autoroutes à sens unique au Québec limitées à 100 km/h sans minspeed=60.",
