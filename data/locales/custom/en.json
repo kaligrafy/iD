@@ -590,6 +590,14 @@
                 "fix": "Convert to a basic area",
                 "annotation": "Converted a single-way multipolygon to a basic area."
             },
+            "mismatched_crossing_node": {
+                "title": "Crossing Node Different from Its Crossing",
+                "tip": "Find crossing nodes whose crossing type or markings differ from the crossing way.",
+                "message": "{feature} has a crossing node of another type or with other markings.",
+                "reference": "The highway=crossing node where a crossing way meets the road holds the same crossing and crossing:markings tags as the way.",
+                "fix": "Copy the crossing tags of the way to the node",
+                "annotation": "Updated the tags of a crossing node."
+            },
             "quebec_motorway_minspeed": {
                 "title": "Minimum Speed Missing on a 100 km/h Motorway",
                 "tip": "Find one-way Québec motorways posted at 100 km/h without minspeed=60.",

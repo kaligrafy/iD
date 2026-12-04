@@ -7,6 +7,7 @@ export { validationFormatting } from './invalid_format';
 export { validationHelpRequest } from './help_request';
 export { validationImpossibleOneway } from './impossible_oneway';
 export { validationIncompatibleSource } from './incompatible_source';
+export { validationMismatchedCrossingNode } from './mismatched_crossing_node';
 export { validationMismatchedGeometry } from './mismatched_geometry';
 export { validationMissingRole } from './missing_role';
 export { validationMissingCyclewaySides } from './missing_cycleway_sides';
