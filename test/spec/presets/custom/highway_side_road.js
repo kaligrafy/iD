@@ -42,7 +42,7 @@ describe('custom fields — is_side_road', function() {
     for (const highway of SIDE_ROAD_HIGHWAYS) {
         it(`offers is_side_road on highway/${highway}_sidewalk_both`, function() {
             const preset = iD.presetManager.item(`highway/${highway}_sidewalk_both`);
-            expect(preset, highway).to.exist;
+            expect(preset, highway).toBeDefined();
             const fieldIds = preset.fields().map((f) => f.id);
             expect(fieldIds, highway).to.include('is_side_road');
             expect(preset.originalFields, highway).to.include('is_side_road');
@@ -62,7 +62,7 @@ describe('custom fields — is_side_road (upstream road presets)', function() {
 
     it('injects is_side_road after dual_carriageway on highway/residential', function() {
         const preset = iD.presetManager.item('highway/residential');
-        expect(preset).to.exist;
+        expect(preset).toBeDefined();
         expect(preset.originalFields).to.include('is_side_road');
         const dualIndex = preset.originalFields.indexOf('dual_carriageway');
         const sideRoadIndex = preset.originalFields.indexOf('is_side_road');
@@ -72,14 +72,14 @@ describe('custom fields — is_side_road (upstream road presets)', function() {
 
     it('offers is_side_road on highway/primary_link', function() {
         const preset = iD.presetManager.item('highway/primary_link');
-        expect(preset).to.exist;
+        expect(preset).toBeDefined();
         expect(preset.fields().map((f) => f.id)).to.include('is_side_road');
     });
 
     for (const id of ['highway/motorway', 'highway/motorway_link']) {
         it(`does not offer is_side_road on ${id}`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             const fieldIds = preset.fields().map((f) => f.id);
             expect(fieldIds, id).to.not.include('is_side_road');
         });

@@ -23,7 +23,7 @@ describe('custom emergency access default tags (v5 parity)', function() {
 
     it('addTags default access=no and emergency=designated', function() {
         const preset = iD.presetManager.item('highway/service/emergency_access');
-        expect(preset).to.exist;
+        expect(preset).toBeDefined();
         expect(preset.addTags.access).to.equal('no');
         expect(preset.addTags.emergency).to.equal('designated');
         // matching tags are untouched

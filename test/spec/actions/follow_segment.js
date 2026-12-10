@@ -83,17 +83,14 @@ describe('iD.actionFollowSegment', function () {
         }
     ];
 
-    cases.forEach(function (c) {
-        it(c.name, function () {
-            var graph = makeGraph(c.nodes, c.ways);
-            graph = iD.actionFollowSegment(c.selectedIDs, c.reverse || false)(graph);
-            expect(graph.entity('tgt').nodes).to.eql(c.expected);
-            // a closed result must keep its first node repeated at the end
-            var nodes = graph.entity('tgt').nodes;
-            if (c.ways[0].nodes[0] === c.ways[0].nodes[c.ways[0].nodes.length - 1]) {
-                expect(nodes[0]).to.equal(nodes[nodes.length - 1]);
-            }
-        });
+    it.each(cases)('$name', function (c) {
+        var graph = makeGraph(c.nodes, c.ways);
+        graph = iD.actionFollowSegment(c.selectedIDs, c.reverse || false)(graph);
+        expect(graph.entity('tgt').nodes).to.eql(c.expected);
+        // a closed result must keep its first node repeated at the end
+        var nodes = graph.entity('tgt').nodes;
+        var isClosed = c.ways[0].nodes[0] === c.ways[0].nodes[c.ways[0].nodes.length - 1];
+        expect(nodes[0] === nodes[nodes.length - 1]).toBe(isClosed);
     });
 
     it('reverse on a closed way deletes the orphan tagless nodes of the replaced arc', function () {
@@ -102,9 +99,9 @@ describe('iD.actionFollowSegment', function () {
             { id: 'src', nodes: ['b', 'x', 'c'] }
         ]);
         graph = iD.actionFollowSegment(['tgt', 'src'], true)(graph);
-        expect(graph.hasEntity('d')).not.to.be.ok;  // far-arc interior, now orphan
-        expect(graph.hasEntity('a')).not.to.be.ok;
-        expect(graph.hasEntity('x')).to.be.ok;       // from the source path
+        expect(graph.hasEntity('d')).toBeFalsy();  // far-arc interior, now orphan
+        expect(graph.hasEntity('a')).toBeFalsy();
+        expect(graph.hasEntity('x')).toBeTruthy();       // from the source path
     });
 
     it('preserves an intersection node by snapping it onto the new path', function () {
@@ -125,7 +122,7 @@ describe('iD.actionFollowSegment', function () {
         );
         graph = iD.actionFollowSegment(['tgt', 'src'])(graph);
         var nodes = graph.entity('tgt').nodes;
-        expect(graph.hasEntity('m')).to.be.ok;
+        expect(graph.hasEntity('m')).toBeTruthy();
         expect(nodes).to.include('m');
         expect(nodes).to.include('x');
         expect(nodes[0]).to.equal('a');

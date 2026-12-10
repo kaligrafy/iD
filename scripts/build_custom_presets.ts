@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * Build dist JSON for custom presets via schema-builder (sources under data/custom-tagging/).
  */

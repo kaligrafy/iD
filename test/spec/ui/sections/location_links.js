@@ -30,7 +30,7 @@ describe('iD.uiSectionLocationLinks', function () {
         context.history().merge([n1, n2]);
         var element = render([n1.id, n2.id]).element;
 
-        expect(element.select('.section-location-links').classed('hide')).to.be.true;
+        expect(element.select('.section-location-links').classed('hide')).toBe(true);
     });
 
     it('shows a new node\'s lat/lon but not its id (no permanent id yet)', function () {

@@ -35,14 +35,14 @@ describe('custom fields — lanes both_ways and placement', function() {
 
         const turnBoth = iD.presetManager.field('turn_lanes_both_ways');
         expect(turnBoth.key).to.equal('turn:lanes:both_ways');
-        expect(prerequisiteTagSatisfied(turnBoth.prerequisiteTag, { 'lanes:both_ways': '1' })).to.be.true;
-        expect(prerequisiteTagSatisfied(turnBoth.prerequisiteTag, { 'lanes:both_ways': '0' })).to.be.false;
-        expect(prerequisiteTagSatisfied(turnBoth.prerequisiteTag, {})).to.be.false;
+        expect(prerequisiteTagSatisfied(turnBoth.prerequisiteTag, { 'lanes:both_ways': '1' })).toBe(true);
+        expect(prerequisiteTagSatisfied(turnBoth.prerequisiteTag, { 'lanes:both_ways': '0' })).toBe(false);
+        expect(prerequisiteTagSatisfied(turnBoth.prerequisiteTag, {})).toBe(false);
     });
 
     it('includes lanes_both_ways in lanes_group on residential roads', function() {
         const preset = iD.presetManager.item('highway/residential');
-        expect(preset).to.exist;
+        expect(preset).toBeDefined();
         expect(preset.originalFields).to.include('lanes_group');
         expect(preset.originalMoreFields).to.not.include('lanes_both_ways');
     });
@@ -51,7 +51,7 @@ describe('custom fields — lanes both_ways and placement', function() {
         'adds middle_of:0 to %s options',
         function(fieldId) {
             const field = iD.presetManager.field(fieldId);
-            expect(field, fieldId).to.exist;
+            expect(field, fieldId).toBeDefined();
             expect(field.options[0]).to.equal('middle_of:0');
         }
     );

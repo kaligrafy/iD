@@ -6,7 +6,6 @@ import {
     lensCssPreservesMotorAccessClasses,
     sanitizeLensCss,
     setLensPreservesCoreHighwayClasses,
-    setLensPreservesMotorAccessClasses,
     setLensSecondaryTagKeys,
     stripStructureClassesForMaxspeedLens
 } from '../../../modules/core/lenses';
@@ -36,10 +35,8 @@ describe('lens tag classes', function() {
             ['maxspeed_advisory via xadv class', '.tag-xadv-60 { stroke: orange; }', ['maxspeed_advisory']]
         ];
 
-        cases.forEach(function([name, css, expected]) {
-            it(name, function() {
-                expect(extractTagKeysFromCss(css).sort()).to.eql(expected);
-            });
+        it.each(cases)('%s', function(name, css, expected) {
+            expect(extractTagKeysFromCss(css).sort()).to.eql(expected);
         });
     });
 
@@ -68,13 +65,11 @@ describe('lens tag classes', function() {
             ['maxspeed:advisory non-multiple-of-5 skipped', ['maxspeed_advisory'], { 'maxspeed:advisory': '62' }, []]
         ];
 
-        cases.forEach(function([name, keys, tags, expected]) {
-            it(name, function() {
-                setLensSecondaryTagKeys(keys);
-                const classes = [];
-                appendLensTagClasses(classes, tags);
-                expect(classes).to.eql(expected);
-            });
+        it.each(cases)('%s', function(name, keys, tags, expected) {
+            setLensSecondaryTagKeys(keys);
+            const classes = [];
+            appendLensTagClasses(classes, tags);
+            expect(classes).to.eql(expected);
         });
 
         it('does not duplicate classes already present', function() {
@@ -104,14 +99,12 @@ describe('lens tag classes', function() {
                 ['tag-highway-residential', 'tag-access-destination'], ['tag-highway-residential', 'tag-access-destination']]
         ];
 
-        cases.forEach(function([name, keys, input, expected]) {
-            it(name, function() {
-                setLensSecondaryTagKeys(keys);
-                setLensPreservesCoreHighwayClasses(false);
-                const classes = input.slice();
-                stripStructureClassesForMaxspeedLens(classes);
-                expect(classes).to.eql(expected);
-            });
+        it.each(cases)('%s', function(name, keys, input, expected) {
+            setLensSecondaryTagKeys(keys);
+            setLensPreservesCoreHighwayClasses(false);
+            const classes = input.slice();
+            stripStructureClassesForMaxspeedLens(classes);
+            expect(classes).to.eql(expected);
         });
 
         it('keeps structure and access when quebec-style lens preserves them', function() {
@@ -130,9 +123,9 @@ describe('lens tag classes', function() {
 
         it('detects quebec core preservation from css', function() {
             const snippet = 'path.line.casing.tag-access-customers:not(.tag-highway-footway)';
-            expect(lensCssPreservesCoreHighwayClasses(snippet)).to.be.true;
-            expect(lensCssPreservesMotorAccessClasses(snippet)).to.be.true;
-            expect(lensCssPreservesCoreHighwayClasses('.tag-maxspeed-30{}')).to.be.false;
+            expect(lensCssPreservesCoreHighwayClasses(snippet)).toBe(true);
+            expect(lensCssPreservesMotorAccessClasses(snippet)).toBe(true);
+            expect(lensCssPreservesCoreHighwayClasses('.tag-maxspeed-30{}')).toBe(false);
         });
     });
 
@@ -149,10 +142,8 @@ describe('lens tag classes', function() {
             ['non-string returns empty', null, '']
         ];
 
-        cases.forEach(function([name, input, expected]) {
-            it(name, function() {
-                expect(sanitizeLensCss(input)).to.equal(expected);
-            });
+        it.each(cases)('%s', function(name, input, expected) {
+            expect(sanitizeLensCss(input)).to.equal(expected);
         });
     });
 

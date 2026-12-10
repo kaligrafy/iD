@@ -5,8 +5,8 @@ describe('custom presets — distributor', function() {
 
     it('defines industrial/distributor with expected tags', function() {
         const preset = iD.presetManager.item('industrial/distributor');
-        expect(preset).to.exist;
+        expect(preset).toBeDefined();
         expect(preset.tags).to.eql({ industrial: 'distributor' });
-        expect(preset.name()).to.be.a('string').that.is.not.empty;
+        expect(preset.name()).toMatch(/./);
     });
 });

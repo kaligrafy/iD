@@ -6,9 +6,9 @@ describe('custom presets — footway', function() {
 
     it('loads footway link bicycle dismount preset with expected name', function() {
         const footway = iD.presetManager.item('highway/footway/footway_link_bicycle_dismount');
-        expect(footway, 'footway link bicycle dismount preset').to.exist;
+        expect(footway, 'footway link bicycle dismount preset').toBeDefined();
         expect(footway.name()).to.equal('Footway link bicycle dismount');
-        expect(footway.addable()).to.be.true;
+        expect(footway.addable()).toBe(true);
     });
 
     it('finds footway link preset via line geometry search', function() {
@@ -58,7 +58,7 @@ describe('custom presets — footway', function() {
 
     it('defines access aisle bicycle yes preset tags', function() {
         const accessAisle = iD.presetManager.item('highway/footway/access_aisle_bicycle_yes');
-        expect(accessAisle, 'access aisle bicycle yes').to.exist;
+        expect(accessAisle, 'access aisle bicycle yes').toBeDefined();
         expect(accessAisle.name()).to.equal('Access aisle bicycle yes');
         expect(accessAisle.tags).to.include({
             highway: 'footway',
@@ -69,21 +69,21 @@ describe('custom presets — footway', function() {
 
     it('defines private access aisle without bicycle tag', function() {
         const privateAisle = iD.presetManager.item('highway/footway/private_access_aisle');
-        expect(privateAisle, 'private access aisle').to.exist;
+        expect(privateAisle, 'private access aisle').toBeDefined();
         expect(privateAisle.tags).to.include({ access: 'private', footway: 'access_aisle' });
         expect(privateAisle.tags).to.not.have.property('bicycle');
     });
 
     it('defines private footway link without bicycle tag', function() {
         const privateLink = iD.presetManager.item('highway/footway/private_footway_link');
-        expect(privateLink, 'private footway link').to.exist;
+        expect(privateLink, 'private footway link').toBeDefined();
         expect(privateLink.tags).to.include({ footway: 'link', access: 'private' });
         expect(privateLink.tags).to.not.have.property('bicycle');
     });
 
     it('exposes pfl alias on private footway link', function() {
         const privateLink = iD.presetManager.item('highway/footway/private_footway_link');
-        expect(privateLink, 'private footway link').to.exist;
+        expect(privateLink, 'private footway link').toBeDefined();
         expect(privateLink.aliases()).to.include('pfl');
     });
 
@@ -115,7 +115,7 @@ describe('custom presets — footway', function() {
 
     it('defines footway bicycle yes preset tags', function() {
         const yes = iD.presetManager.item('highway/footway/bicycle_yes');
-        expect(yes, 'footway bicycle yes').to.exist;
+        expect(yes, 'footway bicycle yes').toBeDefined();
         expect(yes.tags).to.include({ highway: 'footway', bicycle: 'yes' });
         expect(yes.tags).to.not.have.property('footway');
         expect(yes.addTags.surface).to.equal('asphalt');
@@ -158,8 +158,8 @@ describe('custom presets — footway', function() {
     it('defines sidewalk bicycle dismount and yes preset tags', function() {
         const dismount = iD.presetManager.item('highway/footway/sidewalk_bicycle_dismount');
         const yes = iD.presetManager.item('highway/footway/sidewalk_bicycle_yes');
-        expect(dismount, 'sidewalk bicycle dismount').to.exist;
-        expect(yes, 'sidewalk bicycle yes').to.exist;
+        expect(dismount, 'sidewalk bicycle dismount').toBeDefined();
+        expect(yes, 'sidewalk bicycle yes').toBeDefined();
         expect(dismount.tags).to.include({
             highway: 'footway',
             footway: 'sidewalk',

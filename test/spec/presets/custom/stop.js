@@ -29,7 +29,7 @@ describe('custom presets — stop sign variants', function() {
     CASES.forEach(function({ id, tags, alias }) {
         it(`defines ${id}`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             expect(preset.tags).to.eql(tags);
             expect(preset.addTags).to.eql(tags);
             expect(preset.geometry).to.include('vertex');

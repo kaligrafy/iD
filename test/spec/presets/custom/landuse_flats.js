@@ -78,7 +78,7 @@ describe('landuse flats field (custom_fields)', function() {
     withFlatsAfterName.forEach(function(id) {
         it(`${id} includes flats after name`, function() {
             const preset = iD.presetManager.item(id);
-            expect(preset, id).to.exist;
+            expect(preset, id).toBeDefined();
             const fields = preset.originalFields;
             const nameIndex = fields.indexOf('name');
             expect(nameIndex, `${id} fields`).to.be.at.least(0);

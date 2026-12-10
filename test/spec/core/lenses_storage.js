@@ -49,9 +49,9 @@ describe('core/lenses', function() {
         it('lists bundled lenses after the default entry', function() {
             const entries = listLenses();
             expect(entries[0]).to.include({ id: 'default', source: 'default' });
-            expect(entries.some((e) => e.id === 'bundled-quebec' && e.source === 'bundled')).to.be.true;
-            expect(entries.some((e) => e.id === 'bundled-quebec-surfaces' && e.source === 'bundled')).to.be.true;
-            expect(entries.some((e) => e.id === 'bundled-maxspeed-colors' && e.source === 'bundled')).to.be.true;
+            expect(entries.some((e) => e.id === 'bundled-quebec' && e.source === 'bundled')).toBe(true);
+            expect(entries.some((e) => e.id === 'bundled-quebec-surfaces' && e.source === 'bundled')).toBe(true);
+            expect(entries.some((e) => e.id === 'bundled-maxspeed-colors' && e.source === 'bundled')).toBe(true);
         });
 
         it('returns bundled CSS for the active bundled lens', function() {
@@ -91,11 +91,11 @@ describe('core/lenses', function() {
 
             setSelectedLensId(SURFACE_COLOURS_LENS_ID);
             applyLens();
-            expect(surface.classList.contains('debug-surfaces')).to.be.true;
+            expect(surface.classList.contains('debug-surfaces')).toBe(true);
 
             setSelectedLensId('bundled-quebec');
             applyLens();
-            expect(surface.classList.contains('debug-surfaces')).to.be.false;
+            expect(surface.classList.contains('debug-surfaces')).toBe(false);
 
             surface.remove();
         });

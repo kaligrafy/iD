@@ -16,11 +16,11 @@ describe('iD.rendererBackground - Montreal Bing default offset', function () {
 
     describe('#isGreaterMontreal', function () {
         it('is true for Montreal', function () {
-            expect(iD.isGreaterMontreal(MONTREAL_LOC)).to.be.true;
+            expect(iD.isGreaterMontreal(MONTREAL_LOC)).toBe(true);
         });
 
         it('is false for Quebec City', function () {
-            expect(iD.isGreaterMontreal(QUEBEC_CITY_LOC)).to.be.false;
+            expect(iD.isGreaterMontreal(QUEBEC_CITY_LOC)).toBe(false);
         });
     });
 

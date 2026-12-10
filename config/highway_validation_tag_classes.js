@@ -29,6 +29,8 @@ const PRIVATE_SURFACE_EXCLUDE_HIGHWAYS = new Set(['path', 'footway', 'steps']);
  * @param {string[]} classes
  * @param {Record<string, string>} t entity tags
  */
+// Each v5 validation class has its own condition on the tags: splitting them would scatter the rules.
+// eslint-disable-next-line complexity
 export function appendHighwayValidationTagClasses(classes, t) {
     const highway = t.highway;
     if (!highway) return;
