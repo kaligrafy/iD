@@ -1,5 +1,6 @@
 import { osmNode } from '../osm/node';
 import { actionDeleteNode } from './delete_node';
+import { geoLatToMeters, geoLonToMeters, geoVecNormalizedDot } from '../geo';
 import type { NodeId } from '../osm';
 import type { Vec2 } from '../geo/vector';
 
@@ -18,6 +19,11 @@ const POINT_REDUCTION_FACTOR = 2;
 
 // Spacing balance ratio around intersections - nodes closer than this ratio are removed
 const INTERSECTION_SPACING_RATIO = 0.4;
+
+// A vertex whose turn is within this many degrees of 90° is a deliberate corner
+// and is kept in place. Chosen by us: 30° keeps drawn corners of 80-100°
+// sharp, while a curve drawn as a series of turns of about 45° is still smoothed.
+const RIGHT_ANGLE_TOLERANCE_DEGREES = 30;
 
 /** Way node ids, typed (works around the never[] inference of OsmWay.nodes). */
 function nodeIds(way: iD.OsmWay): NodeId[] {
@@ -209,9 +215,38 @@ function orderWaysAsChainNoNodes(ways: iD.OsmWay[]) {
     return ordered;
 }
 
-// Apply Chaikin smoothing to a set of coordinates, then thin the result
+/**
+ * Whether the polyline turns by about 90° at a vertex, measured in local meters
+ * so that the angle is not distorted by the longitude scale.
+ *
+ * @param previous - [lon, lat] of the vertex before
+ * @param vertex - [lon, lat] of the vertex
+ * @param next - [lon, lat] of the vertex after
+ * @returns true when the turn is within RIGHT_ANGLE_TOLERANCE_DEGREES of 90°
+ */
+function isNearRightAngle(previous: number[], vertex: number[], next: number[]): boolean {
+    const toMeters = (loc: number[]): Vec2 => [
+        geoLonToMeters(loc[0] - vertex[0], vertex[1]),
+        geoLatToMeters(loc[1] - vertex[1])
+    ];
+    const cosine = geoVecNormalizedDot(toMeters(previous), toMeters(next));
+    return Math.abs(cosine) <= Math.sin((RIGHT_ANGLE_TOLERANCE_DEGREES * Math.PI) / 180);
+}
+
+// Apply Chaikin smoothing to a set of coordinates, then thin the result.
+// Corners near a right angle split the coordinates into sections that are
+// smoothed separately: Chaikin keeps the ends of each section fixed, so the
+// corner stays where it is.
 function applySmoothAlgorithm(coords: number[][]): number[][] {
     if (coords.length < 3) return coords;
+
+    for (let i = 1; i < coords.length - 1; i++) {
+        if (isNearRightAngle(coords[i - 1], coords[i], coords[i + 1])) {
+            const before = applySmoothAlgorithm(coords.slice(0, i + 1));
+            const after = applySmoothAlgorithm(coords.slice(i));
+            return before.concat(after.slice(1));
+        }
+    }
 
     const smoothedCoords = chaikinSmooth(coords, SMOOTH_ITERATIONS, SMOOTH_FACTOR);
 
