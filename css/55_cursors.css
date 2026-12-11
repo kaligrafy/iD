@@ -77,7 +77,7 @@
 .ideditor.mode-insert-waypoint .area,
 .ideditor.mode-insert-waypoint .midpoint {
     cursor: crosshair; /* Opera */
-    cursor: url(img/cursor/draw.png) 9 9, crosshair; /* FF */
+    cursor: url(img/cursor/insert-waypoint.svg) 15 15, crosshair; /* FF */
 }
 
 .ideditor.mode-add-preset .main-map,
