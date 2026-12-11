@@ -58,6 +58,45 @@ describe('iD.actionSmooth', function () {
         expect(maxLength / minLength).to.be.below(3);
     });
 
+    // Two straight legs of 100 m (5 nodes each) meeting at a corner node,
+    // the second leg turned by turnDegrees from the direction of the first.
+    function cornerNodes(turnDegrees) {
+        var stepMeters = 25;
+        var turnRadians = (turnDegrees * Math.PI) / 180;
+        var nodes = [];
+        for (var i = 0; i <= 8; i++) {
+            var xMeters = i <= 4 ? i * stepMeters : 4 * stepMeters + (i - 4) * stepMeters * Math.cos(turnRadians);
+            var yMeters = i <= 4 ? 0 : (i - 4) * stepMeters * Math.sin(turnRadians);
+            nodes.push(new iD.osmNode({
+                id: 'n' + i,
+                loc: [
+                    BASE_LON + geoMetersToLon(xMeters, BASE_LAT),
+                    BASE_LAT + geoMetersToLat(yMeters)
+                ]
+            }));
+        }
+        return nodes;
+    }
+
+    function hasNodeAt(graph, loc) {
+        return graph.entity('w').nodes.some(function (id) {
+            var nodeLoc = graph.entity(id).loc;
+            return nodeLoc[0] === loc[0] && nodeLoc[1] === loc[1];
+        });
+    }
+
+    it.each([
+        { description: 'keeps the corner of an 80° turn in place', turnDegrees: 80, expectedCornerKept: true },
+        { description: 'keeps the corner of a 90° turn in place', turnDegrees: 90, expectedCornerKept: true },
+        { description: 'keeps the corner of a 100° turn in place', turnDegrees: 100, expectedCornerKept: true },
+        { description: 'rounds the corner of a 45° turn', turnDegrees: 45, expectedCornerKept: false }
+    ])('$description', function (c) {
+        var nodes = cornerNodes(c.turnDegrees);
+        var graph = actionSmooth(['w'])(wayGraph(nodes));
+
+        expect(hasNodeAt(graph, nodes[4].loc)).toBe(c.expectedCornerKept);
+    });
+
     it('preserves the original endpoints', function () {
         var nodes = wobbleNodes(51, 1000, 3, 1000);
         var graph = actionSmooth(['w'])(wayGraph(nodes));
