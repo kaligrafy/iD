@@ -486,8 +486,9 @@
                     "footway": "footway, path, steps or pedestrian street",
                     "highway": "road, path or track",
                     "railway": "railway",
-                    "any": "OSM feature (completely random)",
-                    "description": "A way counts when it touches or crosses the zone. A zone with nothing in it (water, woods) is always drawn again."
+                    "any": "OSM feature",
+                    "none": "no requirement (completely random, even in water or woods)",
+                    "description": "A way counts when it touches or crosses the zone. A zone with nothing in it (water, woods) is drawn again, unless there is no requirement."
                 }
             },
             "editing": {

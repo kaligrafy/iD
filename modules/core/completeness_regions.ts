@@ -107,10 +107,13 @@ export function randomZoneSizeMeters(): { width: number; height: number } {
 
 /**
  * What a random zone must hold: a street, a cycleway, a footway, any highway (road, path or
- * track), a railway, or any OSM feature (`any`).
+ * track), a railway, any OSM feature (`any`), or nothing (`none`): a zone completely random,
+ * which may be in water or woods.
  */
-export const RANDOM_ZONE_REQUIREMENTS = ['street', 'cycleway', 'footway', 'highway', 'railway', 'any'] as const;
+export const RANDOM_ZONE_REQUIREMENTS = ['street', 'cycleway', 'footway', 'highway', 'railway', 'any', 'none'] as const;
 export type RandomZoneRequirement = typeof RANDOM_ZONE_REQUIREMENTS[number];
+/** The requirements that features must meet, checked on the data around the zone */
+export type RandomZoneFeatureRequirement = Exclude<RandomZoneRequirement, 'none'>;
 const DEFAULT_RANDOM_ZONE_REQUIREMENT: RandomZoneRequirement = 'highway';
 
 /**
@@ -124,7 +127,7 @@ const STREET_HIGHWAYS = new Set([
 const FOOTWAY_HIGHWAYS = new Set(['footway', 'path', 'steps', 'pedestrian']);
 
 /** Tags of the ways that meet each requirement but `any`, which any node or way meets. */
-const REQUIRED_WAY_TAGS: Record<Exclude<RandomZoneRequirement, 'any'>, (tags: Record<string, string>) => boolean> = {
+const REQUIRED_WAY_TAGS: Record<Exclude<RandomZoneFeatureRequirement, 'any'>, (tags: Record<string, string>) => boolean> = {
     street: (tags) => STREET_HIGHWAYS.has(tags.highway),
     cycleway: (tags) => tags.highway === 'cycleway',
     footway: (tags) => FOOTWAY_HIGHWAYS.has(tags.highway),
@@ -191,7 +194,7 @@ export function rectangleAround(center: Vec2, widthMeters: number, heightMeters:
  * @param entities - nodes and ways around the zone, with the nodes of the ways
  * @param requirement - what must be in the zone; only `any` counts the nodes
  */
-export function zoneHoldsFeatures(ring: Vec2[], entities: OsmEntity[], requirement: RandomZoneRequirement): boolean {
+export function zoneHoldsFeatures(ring: Vec2[], entities: OsmEntity[], requirement: RandomZoneFeatureRequirement): boolean {
     const closedRing = [...ring, ring[0]];
     const locs = new Map<string, Vec2>();
     entities.forEach((entity) => {
