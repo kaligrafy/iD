@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { localizer } from '../core/localizer';
+import { pedestrianLaneTags } from '../osm/pedestrian_lane';
 import { cyclewaySubFields, cyclewaySubFieldOrder } from './cycleway_fields';
 import { laneFields, laneFieldOrder } from './lane_fields';
 import { registerCustomStrings } from './custom_strings';
@@ -14,7 +15,10 @@ import { registerCustomStrings } from './custom_strings';
 export const customFields = {
     sidewalk: {
         key: 'sidewalk',
-        keys: ['sidewalk', 'sidewalk:both', 'sidewalk:left', 'sidewalk:right'],
+        keys: [
+            'sidewalk', 'sidewalk:both', 'sidewalk:left', 'sidewalk:right',
+            ...Object.keys(pedestrianLaneTags('left')), ...Object.keys(pedestrianLaneTags('right'))
+        ],
         type: 'sidewalk',
         geometry: ['line']
     },

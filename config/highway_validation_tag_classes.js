@@ -7,6 +7,7 @@ import { cyclewaySidesError } from '../modules/osm/cycleway_sides.js';
 import { hasAdvisoryWithoutMaxspeed } from '../modules/validations/advisory_maxspeed.js';
 import { cyclewaySidesCheckEnabled, surfaceErrorCheckEnabled } from '../modules/validations/map_validation_prefs.js';
 import { getLaneConsistencyIssues, laneConsistencyTagClasses } from '../modules/osm/lane_tag_consistency.js';
+import { isPedestrianLane } from '../modules/osm/pedestrian_lane.js';
 
 /** Highways excluded from sidewalk validation (v5 parity). */
 const IGNORE_SIDEWALK_HIGHWAYS = new Set([
@@ -69,6 +70,7 @@ export function appendHighwayValidationTagClasses(classes, t) {
         if (k === 'crossing:markings') crossingMarkings = v;
         if (k === 'segregated') segregated = v;
         if (!ignoreSidewalk && k === 'sidewalk') sidewalk = v;
+        // `shared` is read so that it matches no valid combination below and is classed invalid.
         if (!ignoreSidewalk && k === 'sidewalk:both' && ['shared', 'separate', 'no'].includes(v)) {
             sidewalkBoth = v;
         }
@@ -90,6 +92,8 @@ export function appendHighwayValidationTagClasses(classes, t) {
     }
 
     if (!ignoreSidewalk) {
+        const leftLane = isPedestrianLane(t, 'left');
+        const rightLane = isPedestrianLane(t, 'right');
         if ((sidewalk !== 'no' && sidewalk !== null) ||
             (sidewalk === 'no' && (sidewalkBoth !== null || sidewalkLeft !== null || sidewalkRight !== null))) {
             classes.push('tag-sidewalk-invalid');
@@ -110,18 +114,17 @@ export function appendHighwayValidationTagClasses(classes, t) {
                 classes.push('tag-sidewalk-separate-both');
             }
         } else if (
-            (sidewalk === null && sidewalkBoth === 'shared' && sidewalkLeft === null && sidewalkRight === null) ||
-            (sidewalk === null && sidewalkBoth === null && sidewalkLeft === 'shared' && sidewalkRight === 'shared') ||
-            (sidewalk === null && sidewalkBoth === null && sidewalkLeft === 'shared' && sidewalkRight === 'no') ||
-            (sidewalk === null && sidewalkLeft === 'no' && sidewalkRight === 'shared')
+            (sidewalk === null && sidewalkBoth === null && leftLane && rightLane) ||
+            (sidewalk === null && sidewalkBoth === null && leftLane && sidewalkRight === 'no') ||
+            (sidewalk === null && sidewalkLeft === 'no' && rightLane)
         ) {
-            classes.push('tag-sidewalk-shared');
-            if (sidewalkRight === 'shared' && sidewalkLeft === 'no') {
-                classes.push('tag-sidewalk-shared-right');
-            } else if (sidewalkLeft === 'shared' && sidewalkRight === 'no') {
-                classes.push('tag-sidewalk-shared-left');
-            } else if (sidewalkBoth === 'shared') {
-                classes.push('tag-sidewalk-shared-both');
+            classes.push('tag-sidewalk-lane');
+            if (rightLane && sidewalkLeft === 'no') {
+                classes.push('tag-sidewalk-lane-right');
+            } else if (leftLane && sidewalkRight === 'no') {
+                classes.push('tag-sidewalk-lane-left');
+            } else {
+                classes.push('tag-sidewalk-lane-both');
             }
         } else if (
             (sidewalk === 'no' && sidewalkBoth === null && sidewalkLeft === null && sidewalkRight === null) ||

@@ -451,6 +451,77 @@ describe('iD.svgTagClasses', function () {
         });
     }
 
+    const LEFT_PEDESTRIAN_LANE = {
+        'sidewalk:left': 'yes',
+        'sidewalk:left:kerb': 'no',
+        'sidewalk:left:separation:right': 'no',
+        'sidewalk:left:marking:right': 'solid_line'
+    };
+    const RIGHT_PEDESTRIAN_LANE = {
+        'sidewalk:right': 'yes',
+        'sidewalk:right:kerb': 'no',
+        'sidewalk:right:separation:left': 'no',
+        'sidewalk:right:marking:left': 'solid_line'
+    };
+
+    describe('pedestrian lane sidewalk classes', function() {
+        const cases = [
+            {
+                description: 'pedestrian lanes on both sides',
+                tags: { highway: 'residential', ...LEFT_PEDESTRIAN_LANE, ...RIGHT_PEDESTRIAN_LANE },
+                expectedClasses: ['tag-sidewalk-lane', 'tag-sidewalk-lane-both']
+            },
+            {
+                description: 'pedestrian lane on the left side only',
+                tags: { highway: 'residential', ...LEFT_PEDESTRIAN_LANE, 'sidewalk:right': 'no' },
+                expectedClasses: ['tag-sidewalk-lane', 'tag-sidewalk-lane-left']
+            },
+            {
+                description: 'pedestrian lane on the right side only',
+                tags: { highway: 'residential', 'sidewalk:left': 'no', ...RIGHT_PEDESTRIAN_LANE },
+                expectedClasses: ['tag-sidewalk-lane', 'tag-sidewalk-lane-right']
+            },
+            {
+                description: 'sidewalk:right=yes without the pedestrian lane tags',
+                tags: { highway: 'residential', 'sidewalk:left': 'no', 'sidewalk:right': 'yes' },
+                expectedClasses: ['tag-sidewalk-invalid']
+            },
+            {
+                description: 'pedestrian lane with its separation and marking on the wrong side',
+                tags: {
+                    highway: 'residential',
+                    'sidewalk:left': 'no',
+                    'sidewalk:right': 'yes',
+                    'sidewalk:right:kerb': 'no',
+                    'sidewalk:right:separation:right': 'no',
+                    'sidewalk:right:marking:right': 'solid_line'
+                },
+                expectedClasses: ['tag-sidewalk-invalid']
+            },
+            {
+                description: 'deprecated sidewalk:both=shared',
+                tags: { highway: 'residential', 'sidewalk:both': 'shared' },
+                expectedClasses: ['tag-sidewalk-invalid']
+            },
+            {
+                description: 'deprecated sidewalk:right=shared',
+                tags: { highway: 'residential', 'sidewalk:left': 'no', 'sidewalk:right': 'shared' },
+                expectedClasses: ['tag-sidewalk-invalid']
+            }
+        ];
+
+        for (const { description, tags, expectedClasses } of cases) {
+            it(`classes ${description} as ${expectedClasses.join(', ')}`, function() {
+                const sel = d3_select(document.createElement('div'));
+                sel
+                    .datum(new iD.osmWay({ tags }))
+                    .call(iD.svgTagClasses());
+                const sidewalkClasses = sel.attr('class').split(' ').filter((cls) => cls.startsWith('tag-sidewalk-'));
+                expect(sidewalkClasses).toEqual(expectedClasses);
+            });
+        }
+    });
+
     for (const [expectedClass, tags] of nameNoCases) {
         it(`adds ${expectedClass} when name missing (${JSON.stringify(tags)})`, function() {
             const sel = d3_select(document.createElement('div'));

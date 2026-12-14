@@ -506,7 +506,7 @@ path.line.casing.tag-sidewalk-separate-left {
 /* cycleway lanes/shared on road */
 /* bus designated/yes */
 /* busway/bus:lanes */
-/* foot/bicycle shared */
+/* pedestrian lanes on road */
 {
   stroke-width: 2;
   /*stroke-dasharray: 8, 4;*/
@@ -555,7 +555,7 @@ path.line.casing.tag-highway.tag-fixme {
 .high-zoom path.line.stroke.tag-highway-cycleway.tag-segregated-undefined.tag-foot-yes,
 .high-zoom path.line.stroke.tag-highway.tag-sidewalk-undefined,
 .high-zoom path.line.stroke.tag-highway.tag-sidewalk-invalid,
-.high-zoom path.line.stroke.tag-highway.tag-sidewalk-separate.tag-foot-not-use_sidepath:not(.tag-sidewalk-shared):not(.tag-sidewalk_left-shared):not(.tag-sidewalk_right-shared):not(.tag-sidewalk_both-shared),
+.high-zoom path.line.stroke.tag-highway.tag-sidewalk-separate.tag-foot-not-use_sidepath:not(.tag-sidewalk-lane),
 .high-zoom path.line.stroke.tag-highway.tag-maxspeed-undefined,
 .high-zoom path.line.stroke.tag-highway.tag-surface-undefined:not(.tag-bridge),
 .high-zoom path.line.stroke.tag-highway.tag-surface-paved:not(.tag-bridge),
@@ -606,7 +606,7 @@ path.line.stroke.tag-highway.tag-lanes-undefined {
   stroke-dasharray: 2, 2;
   stroke-linecap: butt;
 }
-path.line.stroke.tag-highway.tag-sidewalk-separate.tag-foot-not-use_sidepath:not(.tag-sidewalk-shared):not(.tag-sidewalk_left-shared):not(.tag-sidewalk_right-shared):not(.tag-sidewalk_both-shared) {
+path.line.stroke.tag-highway.tag-sidewalk-separate.tag-foot-not-use_sidepath:not(.tag-sidewalk-lane) {
   stroke: rgb(255, 72, 0);
   stroke-dasharray: 2, 2;
   stroke-linecap: butt;
