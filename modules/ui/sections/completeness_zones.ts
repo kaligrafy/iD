@@ -155,15 +155,18 @@ export function uiSectionCompletenessZones(context: any) {
     }
 
     /**
-     * Whether a random zone holds OSM features, loaded from the API around it.
+     * Whether a random zone holds the OSM features required in the preferences, loaded from the
+     * API around it; with no requirement, nothing is loaded.
      * @param ring - the zone
      * @param center - its centre
      */
     async function holdsFeatures(ring: Vec2[], center: Vec2): Promise<boolean> {
+        const requirement = randomZoneRequirement();
+        if (requirement === 'none') return true;
         const { width, height } = randomZoneSizeMeters();
         const box = rectangleAround(center, width * RANDOM_ZONE_LOAD_FACTOR, height * RANDOM_ZONE_LOAD_FACTOR);
         const entities = await loadEntities('/api/0.6/map.json?bbox=' + geoExtent(box[0], box[2]).toParam());
-        return zoneHoldsFeatures(ring, entities, randomZoneRequirement());
+        return zoneHoldsFeatures(ring, entities, requirement);
     }
 
     /**

@@ -486,8 +486,9 @@
                     "footway": "un sentier piéton, un chemin, un escalier ou une rue piétonne",
                     "highway": "une route, un sentier ou une piste",
                     "railway": "une voie ferrée",
-                    "any": "un objet OSM (complètement aléatoire)",
-                    "description": "Une voie compte quand elle touche ou croise la zone. Une zone vide (eau, forêt) est toujours tirée de nouveau."
+                    "any": "un objet OSM",
+                    "none": "aucune exigence (complètement aléatoire, même dans l'eau ou la forêt)",
+                    "description": "Une voie compte quand elle touche ou croise la zone. Une zone vide (eau, forêt) est tirée de nouveau, sauf sans exigence."
                 }
             },
             "editing": {

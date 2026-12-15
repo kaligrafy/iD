@@ -134,6 +134,12 @@ describe('completeness regions', function () {
             expect(randomZoneRequirement()).toEqual('street');
         });
 
+        it('gives no requirement when set', function () {
+            iD.prefs(RANDOM_ZONE_REQUIREMENT_PREF, 'none');
+
+            expect(randomZoneRequirement()).toEqual('none');
+        });
+
         it('falls back to the default requirement for an unknown value', function () {
             iD.prefs(RANDOM_ZONE_REQUIREMENT_PREF, 'true');
 
