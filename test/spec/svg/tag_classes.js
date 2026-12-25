@@ -482,6 +482,22 @@ describe('iD.svgTagClasses', function () {
                 expectedClasses: ['tag-sidewalk-lane', 'tag-sidewalk-lane-right']
             },
             {
+                description: 'pedestrian lane on the left side and separate sidewalk on the right side',
+                tags: { highway: 'residential', ...LEFT_PEDESTRIAN_LANE, 'sidewalk:right': 'separate' },
+                expectedClasses: [
+                    'tag-sidewalk-lane', 'tag-sidewalk-lane-left',
+                    'tag-sidewalk-separate', 'tag-sidewalk-separate-right'
+                ]
+            },
+            {
+                description: 'separate sidewalk on the left side and pedestrian lane on the right side',
+                tags: { highway: 'residential', 'sidewalk:left': 'separate', ...RIGHT_PEDESTRIAN_LANE },
+                expectedClasses: [
+                    'tag-sidewalk-lane', 'tag-sidewalk-lane-right',
+                    'tag-sidewalk-separate', 'tag-sidewalk-separate-left'
+                ]
+            },
+            {
                 description: 'sidewalk:right=yes without the pedestrian lane tags',
                 tags: { highway: 'residential', 'sidewalk:left': 'no', 'sidewalk:right': 'yes' },
                 expectedClasses: ['tag-sidewalk-invalid']
