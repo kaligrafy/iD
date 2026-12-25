@@ -126,6 +126,10 @@ export function appendHighwayValidationTagClasses(classes, t) {
             } else {
                 classes.push('tag-sidewalk-lane-both');
             }
+        } else if (leftLane && sidewalkRight === 'separate') {
+            classes.push('tag-sidewalk-lane', 'tag-sidewalk-lane-left', 'tag-sidewalk-separate', 'tag-sidewalk-separate-right');
+        } else if (sidewalkLeft === 'separate' && rightLane) {
+            classes.push('tag-sidewalk-lane', 'tag-sidewalk-lane-right', 'tag-sidewalk-separate', 'tag-sidewalk-separate-left');
         } else if (
             (sidewalk === 'no' && sidewalkBoth === null && sidewalkLeft === null && sidewalkRight === null) ||
             (sidewalk === null && sidewalkBoth === null && sidewalkLeft === 'no' && sidewalkRight === 'no') ||
