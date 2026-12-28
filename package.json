@@ -80,6 +80,7 @@
     "pbf": "^5.0.0",
     "polyclip-ts": "^0.16.8",
     "rbush": "4.0.1",
+    "socket.io-client": "^4.8.4",
     "which-polygon": "2.2.1"
   },
   "devDependencies": {
