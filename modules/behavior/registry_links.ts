@@ -22,7 +22,8 @@ export interface TouchTarget {
 
 const isNode = (entity: OsmEntity): entity is osmNode => entity.type === 'node';
 
-function doorsIn(context: iD.Context, extent: geoExtent): osmNode[] {
+/** Doors of OSM in an extent, as edited in iD */
+export function doorsIn(context: iD.Context, extent: geoExtent): osmNode[] {
     const graph = context.graph();
     return context.history().intersects(extent)
         .filter((entity: OsmEntity): entity is osmNode => isNode(entity) && isDoor(graph, entity));

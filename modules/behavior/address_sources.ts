@@ -18,6 +18,18 @@ function streetKey(name: string): string {
 
 const addressKey = (civic: string | null, street: string) => `${civic} ${streetKey(street)}`;
 
+/** Addresses of an OSM element, to compare: none without number or street */
+function osmKeys({ 'addr:housenumber': housenumbers, 'addr:street': street }: Tags): string[] {
+    return housenumbers && street ? housenumbers.split(';').map((housenumber) => addressKey(civicOf(housenumber), street)) : [];
+}
+
+/** Whether all the addresses of an OSM element are among these ones */
+export function isAmong(tags: Tags, addresses: RegistryAddress[]): boolean {
+    const keys = osmKeys(tags);
+    const known = new Set(addresses.flatMap(({ civics, street }) => civics.map((civic) => addressKey(civic, street ?? ''))));
+    return keys.length > 0 && keys.every((key) => known.has(key));
+}
+
 /** Sources of an address, e.g. `['OSM', 'PR', 'RQA']`, none when its street is not a combined one */
 export type SourcesOf = (address: RegistryAddress) => string[];
 
@@ -32,10 +44,9 @@ export function addressSourcesAround(context: iD.Context, extent: geoExtent): So
     const graph = context.graph();
     const osm = new Set<string>();
     for (const entity of context.history().intersects(extent.padByMeters(MAX_DISTANCE_M)) as OsmEntity[]) {
-        const { 'addr:housenumber': housenumbers, 'addr:street': street } = entity.tags;
-        if (!housenumbers || !street) continue;
-        if (graph.parentWays(entity).some((way) => way.tags['addr:interpolation'])) continue;
-        for (const housenumber of housenumbers.split(';')) osm.add(addressKey(civicOf(housenumber), street));
+        const keys = osmKeys(entity.tags);
+        if (!keys.length || graph.parentWays(entity).some((way) => way.tags['addr:interpolation'])) continue;
+        for (const key of keys) osm.add(key);
     }
     return ({ civics, street, sources }) => {
         const isInOsm = street && civics.length && civics.every((civic) => osm.has(addressKey(civic, street)));
