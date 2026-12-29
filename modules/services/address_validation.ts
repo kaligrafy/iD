@@ -99,6 +99,8 @@ export interface AddressValidation {
     replay(moves: LinkedMoves, side: 'from' | 'to'): void;
     /** Those of these moves whose point is still where it was moved */
     inPlace(moves: LinkedMoves): LinkedMoves;
+    /** Whether a unit is moved but not saved */
+    isPending(unitId: string): boolean;
     /** Number of units and RQA points moved but not saved */
     pendingCount(): number;
     /** Moves of these points, to keep for the next page */
@@ -417,6 +419,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             units: units.filter(({ id, to }) => isEqual(_unitMoves.position(id), to)),
             rqaPoints: rqaPoints.filter(({ id, to }) => isEqual(_rqaMoves.position(id), to))
         }),
+
+        isPending: _unitMoves.isPending,
 
         pendingCount: () => _unitMoves.pending().size + _rqaMoves.pending().size,
 

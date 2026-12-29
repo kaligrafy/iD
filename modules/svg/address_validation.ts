@@ -17,6 +17,7 @@ import { services } from '../services';
 import type { RegistryItem } from '../services/address_validation';
 import {
     addressLabels,
+    ALIGNED_POINT,
     COUNT,
     DOOR_LINK,
     DRAGGED_POINT,
@@ -84,6 +85,9 @@ function placesOf<T>(members: T[], locOf: (member: T) => Vec2): Place<T>[] {
 
 /** Key of a location, the same for two points at the same place */
 const keyOf = (loc: Vec2) => roundedLoc(loc).join();
+
+/** Color of the units of a place, by their largest number of flats */
+const placeColor = ({ members }: Place<PlacedUnit>) => unitColor(Math.max(...members.map(({ flats }) => flats ?? 0)));
 
 /** Whether nothing is left to do at a place */
 const isAligned = ({ members }: Place<PlacedUnit>) => members.every(({ aligned }) => aligned);
@@ -201,30 +205,46 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         }));
     }
 
+    /** Opacity of units, or of the texts at their place */
+    const opacityOf = (units: PlacedUnit[]) => (
+        units.length && units.every(({ id, aligned }) => aligned && !getService()!.isPending(id)) ? ALIGNED_POINT.savedOpacity : 1
+    );
+
+    /** Dots of the aligned units */
+    function alignedPaths(places: Place<PlacedUnit>[]): StyledPath[] {
+        return Object.values(groupBy(places, ({ members }) => opacityOf(members))).flatMap((group) => (
+            pathsByColor(group, placeColor, (sameColor, fill) => ({
+                className: 'registry-aligned',
+                d: circles(centersOf(sameColor), ALIGNED_POINT.radius),
+                fill,
+                stroke: ALIGNED_POINT.stroke,
+                strokeWidth: ALIGNED_POINT.strokeWidth,
+                opacity: opacityOf(sameColor[0].members)
+            }))
+        ));
+    }
+
     function unitPaths(places: Place<PlacedUnit>[]): StyledPath[] {
         const selectedId = context.selectedErrorID();
         const [aligned, toAlign] = partition(places, isAligned);
-        const colorOf = ({ members }: Place<PlacedUnit>) => unitColor(Math.max(...members.map(({ flats }) => flats ?? 0)));
-        const having = (test: (unit: PlacedUnit) => boolean) => centersOf(places.filter(({ members }) => members.some(test)));
+        const having = (among: Place<PlacedUnit>[], test: (unit: PlacedUnit) => boolean) => (
+            centersOf(among.filter(({ members }) => members.some(test)))
+        );
         return [
             {
                 className: 'registry-recent',
-                ...ringPath('recent', having(({ builtYear }) => builtYear !== null && builtYear >= MIN_RECENT_YEAR))
+                ...ringPath('recent', having(toAlign, ({ builtYear }) => builtYear !== null && builtYear >= MIN_RECENT_YEAR))
             },
             {
                 className: 'registry-approximate',
-                ...ringPath('approximate', having(({ approximate }) => approximate))
+                ...ringPath('approximate', having(toAlign, ({ approximate }) => approximate))
             },
             {
                 className: 'registry-selected',
-                ...ringPath('selected', having(({ id }) => id === selectedId))
+                ...ringPath('selected', having(places, ({ id }) => id === selectedId))
             },
-            ...pathsByColor(aligned, colorOf, (group, stroke) => ({
-                className: 'registry-aligned',
-                ...ringPath('aligned', centersOf(group)),
-                stroke
-            })),
-            ...pathsByColor(toAlign, colorOf, (group, stroke) => ({
+            ...(context.map().zoom() >= ALIGNED_POINT.minZoom ? alignedPaths(aligned) : []),
+            ...pathsByColor(toAlign, placeColor, (group, stroke) => ({
                 className: 'registry-to-align',
                 ...ringPath('toAlign', centersOf(group)),
                 stroke
@@ -259,7 +279,12 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     }
 
     function countPaths(places: Place<PlacedUnit>[]): StyledPath[] {
-        return [{ className: 'registry-count-disc', d: circles(centersOf(places), COUNT.radius), fill: COUNT.fill }];
+        return Object.values(groupBy(places, ({ members }) => opacityOf(members))).map((group) => ({
+            className: 'registry-count-disc',
+            d: circles(centersOf(group), COUNT.radius),
+            fill: COUNT.fill,
+            opacity: opacityOf(group[0].members)
+        }));
     }
 
     function countText({ loc, members }: Place<PlacedUnit>): PlacedText {
@@ -268,15 +293,16 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         return {
             id: `count-${loc}`,
             className: 'registry-count',
+            opacity: opacityOf(members),
             lines,
             position: { x, top: centeredTop(y, lines), anchor: 'middle' }
         };
     }
 
-    /** Positions of lines around the rings of a point, whose last one is this one */
-    function positionsAround([x, y]: Vec2, lines: Line[], ring: RingName): TextPosition[] {
+    /** Positions of lines around a point with this radius, rings included */
+    function positionsAround([x, y]: Vec2, lines: Line[], radius: number): TextPosition[] {
         const top = centeredTop(y, lines);
-        const near = _rings[ring].outerRadius + TEXT_MARGINS.near;
+        const near = radius + TEXT_MARGINS.near;
         const beside = (offset: number): TextPosition[] => [
             { x: x + offset, top, anchor: 'start' },
             { x: x - offset, top, anchor: 'end' }
@@ -285,7 +311,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             ...beside(near),
             { x, top: y + near, anchor: 'middle' },
             { x, top: y - near - lines.length * LINE_HEIGHT, anchor: 'middle' },
-            ...beside(_rings[ring].outerRadius + TEXT_MARGINS.far)
+            ...beside(radius + TEXT_MARGINS.far)
         ];
     }
 
@@ -301,13 +327,14 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     function unitText(place: Place<PlacedUnit>, sourcesOf: SourcesOf, others: osmNode[]): TextBlock {
         const { loc, members } = place;
         const lines = [...osmLines(others), ...placeLabels(members, sourcesOf)];
-        const positions = positionsAround(projection(loc), lines, isAligned(place) ? 'aligned' : 'toAlign');
-        return { id: `unit-${loc}`, className: 'registry-labels', lines, positions };
+        const alignedRadius = members.length > 1 ? COUNT.radius : ALIGNED_POINT.radius;
+        const positions = positionsAround(projection(loc), lines, isAligned(place) ? alignedRadius : _rings.toAlign.outerRadius);
+        return { id: `unit-${loc}`, className: 'registry-labels', opacity: opacityOf(members), lines, positions };
     }
 
     function osmText(node: osmNode): TextBlock {
         const lines = osmLines([node]);
-        const positions = positionsAround(projection(node.loc), lines, 'osmAddress');
+        const positions = positionsAround(projection(node.loc), lines, _rings.osmAddress.outerRadius);
         return { id: `osm-${node.id}`, className: 'osm-labels', lines, positions };
     }
 
@@ -341,6 +368,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         return {
             id: `rqa-${loc}`,
             className: 'rqa-labels',
+            opacity: opacityOf(units),
             lines,
             positions: tops.map((top) => ({ x, top, anchor: 'middle' }))
         };
@@ -363,12 +391,15 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         // The unit where the map is centered is the one being aligned: its texts are always written
         const center = viewCenter();
         const centered = minBy(toAlign, ({ loc }) => geoVecLength(projection(loc), center));
-        const marks = (points: { loc: Vec2 }[], ring: RingName) => {
-            const size = _rings[ring].outerRadius;
-            return points.map(({ loc }) => projection(loc))
-                .map(([x, y]) => ({ minX: x - size, minY: y - size, maxX: x + size, maxY: y + size }));
-        };
-        const obstacles = [...marks(toAlign, 'toAlign'), ...marks(aligned, 'aligned'), ...marks(osm, 'osmAddress')];
+        const marks = (points: { loc: Vec2 }[], radius: number) => (
+            points.map(({ loc }) => projection(loc))
+                .map(([x, y]) => ({ minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius }))
+        );
+        const obstacles = [
+            ...marks(toAlign, _rings.toAlign.outerRadius),
+            ...marks(aligned, ALIGNED_POINT.radius),
+            ...marks(osm.filter(({ loc }) => !unitKeys.has(keyOf(loc))), _rings.osmAddress.outerRadius)
+        ];
         const blocks = [
             ...(centered ? [{ ...unitTextOf(centered), isRequired: true }] : []),
             ...toAlign.filter((place) => place !== centered).map(unitTextOf),
@@ -398,8 +429,9 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     }
 
     /** Rings of the OSM addresses, one element for each: iD marks the elements with the id of the node under the mouse,
-     * the selected ones and the highlighted ones (80_app.css) */
-    function drawOsmAddresses(layer: d3.Selection<SVGGElement>, nodes: osmNode[]) {
+     * the selected ones and the highlighted ones (80_app.css). On aligned units, only these ones are visible. */
+    function drawOsmAddresses(layer: d3.Selection<SVGGElement>, nodes: osmNode[], units: Place<PlacedUnit>[]) {
+        const alignedKeys = new Set(units.filter(isAligned).map(({ loc }) => keyOf(loc)));
         const group = layer.selectAll<SVGGElement, string>('g.osm-addresses')
             .data(['osm-addresses'])
             .join('g')
@@ -413,7 +445,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             .attr('fill', 'none')
             .attr('stroke', RINGS.osmAddress.stroke)
             .attr('stroke-width', _rings.osmAddress.strokeWidth)
-            .attr('opacity', RINGS.osmAddress.opacity)
+            .attr('opacity', ({ loc }) => (alignedKeys.has(keyOf(loc)) ? 0 : RINGS.osmAddress.opacity))
             .attr('transform', svgPointTransform(projection));
         _ringIds = new Set(nodes.map(({ id }) => id));
     }
@@ -527,7 +559,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const isWritten = isDetailed && !dragged;
         const stacks = isWritten ? units.filter(({ members }) => members.length > 1) : [];
 
-        drawOsmAddresses(selection, osm);
+        drawOsmAddresses(selection, osm, units);
         drawPaths(selection, 'registry-shapes', [
             ...lotPaths(lots),
             ...toCheckPaths(extent),

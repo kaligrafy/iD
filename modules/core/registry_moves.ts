@@ -53,6 +53,8 @@ export interface RegistryMoves<P> {
     position(id: string): P | undefined;
     /** Put the points where they were after (`to`) or before (`from`) these moves */
     replay(moves: Move<P>[], side: 'from' | 'to'): void;
+    /** Whether a point is one of `pending` */
+    isPending(id: string): boolean;
     /** Points which are not where they are saved, or may not be, with their position */
     pending(): Map<string, P>;
     /** Moves of the pending points, from where they are saved */
@@ -89,6 +91,7 @@ export function createRegistryMoves<P extends UnitPosition | RqaPosition>(): Reg
             for (const move of moves) place(move.id, move[side]);
         },
 
+        isPending: (id) => _pending.has(id),
         pending: () => new Map(_pending),
         pendingMoves: () => [..._pending].map(([id, to]) => ({ id, from: _saved.get(id)!, to })),
 
