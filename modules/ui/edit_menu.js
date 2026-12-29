@@ -220,6 +220,12 @@ export function uiEditMenu(context) {
             header.append('div').attr('class', 'edit-menu-submenu-description').call(operation.tooltip());
 
             renderButtons(_submenu, operation.subOperations(), true, false);
+
+            // near the bottom viewport edge, shift upwards to show all its items
+            var overflow = _submenu.node().getBoundingClientRect().bottom - (context.surfaceRect().bottom - _vpBottomMargin);
+            if (overflow > 0) {
+                _submenu.style('top', (buttonNode.offsetTop - _verticalPadding - overflow) + 'px');
+            }
         }
 
         function closeSubmenu() {
