@@ -1,6 +1,7 @@
 import { headingFromStreet } from '../../../modules/behavior/street_level';
 import { STREET_LEVEL_CUSTOM_URL_PREF, STREET_LEVEL_SELECTED_PREF } from '../../../modules/core/street_level_imagery';
 import { prefs } from '../../../modules/core/preferences';
+import * as pictures from '../../../modules/core/street_level_pictures';
 import type { RegistryTile } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { modeAddPoint, modeSelect, modeSelectError } from '../../../modules/modes';
@@ -109,10 +110,28 @@ describe('behavior/street_level', () => {
 
         it('opens nothing when the selected imagery has no direction, and tells it', async () => {
             await start();
-            prefs(STREET_LEVEL_SELECTED_PREF, 'mapillary');
+            prefs(STREET_LEVEL_CUSTOM_URL_PREF, 'https://x/?at={lat},{lon}');
+            prefs(STREET_LEVEL_SELECTED_PREF, 'custom');
             rightDrag([50, 0], 'press');
             expect(open).not.toHaveBeenCalled();
-            expect(map.message()).toMatch(/^Mapillary: .*\{heading\}/);
+            expect(map.message()).toMatch(/^Custom: .*\{heading\}/);
+        });
+
+        it.each([
+            { description: 'the nearest picture, once found', url: 'https://picture', expected: 'https://picture' },
+            { description: 'the map of the imagery there without any picture', url: undefined, expected: expect.stringMatching(/^https:\/\/www\.mapillary\.com\/app\/\?lat=45\.53/) }
+        ])('opens in the new tab $description', async ({ url, expected }) => {
+            await start();
+            prefs(STREET_LEVEL_SELECTED_PREF, 'mapillary');
+            const search = vi.spyOn(pictures, 'pictureUrl').mockResolvedValue(url);
+            const tab = { opener: window as unknown, location: { href: '' } };
+            open.mockReturnValue(tab);
+            rightDrag([50, 0], 'press');
+            // At once: a browser blocks a tab opened after the answer
+            expect(open.mock.calls).toEqual([['', '_blank']]);
+            expect(tab.opener).toBeNull();
+            expect(search).toHaveBeenCalledWith('mapillary', FAKE_LOC.map((degrees) => expect.closeTo(degrees, 6)), 90);
+            await vi.waitFor(() => expect(tab.location.href).toEqual(expected));
         });
 
         it('tells when the browser refuses the new tab', async () => {
