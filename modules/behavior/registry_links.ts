@@ -2,6 +2,7 @@ import { unionBy } from 'es-toolkit';
 
 import { civicOf, isDoor, isSamePoint, sharedCivic } from '../core/registry_doors';
 import { lotExtent, shapeContains, type LinkedPlace, type PlacedUnit } from '../core/registry_lots';
+import type { LinkedMoves } from '../core/registry_moves';
 import type { Lot } from '../core/registry_types';
 import { geoChooseEdge, geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
@@ -53,6 +54,11 @@ function doorOf(
     return only && !others.length && civicOf(only.tags['addr:housenumber']) === civic ? only : undefined;
 }
 
+/** Door of the units at the same place in a view of the map, or in the panel */
+export function placeDoor(context: iD.Context, units: PlacedUnit[]): osmNode | undefined {
+    return doorOf(context, units, services.addressValidation.lotPlace(units[0].loc));
+}
+
 /** Units of a place, with the others at less than 1 m in their lot when it has only them, and what follows them */
 export function linkedPlace(context: iD.Context, placeUnits: PlacedUnit[]): LinkedPlace {
     const service = services.addressValidation;
@@ -72,6 +78,15 @@ export function placesOfDoor(context: iD.Context, node: OsmEntity): LinkedPlace[
         .filter((units) => units.length)
         .map((units) => linkedPlace(context, units))
         .filter(({ door }) => door?.id === node.id);
+}
+
+/** Moves separating the units of these places from their door, without moving them */
+export function separation(places: LinkedPlace[]): LinkedMoves {
+    const units = places.flatMap((place) => place.units).map(({ id, loc, aligned, separated }) => {
+        const from = { loc, aligned, separated };
+        return { id, from, to: { ...from, separated: true } };
+    });
+    return { units, rqaPoints: [] };
 }
 
 /** Door on which iD says the mouse is */

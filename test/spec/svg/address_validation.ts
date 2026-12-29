@@ -2,8 +2,10 @@ import { select as d3_select } from 'd3-selection';
 import type { MockInstance } from 'vitest';
 
 import { setAddressApiUrl } from '../../../modules/core/address_api';
-import type { RegistryTile } from '../../../modules/core/registry_types';
+import type { RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
+import type { Vec2 } from '../../../modules/geo/vector';
+import { osmNode } from '../../../modules/osm';
 import { services } from '../../../modules/services';
 import type { RegistryItem } from '../../../modules/services/address_validation';
 import { svgAddressValidation } from '../../../modules/svg/address_validation';
@@ -13,6 +15,7 @@ import {
     connectedAddressValidation,
     FAKE_LOC,
     fakeLot,
+    fakeOsmConnection,
     fakeProjection,
     fakeRqaPoint,
     fakeUnit,
@@ -48,6 +51,7 @@ describe('svg/address_validation', () => {
         vi.spyOn(context, 'surface').mockReturnValue(surface as any);
         editable = vi.spyOn(context.map(), 'editableDataEnabled').mockReturnValue(true);
         zoom = vi.spyOn(context.map(), 'zoom').mockReturnValue(18);
+        vi.spyOn(context, 'connection').mockReturnValue(fakeOsmConnection());
         dispatch.call.mockClear();
         layer = svgAddressValidation(projection, context, dispatch);
     });
@@ -106,6 +110,26 @@ describe('svg/address_validation', () => {
         expect(circles('registry-aligned')).toBe(0);
         expect(textsOf('registry-count')).toEqual([['3']]);
         expect(textsOf('registry-labels')).toEqual([['12 Rue A']]);
+    });
+
+    describe('line between a unit and its door', () => {
+        const DOOR = metersFrom(FAKE_LOC, 5, 5);
+        const pathsTo = (door: Vec2) => {
+            const [from, to] = [FAKE_LOC, door].map((loc) => projection(loc).join());
+            return [`M${from}L${to}`];
+        };
+
+        it.each<{ description: string; door?: Vec2; unit?: Partial<RegistryUnit>; atZoom?: number; expected: string[] }>([
+            { description: 'is drawn when it is elsewhere in the lot', expected: pathsTo(DOOR) },
+            { description: 'is not drawn at the same point', door: FAKE_LOC, expected: [] },
+            { description: 'is not drawn when they are separated', unit: { separated: true }, expected: [] },
+            { description: 'is not drawn from farther', atZoom: 17, expected: [] }
+        ])('$description', async ({ door = DOOR, unit, atZoom = 18, expected }) => {
+            context.history().merge([new osmNode({ id: 'n1', loc: door, tags: { 'addr:housenumber': '12' } })]);
+            zoom.mockReturnValue(atZoom);
+            await drawContent({ lots: [fakeLot()], units: [fakeUnit(unit)] });
+            expect(all('path.registry-door').map((path) => path.getAttribute('d'))).toEqual(expected);
+        });
     });
 
     it('draws the lots, those which no longer exist dashed, with their owners', async () => {

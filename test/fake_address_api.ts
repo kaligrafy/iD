@@ -212,3 +212,15 @@ export function connectedAddressValidation() {
     socket.accept();
     return { service, socket };
 }
+
+/** Connection of iD to OSM whose data is loaded where `isDataLoaded` says it, with what the map, the menu and the
+ * validations of iD call */
+export function fakeOsmConnection(isDataLoaded: (loc: Vec2) => boolean = () => true): any {
+    return {
+        isDataLoaded,
+        imageryBlocklists: () => [],
+        maxWayNodes: () => 2000,
+        on: () => {},
+        tileZoom: () => 16
+    };
+}

@@ -4,6 +4,7 @@ import { setAddressApiUrl } from '../../../modules/core/address_api';
 import { localizer, t } from '../../../modules/core/localizer';
 import type { Lot, RegistryUnit } from '../../../modules/core/registry_types';
 import { modeSelectError } from '../../../modules/modes/select_error';
+import { osmNode } from '../../../modules/osm';
 import { registerCustomStrings } from '../../../modules/presets/custom_strings';
 import { services } from '../../../modules/services';
 import { uiAddressEditor } from '../../../modules/ui/address_editor';
@@ -13,6 +14,7 @@ import {
     connectedAddressValidation,
     FAKE_LOC,
     fakeLot,
+    fakeOsmConnection,
     fakeUnit,
     metersFrom
 } from '../../fake_address_api';
@@ -20,13 +22,15 @@ import {
 describe('ui/address_editor', () => {
     let api: ReturnType<typeof connectedAddressValidation>;
     let container: d3.Selection<HTMLElement>;
-    const context: any = { enter: vi.fn() };
+    let context: iD.Context;
 
     beforeAll(() => { registerCustomStrings(localizer); });
 
     beforeEach(() => {
         api = connectedAddressValidation();
         services.addressValidation = api.service;
+        context = iD.coreContext().assetPath('../dist/').init();
+        vi.spyOn(context, 'connection').mockReturnValue(fakeOsmConnection());
         container = d3_select(document.body).append('div') as any;
     });
 
@@ -111,6 +115,23 @@ describe('ui/address_editor', () => {
         expect(rows('.registry-unit')).toEqual([[title('position'), title('to_align')]]);
     });
 
+    it.each<{ description: string; tags?: Tags; separated?: boolean; expected: string[] }>([
+        { description: 'linked to its door', tags: { 'addr:housenumber': '12' }, expected: ['linked'] },
+        {
+            description: 'separated, whatever is in its lot',
+            tags: { 'addr:housenumber': '12' },
+            separated: true,
+            expected: ['separated']
+        },
+        { description: 'nothing with the door of another number', tags: { 'addr:housenumber': '14' }, expected: [] },
+        { description: 'nothing without door', expected: [] }
+    ])('says about OSM: $description', async ({ tags, separated = false, expected }) => {
+        if (tags) context.history().merge([new osmNode({ id: 'n1', loc: metersFrom(FAKE_LOC, 5, 0), tags })]);
+        await show([fakeUnit({ separated })]);
+        const osmRows = rows('.registry-unit').filter(([key]) => key === title('osm'));
+        expect(osmRows.map(([, value]) => value)).toEqual(expected);
+    });
+
     it.each([
         { count: 50, shown: 50, others: [] },
         { count: 53, shown: 50, others: ['+3'] }
@@ -136,7 +157,7 @@ describe('ui/address_editor', () => {
     describe('in iD', () => {
         let app: any;
 
-        beforeEach(() => { app = iD.coreContext().assetPath('../dist/').init(); });
+        beforeEach(() => { app = context; });
 
         it('is the panel of a hovered unit', async () => {
             const item = await load([fakeUnit()]);
