@@ -33,6 +33,8 @@ export const RINGS = {
     /** Building maybe missing from the imagery */
     recent: { gap: 2, meters: 0.2, minPixels: 2, stroke: '#FFFF00', dash: '4,3' },
     selected: { gap: 1.5, meters: 0.3, minPixels: 3, stroke: '#ffffff' },
+    /** Aligned units whose address is not in OSM: outside the previous ones */
+    notInOsm: { gap: 5, meters: 0.3, minPixels: 3, stroke: '#ff0000', dash: '6,3' },
     /** Address to check: the color of the entities highlighted by iD (20_map.css) */
     toCheck: { gap: 4, meters: 0.6, minPixels: 6, stroke: '#7092ff', opacity: 0.95 }
 };
@@ -91,7 +93,7 @@ export function placeRings(pixelsPerMeter: number): Record<RingName, PlacedRing>
     const osmAddress = ringAround(pixels(INNER_RADIUS), 'osmAddress');
     const spaceRadius = osmAddress.outerRadius + pixels(RINGS_SPACE);
     const toAlign = ringAround(spaceRadius, 'toAlign');
-    const ringOutside = (name: 'approximate' | 'recent' | 'selected' | 'toCheck') => (
+    const ringOutside = (name: 'approximate' | 'recent' | 'selected' | 'notInOsm' | 'toCheck') => (
         ringAround(toAlign.outerRadius + RINGS[name].gap, name)
     );
     return {
@@ -100,6 +102,7 @@ export function placeRings(pixelsPerMeter: number): Record<RingName, PlacedRing>
         approximate: ringOutside('approximate'),
         recent: ringOutside('recent'),
         selected: ringOutside('selected'),
+        notInOsm: ringOutside('notInOsm'),
         toCheck: ringOutside('toCheck')
     };
 }

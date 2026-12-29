@@ -1,13 +1,13 @@
 import { unionBy } from 'es-toolkit';
 
 import { isInterpolationEnd } from '../core/registry_doors';
-import { lotExtent, shapeContains, type LinkedPlace, type PlacedRqaPoint } from '../core/registry_lots';
+import { lotExtent, shapeContains, type LinkedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import type { Lot } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import type { OsmEntity } from '../osm';
 import { services } from '../services';
-import { addressSourcesAround } from './address_sources';
+import { addressSourcesAround, type SourcesOf } from './address_sources';
 import { isOsmLoaded } from './registry_links';
 
 /** Whether a lot has an OSM element with an address: a node, or a building with its center or a corner there */
@@ -18,6 +18,23 @@ function hasOsmAddress(context: iD.Context, lot: Lot): boolean {
         const corners = entity.type === 'way' ? graph.childNodes(entity).map(({ loc }) => loc) : [];
         return [entity.extent(graph).center(), ...corners].some((loc) => shapeContains(lot.shape, loc));
     });
+}
+
+/**
+ * Whether none of the addresses of units at the same place is in OSM. When their street is not a combined one, any address
+ * in their lot is taken as theirs. False when it is not known: without civic number, or before the OSM data is loaded.
+ * @param context The iD application context
+ * @param units Units at the same place
+ * @param sourcesOf Sources of the addresses around
+ */
+export function areMissingInOsm(context: iD.Context, units: PlacedUnit[], sourcesOf: SourcesOf): boolean {
+    const [{ loc }] = units;
+    const addresses = units.flatMap((unit) => unit.addresses).filter(({ civics }) => civics.length);
+    if (!addresses.length || !context.connection().isDataLoaded(loc)) return false;
+    if (addresses.some((address) => sourcesOf(address).includes('OSM'))) return false;
+    if (addresses.every(({ street }) => street)) return true;
+    const lot = services.addressValidation.lotAt(loc);
+    return lot !== undefined && !hasOsmAddress(context, lot);
 }
 
 /**
