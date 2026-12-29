@@ -14,7 +14,7 @@ import { localeDateString } from '../util/date';
 import { patchHash } from '../behavior';
 
 
-const apiUrl = 'https://api.panoramax.xyz/';
+export const apiUrl = 'https://api.panoramax.xyz/';
 const tileUrl = apiUrl + 'api/map/{z}/{x}/{y}.mvt';
 const imageDataUrl = apiUrl + 'api/collections/{collectionId}/items/{itemId}';
 const sequenceDataUrl = apiUrl + 'api/collections/{collectionId}/items?limit=1000';

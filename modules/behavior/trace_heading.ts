@@ -1,11 +1,11 @@
 import { select as d3_select } from 'd3-selection';
 
 import { t } from '../core/localizer';
-import { hasHeading, selectedStreetLevelImagery, type StreetLevelProvider } from '../core/street_level_imagery';
+import { selectedStreetLevelImagery, type StreetLevelProvider } from '../core/street_level_imagery';
 import { geoVecLength, type Vec2 } from '../geo/vector';
 import { showMessage } from './address_points';
 import { mouseOnMap } from './dragged_point';
-import { headingBetween, openInDirection, openStreetLevel, streetLevelName } from './street_level';
+import { canAim, headingBetween, openInDirection, openStreetLevel, streetLevelName } from './street_level';
 
 /** Shortest direction drawn, in pixels (chosen by us): a shorter movement is a click */
 const MIN_LENGTH_PX = 10;
@@ -19,7 +19,7 @@ const _chosenByContext = new WeakMap<iD.Context, StreetLevelProvider>();
 
 /** Open a street-level imagery in the next direction drawn on the map, or at once at a place when its links have none */
 export function traceHeading(context: iD.Context, provider: StreetLevelProvider, loc: Vec2) {
-    if (!hasHeading(provider)) {
+    if (!canAim(provider)) {
         openStreetLevel(context, provider, loc);
         return;
     }

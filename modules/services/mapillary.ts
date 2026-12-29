@@ -17,8 +17,8 @@ import type { Vec2 } from '../geo/vector';
 import type { Feature, LineString, Point } from 'geojson';
 import type { coreContext } from '../core';
 
-const accessToken = 'MLY|4100327730013843|5bb78b81720791946a9a7b956c57b7cf';
-const apiUrl = 'https://graph.mapillary.com/';
+export const accessToken = 'MLY|4100327730013843|5bb78b81720791946a9a7b956c57b7cf';
+export const apiUrl = 'https://graph.mapillary.com/';
 const baseTileUrl = 'https://tiles.mapillary.com/maps/vtp';
 const mapFeatureTileUrl = `${baseTileUrl}/mly_map_feature_point/2/{z}/{x}/{y}?access_token=${accessToken}`;
 const tileUrl = `${baseTileUrl}/mly1_public/2/{z}/{x}/{y}?access_token=${accessToken}`;
