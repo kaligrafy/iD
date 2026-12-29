@@ -1,8 +1,8 @@
 import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } from 'd3-polygon';
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
-import { shapeContains, type PlacedUnit } from '../core/registry_lots';
-import type { Lot, RqaPoint } from '../core/registry_types';
+import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
+import type { Lot } from '../core/registry_types';
 import { geoExtent, geoVecLength } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
@@ -155,7 +155,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         }));
     }
 
-    function rqaPaths(places: Place<RqaPoint>[]): StyledPath[] {
+    function rqaPaths(places: Place<PlacedRqaPoint>[]): StyledPath[] {
         return pathsByColor(places, ({ members }) => rqaColor(members[0].category), (group, fill) => ({
             className: 'rqa-point',
             d: circles(centersOf(group), RQA_POINT.radius),
@@ -250,7 +250,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
     }
 
-    function rqaText({ loc, members }: Place<RqaPoint>): TextBlock {
+    function rqaText({ loc, members }: Place<PlacedRqaPoint>): TextBlock {
         const [x, y] = projection(loc);
         const lines = addressLabels(members.map(({ text }) => text));
         // Farther when the ring of a unit is there
@@ -263,7 +263,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
     }
 
-    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<RqaPoint>[]): PlacedText[] {
+    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[]): PlacedText[] {
         const [aligned, toAlign] = partition(units, isAligned);
         // The unit where the map is centered is the one being aligned: its texts are always written
         const [[left, top], [right, bottom]] = projection.clipExtent();
@@ -354,7 +354,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const extent = viewExtent();
         const lots = service.lots(extent);
         const units = placesOf(service.units(extent), ({ loc }) => loc);
-        const rqa = placesOf(service.rqaPoints(extent), ({ lon, lat }) => [lon, lat]);
+        const rqa = placesOf(service.rqaPoints(extent), ({ loc }) => loc);
         const isDetailed = context.map().zoom() >= MIN_DETAIL_ZOOM;
         const stacks = isDetailed ? units.filter(({ members }) => members.length > 1) : [];
 

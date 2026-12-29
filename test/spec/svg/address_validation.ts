@@ -2,7 +2,7 @@ import { select as d3_select } from 'd3-selection';
 import type { MockInstance } from 'vitest';
 
 import { setAddressApiUrl } from '../../../modules/core/address_api';
-import type { RegistryTile, RqaPoint } from '../../../modules/core/registry_types';
+import type { RegistryTile } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
 import { services } from '../../../modules/services';
 import type { RegistryItem } from '../../../modules/services/address_validation';
@@ -14,6 +14,7 @@ import {
     FAKE_LOC,
     fakeLot,
     fakeProjection,
+    fakeRqaPoint,
     fakeUnit,
     metersFrom
 } from '../../fake_address_api';
@@ -68,10 +69,6 @@ describe('svg/address_validation', () => {
         draw();
     }
 
-    const rqaPoint = (properties: Partial<RqaPoint>): RqaPoint => (
-        { lon: FAKE_LOC[0], lat: FAKE_LOC[1], text: '12 Rue A', category: 'RESI', ...properties }
-    );
-
     it('draws one path for the units, or RQA points, with the same style', async () => {
         await drawContent({
             units: [
@@ -81,9 +78,9 @@ describe('svg/address_validation', () => {
                 fakeUnit({ id: 'd', loc: metersFrom(FAKE_LOC, 40, 0), aligned: true, builtYear: 2019 })
             ],
             rqaPoints: [
-                rqaPoint({}),
-                rqaPoint({ lon: metersFrom(FAKE_LOC, 5, 0)[0] }),
-                rqaPoint({ lat: metersFrom(FAKE_LOC, 0, 5)[1], category: 'COMM' })
+                fakeRqaPoint(),
+                fakeRqaPoint({ ids: ['rqa-2'], loc: metersFrom(FAKE_LOC, 5, 0) }),
+                fakeRqaPoint({ ids: ['rqa-3'], loc: metersFrom(FAKE_LOC, 0, 5), category: 'COMM' })
             ]
         });
         expect(all('path.registry-to-align').map((path) => path.getAttribute('stroke')).sort()).toEqual(['#00FFF0', '#1FBCFF']);
@@ -156,12 +153,12 @@ describe('svg/address_validation', () => {
     });
 
     it('writes the RQA addresses of a place under it', async () => {
-        await drawContent({ rqaPoints: [rqaPoint({ text: '14 Rue A' }), rqaPoint({}), rqaPoint({ text: '100 Rue A' })] });
+        await drawContent({ rqaPoints: ['14 Rue A', '12 Rue A', '100 Rue A'].map((text) => fakeRqaPoint({ ids: [text], text })) });
         expect(textsOf('rqa-labels')).toEqual([['12 Rue A', '14 Rue A', '100 Rue A']]);
     });
 
     it('has no text below zoom 18', async () => {
-        await drawContent({ lots: [fakeLot({ size: 40 })], units: ['a', 'b'].map((id) => fakeUnit({ id })), rqaPoints: [rqaPoint({})] });
+        await drawContent({ lots: [fakeLot({ size: 40 })], units: ['a', 'b'].map((id) => fakeUnit({ id })), rqaPoints: [fakeRqaPoint()] });
         expect(all('text').map((text) => text.getAttribute('class')).sort())
             .toEqual(['registry-count', 'registry-labels', 'registry-owners', 'rqa-labels']);
         zoom.mockReturnValue(17.9);
@@ -222,7 +219,7 @@ describe('svg/address_validation', () => {
     it('draws a moved unit where it is, aligned, without request', async () => {
         await drawContent({ units: [fakeUnit()] });
         const moves = api.service.movesTo(
-            api.service.units(new geoExtent(FAKE_LOC)),
+            { units: api.service.units(new geoExtent(FAKE_LOC)), rqaPoints: [] },
             metersFrom(FAKE_LOC, 5, 0)
         );
         api.service.replay(moves, 'to');
@@ -255,7 +252,10 @@ describe('svg/address_validation', () => {
         /** Once the changes of 100 ms are drawn together */
         const afterRedraws = () => new Promise((resolve) => { window.setTimeout(resolve, 200); });
         const move = (east: number) => api.service.replay(
-            api.service.movesTo(api.service.units(new geoExtent([-180, -85], [180, 85])), metersFrom(FAKE_LOC, east, 0)),
+            api.service.movesTo(
+                { units: api.service.units(new geoExtent([-180, -85], [180, 85])), rqaPoints: [] },
+                metersFrom(FAKE_LOC, east, 0)
+            ),
             'to'
         );
 

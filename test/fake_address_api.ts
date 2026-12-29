@@ -1,5 +1,5 @@
 import { createAddressApi, setAddressApiUrl, type ApiSocket } from '../modules/core/address_api';
-import type { Lot, RegistryTile, RegistryUnit, Sector } from '../modules/core/registry_types';
+import type { Lot, RegistryTile, RegistryUnit, RqaPoint, Sector } from '../modules/core/registry_types';
 import { geoExtent, geoMetersToLat, geoMetersToLon, geoRawMercator, geoZoomToScale } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
 import { createAddressValidation } from '../modules/services/address_validation';
@@ -115,6 +115,7 @@ export function fakeUnit({ loc = FAKE_LOC, ...properties }: Partial<RegistryUnit
         lon: loc[0],
         lat: loc[1],
         aligned: null,
+        separated: false,
         approximate: false,
         flats: 1,
         rentalRooms: null,
@@ -127,6 +128,22 @@ export function fakeUnit({ loc = FAKE_LOC, ...properties }: Partial<RegistryUnit
         useCode: 1000,
         useDescription: 'Logement',
         addresses: ['12 Rue A'],
+        civic: '12',
+        ...properties
+    };
+}
+
+/** RQA point on `FAKE_LOC` or at this location, where the RQA has it, with these properties replaced */
+export function fakeRqaPoint({ loc = FAKE_LOC, ...properties }: Partial<RqaPoint> & { loc?: Vec2 } = {}): RqaPoint {
+    return {
+        ids: ['rqa-1'],
+        lon: loc[0],
+        lat: loc[1],
+        civic: '12',
+        text: '12 Rue A',
+        category: 'RESI',
+        declaredLots: [],
+        link: null,
         ...properties
     };
 }
