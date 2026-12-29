@@ -4,7 +4,8 @@ import { services } from '../../services';
 import { uiSection } from '../section';
 
 /**
- * Map data section of the address validation (fork): the address of the address API and the state of its connection.
+ * Map data section of the address validation (fork): the address of the address API, what is missing from it, and
+ * whether the layer is shown.
  * @param context The iD application context
  * @returns The section
  */
@@ -56,11 +57,29 @@ export function uiSectionAddressValidation(context: iD.Context) {
         );
     }
 
-    /** What to do about the address, or what is wrong with the connection, null without problem or without API */
+    /** What to do about the address, or why data is missing, null when nothing is or when the API is not used */
     function problem(): string | null {
         if (service.needsReload()) return t('address_validation.reload');
         const status = service.status();
-        return status === 'off' || status === 'connected' ? null : t('address_validation.' + status);
+        if (status === 'off') return null;
+        if (status !== 'connected') return t('address_validation.' + status);
+        const error = service.error();
+        if (error) return t('address_validation.load_failed', { error });
+        return service.hasLots() === false ? t('address_validation.no_lots') : null;
+    }
+
+    function renderShowLayer(container: any) {
+        const layer = context.layers().layer('address-validation');
+        const list = container.selectAll('.layer-list').data(service.status() === 'off' ? [] : [0]);
+        list.exit().remove();
+        const label = list.enter().append('ul').attr('class', 'layer-list')
+            .append('li').attr('class', 'address-show-layer')
+            .append('label');
+        label.append('input')
+            .attr('type', 'checkbox')
+            .on('change', function(this: HTMLInputElement) { layer.enabled(this.checked); });
+        label.append('span').call(t.append('address_validation.show_layer'));
+        container.select('.address-show-layer input').property('checked', layer.enabled());
     }
 
     function renderDisclosureContent(selection: any) {
@@ -68,6 +87,7 @@ export function uiSectionAddressValidation(context: iD.Context) {
         container = container.enter().append('div').attr('class', 'address-validation-container').merge(container);
         renderUrl(container);
         renderText(container, 'address-api-state', problem());
+        renderShowLayer(container);
     }
 
     service?.onChange(section.reRender);

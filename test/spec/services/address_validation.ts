@@ -1,23 +1,17 @@
 import { setAddressApiUrl } from '../../../modules/core/address_api';
 import type { LotClick } from '../../../modules/core/registry_lots';
 import type { RegistryTile } from '../../../modules/core/registry_types';
-import { geoExtent, geoRawMercator, geoZoomToScale } from '../../../modules/geo';
+import { geoExtent } from '../../../modules/geo';
 import type { Vec2 } from '../../../modules/geo/vector';
 import {
     answerTiles,
     connectedAddressValidation,
     FAKE_LOC,
     fakeLot,
+    fakeProjection,
     fakeUnit,
     metersFrom
 } from '../../fake_address_api';
-
-/** Projection of a map of 400 by 300 pixels centered on a location */
-function projectionAt(loc: Vec2, zoom: number) {
-    const projection = geoRawMercator().scale(geoZoomToScale(zoom)).translate([0, 0]);
-    const [x, y] = projection(loc);
-    return projection.translate([200 - x, 150 - y]).clipExtent([[0, 0], [400, 300]]);
-}
 
 describe('services/address_validation', () => {
     let service: ReturnType<typeof connectedAddressValidation>['service'];
@@ -40,9 +34,9 @@ describe('services/address_validation', () => {
     describe('tiles', () => {
         it('asks once for each tile of the map and around it', async () => {
             answerTiles(socket, { lots: [] });
-            for (let draw = 0; draw < 10; draw++) service.loadTiles(projectionAt(FAKE_LOC, 18));
+            for (let draw = 0; draw < 10; draw++) service.loadTiles(fakeProjection(FAKE_LOC, 18));
             await vi.waitFor(() => expect(service.hasLots()).toBe(true));
-            service.loadTiles(projectionAt(FAKE_LOC, 18));
+            service.loadTiles(fakeProjection(FAKE_LOC, 18));
 
             expect(socket.requests.every(({ event }) => event === 'propertyRegistry.tile')).toBe(true);
             const bounds = socket.requests.map(({ arg }) => (arg as { bounds: number[] }).bounds);

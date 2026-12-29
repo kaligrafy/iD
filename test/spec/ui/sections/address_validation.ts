@@ -5,11 +5,20 @@ import { localizer, t } from '../../../../modules/core/localizer';
 import { registerCustomStrings } from '../../../../modules/presets/custom_strings';
 import { services } from '../../../../modules/services';
 import { uiSectionAddressValidation } from '../../../../modules/ui/sections/address_validation';
-import { connectedAddressValidation } from '../../../fake_address_api';
+import { connectedAddressValidation, FAKE_LOC } from '../../../fake_address_api';
 
 describe('ui/sections/address_validation', () => {
     let api: ReturnType<typeof connectedAddressValidation>;
     let container: d3.Selection<HTMLElement>;
+    /** Whether the layer is shown */
+    let isShown: boolean;
+
+    const layer = {
+        enabled(value?: boolean) {
+            if (value !== undefined) isShown = value;
+            return isShown;
+        }
+    };
 
     beforeAll(() => { registerCustomStrings(localizer); });
 
@@ -17,7 +26,8 @@ describe('ui/sections/address_validation', () => {
         api = connectedAddressValidation();
         services.addressValidation = api.service;
         container = d3_select(document.body).append('div') as any;
-        uiSectionAddressValidation({} as any).render(container);
+        isShown = true;
+        uiSectionAddressValidation({ layers: () => ({ layer: () => layer }) } as any).render(container);
     });
 
     afterEach(() => {
@@ -56,5 +66,34 @@ describe('ui/sections/address_validation', () => {
         expect(text('.address-api-state')).toBe(t('address_validation.unreachable'));
         api.socket.accept();
         expect(container.select('.address-api-state').empty()).toBe(true);
+    });
+
+    it.each([
+        {
+            description: 'why the data is not loaded',
+            answer: { status: 'error', error: 'No database' },
+            expected: { key: 'load_failed', values: { error: 'No database' } }
+        },
+        {
+            description: 'that the API has no cadastre',
+            answer: { status: 'ok', result: { lots: null, formerYear: null, units: [], rqaPoints: [] } },
+            expected: { key: 'no_lots', values: {} }
+        }
+    ])('tells $description', async ({ answer, expected }) => {
+        api.socket.answer = () => answer;
+        api.service.loadTilesAround(FAKE_LOC);
+        await vi.waitFor(() => (
+            expect(text('.address-api-state')).toBe(t('address_validation.' + expected.key, expected.values))
+        ));
+    });
+
+    it('shows and hides the layer, when an API is used', () => {
+        const checkbox = container.select<HTMLInputElement>('.address-show-layer input');
+        expect(checkbox.property('checked')).toBe(true);
+        checkbox.property('checked', false).dispatch('change');
+        expect(isShown).toBe(false);
+        vi.spyOn(api.service, 'status').mockReturnValue('off');
+        api.socket.lose();
+        expect(container.select('.address-show-layer').empty()).toBe(true);
     });
 });

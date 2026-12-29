@@ -1,0 +1,224 @@
+import { select as d3_select } from 'd3-selection';
+import type { MockInstance } from 'vitest';
+
+import { setAddressApiUrl } from '../../../modules/core/address_api';
+import type { RegistryTile, RqaPoint } from '../../../modules/core/registry_types';
+import { geoExtent } from '../../../modules/geo';
+import { services } from '../../../modules/services';
+import { svgAddressValidation } from '../../../modules/svg/address_validation';
+import {
+    answerTiles,
+    connectedAddressValidation,
+    FAKE_LOC,
+    fakeLot,
+    fakeProjection,
+    fakeUnit,
+    metersFrom
+} from '../../fake_address_api';
+
+describe('svg/address_validation', () => {
+    const projection = fakeProjection(FAKE_LOC, 18);
+    let context: iD.Context;
+    let surface: d3.Selection<SVGSVGElement>;
+    let layer: ReturnType<typeof svgAddressValidation>;
+    let api: ReturnType<typeof connectedAddressValidation>;
+    let editable: MockInstance;
+    let zoom: MockInstance;
+    const dispatch: any = { call: vi.fn() };
+
+    const draw = () => surface.select<SVGGElement>('.data-layer.address-validation').call(layer as any);
+    const all = (selector: string) => surface.selectAll<SVGElement, unknown>(selector).nodes();
+    /** Number of circles of the paths of this class */
+    const circles = (className: string) => all(`path.${className}`)
+        .reduce((count, path) => count + path.getAttribute('d')!.split('M').length - 1, 0);
+    /** Lines of each text of this class */
+    const textsOf = (className: string) => all(`text.${className}`)
+        .map((text) => [...text.querySelectorAll('tspan')].map((line) => line.textContent));
+
+    beforeEach(() => {
+        api = connectedAddressValidation();
+        services.addressValidation = api.service;
+        context = iD.coreContext().assetPath('../dist/').init();
+        surface = d3_select(document.createElementNS('http://www.w3.org/2000/svg', 'svg')) as any;
+        surface.append('g').attr('class', 'data-layer address-validation');
+        vi.spyOn(context, 'surface').mockReturnValue(surface as any);
+        editable = vi.spyOn(context.map(), 'editableDataEnabled').mockReturnValue(true);
+        zoom = vi.spyOn(context.map(), 'zoom').mockReturnValue(18);
+        dispatch.call.mockClear();
+        layer = svgAddressValidation(projection, context, dispatch);
+    });
+
+    afterEach(() => {
+        setAddressApiUrl('');
+        delete (services as Partial<typeof services>).addressValidation;
+        vi.restoreAllMocks();
+    });
+
+    /** Draw the map once its tiles have this content */
+    async function drawContent(content: Partial<RegistryTile>) {
+        answerTiles(api.socket, content);
+        draw();
+        await vi.waitFor(() => expect(api.service.hasLots()).not.toBeNull());
+        // The tiles are answered one after the other
+        await vi.waitFor(() => expect(api.service.lotClick(FAKE_LOC)).not.toEqual({ blocker: 'not_loaded' }));
+        api.socket.requests = [];
+        draw();
+    }
+
+    const rqaPoint = (properties: Partial<RqaPoint>): RqaPoint => (
+        { lon: FAKE_LOC[0], lat: FAKE_LOC[1], text: '12 Rue A', category: 'RESI', ...properties }
+    );
+
+    it('draws one path for the units, or RQA points, with the same style', async () => {
+        await drawContent({
+            units: [
+                fakeUnit({ id: 'a', loc: metersFrom(FAKE_LOC, 10, 0) }),
+                fakeUnit({ id: 'b', loc: metersFrom(FAKE_LOC, 20, 0), aligned: false, builtYear: 2020 }),
+                fakeUnit({ id: 'c', loc: metersFrom(FAKE_LOC, 30, 0), flats: 2, approximate: true }),
+                fakeUnit({ id: 'd', loc: metersFrom(FAKE_LOC, 40, 0), aligned: true, builtYear: 2019 })
+            ],
+            rqaPoints: [
+                rqaPoint({}),
+                rqaPoint({ lon: metersFrom(FAKE_LOC, 5, 0)[0] }),
+                rqaPoint({ lat: metersFrom(FAKE_LOC, 0, 5)[1], category: 'COMM' })
+            ]
+        });
+        expect(all('path.registry-to-align').map((path) => path.getAttribute('stroke')).sort()).toEqual(['#00FFF0', '#1FBCFF']);
+        expect(circles('registry-to-align')).toBe(3);
+        expect(all('path.registry-aligned').map((path) => path.getAttribute('fill'))).toEqual(['#1FBCFF']);
+        expect(circles('registry-aligned')).toBe(1);
+        expect(circles('registry-recent')).toBe(1);
+        expect(circles('registry-approximate')).toBe(1);
+        expect(all('path.rqa-point')).toHaveLength(2);
+        expect(circles('rqa-point')).toBe(3);
+    });
+
+    it('draws several units at the same place once, with their number', async () => {
+        await drawContent({
+            units: [
+                fakeUnit({ id: 'a', aligned: true, flats: 1 }),
+                fakeUnit({ id: 'b', flats: 4 }),
+                fakeUnit({ id: 'c', flats: null })
+            ]
+        });
+        expect(circles('registry-to-align')).toBe(1);
+        expect(all('path.registry-to-align')[0].getAttribute('stroke')).toBe('#FFC400');
+        expect(circles('registry-aligned')).toBe(0);
+        expect(textsOf('registry-count')).toEqual([['3']]);
+        expect(textsOf('registry-labels')).toEqual([['12 Rue A']]);
+    });
+
+    it('draws the lots, those which no longer exist dashed, with their owners', async () => {
+        await drawContent({
+            lots: [
+                fakeLot({ owners: ['<b>Proprio A</b>'] }),
+                fakeLot({ number: '2', loc: metersFrom(FAKE_LOC, 40, 0), owners: [] }),
+                fakeLot({ number: '3', loc: metersFrom(FAKE_LOC, 60, 0), state: 'gone', owners: ['Proprio C'] })
+            ]
+        });
+        expect(all('path.registry-lots:not([stroke-dasharray])')).toHaveLength(1);
+        expect(all('path.registry-lots[stroke-dasharray]')).toHaveLength(1);
+        expect(textsOf('registry-owners').sort()).toEqual([['<b>Proprio A</b>'], ['Proprio C']]);
+        expect(all('b')).toEqual([]);
+    });
+
+    it('writes the texts of the unit at the center of the map before the ones of the others', async () => {
+        const around = Array.from({ length: 200 }, (_, i) => fakeUnit({
+            id: `a${i}`,
+            loc: metersFrom(FAKE_LOC, (i % 20) - 10, Math.floor(i / 20) - 5.3),
+            addresses: ['14 Rue A']
+        }));
+        await drawContent({ units: [...around, fakeUnit({ id: 'z' })] });
+        const texts = textsOf('registry-labels');
+        expect(texts.length).toBeLessThan(201);
+        expect(texts).toContainEqual(expect.arrayContaining(['12 Rue A']));
+    });
+
+    it('writes the owners at the center of their lot', async () => {
+        await drawContent({ lots: [fakeLot()] });
+        const [line] = all('text.registry-owners tspan');
+        expect(Number(line.getAttribute('x'))).toBeCloseTo(300, 0);
+    });
+
+    it('writes the owners inside their lot, not on the texts of its unit', async () => {
+        await drawContent({ lots: [fakeLot({ size: 40 })], units: [fakeUnit()] });
+        const [owners, unit] = ['registry-owners', 'registry-labels'].map((name) => (
+            all(`text.${name} tspan`).map((line) => Number(line.getAttribute('y')))
+        ));
+        expect(owners).toHaveLength(1);
+        expect(unit).toHaveLength(3);
+        const isAside = owners[0] < Math.min(...unit) || owners[0] > Math.max(...unit);
+        expect(isAside).toBe(true);
+        expect(Math.abs(owners[0] - 300)).toBeLessThan(80);
+    });
+
+    it('writes the RQA addresses of a place under it', async () => {
+        await drawContent({ rqaPoints: [rqaPoint({ text: '14 Rue A' }), rqaPoint({}), rqaPoint({ text: '100 Rue A' })] });
+        expect(textsOf('rqa-labels')).toEqual([['12 Rue A', '14 Rue A', '100 Rue A']]);
+    });
+
+    it('has no text below zoom 18', async () => {
+        await drawContent({ lots: [fakeLot({ size: 40 })], units: ['a', 'b'].map((id) => fakeUnit({ id })), rqaPoints: [rqaPoint({})] });
+        expect(all('text').map((text) => text.getAttribute('class')).sort())
+            .toEqual(['registry-count', 'registry-labels', 'registry-owners', 'rqa-labels']);
+        zoom.mockReturnValue(17.9);
+        draw();
+        expect(all('text')).toEqual([]);
+        expect(circles('registry-to-align')).toBe(1);
+        expect(circles('rqa-point')).toBe(1);
+        expect(all('path.registry-lots')).toHaveLength(1);
+    });
+
+    it('draws a moved unit where it is, aligned, without request', async () => {
+        await drawContent({ units: [fakeUnit()] });
+        const moves = api.service.movesTo(
+            api.service.units(new geoExtent(FAKE_LOC)),
+            metersFrom(FAKE_LOC, 5, 0)
+        );
+        api.service.replay(moves, 'to');
+        draw();
+        expect(circles('registry-to-align')).toBe(0);
+        expect(circles('registry-aligned')).toBe(1);
+        expect(api.socket.requests).toEqual([]);
+    });
+
+    it('leaves out what is outside of the view', async () => {
+        const far = metersFrom(FAKE_LOC, 300, 0);
+        await drawContent({ lots: [fakeLot({ loc: far })], units: [fakeUnit({ loc: far })] });
+        expect(all('path, text')).toEqual([]);
+    });
+
+    it.each([
+        { description: 'the OSM data is hidden or too far to be edited', hide: () => { editable.mockReturnValue(false); } },
+        { description: 'the layer is disabled', hide: () => { layer.enabled(false); } },
+        { description: 'the service is removed', hide: () => { delete (services as Partial<typeof services>).addressValidation; } },
+        { description: 'no API is used', hide: () => { vi.spyOn(api.service, 'status').mockReturnValue('off'); } }
+    ])('draws and asks nothing when $description', async ({ hide }) => {
+        await drawContent({ lots: [fakeLot()], units: [fakeUnit()] });
+        expect(all('path, text')).not.toEqual([]);
+        hide();
+        draw();
+        expect(all('path, text')).toEqual([]);
+        expect(api.socket.requests).toEqual([]);
+    });
+
+    it('asks to be drawn again when its data changes, unless it is already drawn', async () => {
+        /** Once the changes of 100 ms are drawn together */
+        const afterRedraws = () => new Promise((resolve) => { window.setTimeout(resolve, 200); });
+        await drawContent({ units: [fakeUnit()] });
+        await afterRedraws();
+        dispatch.call.mockClear();
+        const move = (east: number) => api.service.replay(
+            api.service.movesTo(api.service.units(new geoExtent([-180, -85], [180, 85])), metersFrom(FAKE_LOC, east, 0)),
+            'to'
+        );
+        move(5);
+        await vi.waitFor(() => expect(dispatch.call).toHaveBeenCalledWith('change'));
+
+        dispatch.call.mockClear();
+        move(10);
+        draw();
+        await afterRedraws();
+        expect(dispatch.call).not.toHaveBeenCalled();
+    });
+});
