@@ -1,3 +1,4 @@
+import serviceAddressValidation from './address_validation';
 import serviceOsmose from './osmose';
 import serviceMapillary from './mapillary';
 import serviceNominatim from './nominatim';
@@ -30,7 +31,8 @@ export let services = {
   wikidata: serviceWikidata,
   wikipedia: serviceWikipedia,
   mapilio: serviceMapilio,
-  panoramax: servicePanoramax
+  panoramax: servicePanoramax,
+  addressValidation: serviceAddressValidation
 };
 
 export {
@@ -48,5 +50,6 @@ export {
   serviceWikidata,
   serviceWikipedia,
   serviceMapilio,
-  servicePanoramax
+  servicePanoramax,
+  serviceAddressValidation
 };
