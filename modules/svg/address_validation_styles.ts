@@ -22,6 +22,7 @@ export const APPROXIMATE = { radius: 11.5, stroke: '#ffb0b1', strokeWidth: 3 };
 export const RECENT = { radius: 15, stroke: '#FFFF00', strokeWidth: 2, dash: '4,3' };
 export const MIN_RECENT_YEAR = 2020;
 export const RQA_POINT = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opacity: 0.5 };
+export const SELECTED = { radius: 15, stroke: '#ffffff', strokeWidth: 3 };
 /** Disc under the number of units at the same place */
 export const COUNT = { radius: 8, fill: '#000000' };
 
@@ -56,7 +57,8 @@ export function rqaColor(category: string | null): string {
     return RQA_COLORS[category ?? ''] ?? '#ffffff';
 }
 
-const byNumber = new Intl.Collator('fr', { numeric: true });
+/** Order of addresses: by their first number, or unit */
+export const byNumber = new Intl.Collator('fr', { numeric: true });
 
 /** Addresses of a place, once each and by civic number: the first ones, then how many others there are */
 export function addressLabels(addresses: string[]): Line[] {

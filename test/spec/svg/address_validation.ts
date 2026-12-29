@@ -5,7 +5,9 @@ import { setAddressApiUrl } from '../../../modules/core/address_api';
 import type { RegistryTile, RqaPoint } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
 import { services } from '../../../modules/services';
+import type { RegistryItem } from '../../../modules/services/address_validation';
 import { svgAddressValidation } from '../../../modules/svg/address_validation';
+import { svgTouch } from '../../../modules/svg/touch';
 import {
     answerTiles,
     connectedAddressValidation,
@@ -41,6 +43,7 @@ describe('svg/address_validation', () => {
         context = iD.coreContext().assetPath('../dist/').init();
         surface = d3_select(document.createElementNS('http://www.w3.org/2000/svg', 'svg')) as any;
         surface.append('g').attr('class', 'data-layer address-validation');
+        surface.append('g').attr('class', 'data-layer touch').call(svgTouch() as any);
         vi.spyOn(context, 'surface').mockReturnValue(surface as any);
         editable = vi.spyOn(context.map(), 'editableDataEnabled').mockReturnValue(true);
         zoom = vi.spyOn(context.map(), 'zoom').mockReturnValue(18);
@@ -169,6 +172,53 @@ describe('svg/address_validation', () => {
         expect(all('path.registry-lots')).toHaveLength(1);
     });
 
+    describe('targets', () => {
+        const targets = () => surface.selectAll<SVGElement, RegistryItem>('.layer-touch.registry-units .target');
+
+        it('are one per place, bound to its units, under the ones of the OSM points', async () => {
+            await drawContent({
+                units: [fakeUnit({ id: 'b' }), fakeUnit({ id: 'a' }), fakeUnit({ id: 'c', loc: metersFrom(FAKE_LOC, 10, 0) })]
+            });
+            expect(targets().data().map(({ id, units }) => [id, units.length]).sort()).toEqual([['a', 2], ['c', 1]]);
+            expect(targets().filter('.qaItem.addressValidation.itemId-a').size()).toBe(1);
+            const groups = all('.layer-touch').map((group) => group.classList[1]);
+            expect(groups.indexOf('registry-units')).toBeGreaterThan(groups.indexOf('lines'));
+            expect(groups.indexOf('registry-units')).toBeLessThan(groups.indexOf('points'));
+        });
+
+        it('are not there below zoom 18, nor when the layer is disabled', async () => {
+            await drawContent({ units: [fakeUnit()] });
+            zoom.mockReturnValue(17.9);
+            draw();
+            expect(targets().size()).toBe(0);
+            zoom.mockReturnValue(18);
+            draw();
+            expect(targets().size()).toBe(1);
+            layer.enabled(false);
+            draw();
+            expect(targets().size()).toBe(0);
+        });
+    });
+
+    it('marks the selected unit', async () => {
+        await drawContent({ units: [fakeUnit()] });
+        expect(circles('registry-selected')).toBe(0);
+        context.selectedErrorID('unit-1');
+        draw();
+        expect(circles('registry-selected')).toBe(1);
+    });
+
+    it.each([
+        { description: 'leaves the selected unit', selected: 'unit-1', modes: ['browse'] },
+        { description: 'keeps the selected item of another service', selected: 'osmose-1', modes: [] }
+    ])('$description once disabled', async ({ selected, modes }) => {
+        await drawContent({ units: [fakeUnit()] });
+        context.selectedErrorID(selected);
+        const enter = vi.spyOn(context, 'enter').mockImplementation(() => {});
+        layer.enabled(false);
+        expect(enter.mock.calls.map(([mode]) => (mode as any).id)).toEqual(modes);
+    });
+
     it('draws a moved unit where it is, aligned, without request', async () => {
         await drawContent({ units: [fakeUnit()] });
         const moves = api.service.movesTo(
@@ -185,7 +235,7 @@ describe('svg/address_validation', () => {
     it('leaves out what is outside of the view', async () => {
         const far = metersFrom(FAKE_LOC, 300, 0);
         await drawContent({ lots: [fakeLot({ loc: far })], units: [fakeUnit({ loc: far })] });
-        expect(all('path, text')).toEqual([]);
+        expect(all('path, text, circle')).toEqual([]);
     });
 
     it.each([
@@ -197,7 +247,7 @@ describe('svg/address_validation', () => {
         expect(all('path, text')).not.toEqual([]);
         hide();
         draw();
-        expect(all('path, text')).toEqual([]);
+        expect(all('path, text, circle')).toEqual([]);
         expect(api.socket.requests).toEqual([]);
     });
 

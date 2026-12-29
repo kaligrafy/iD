@@ -254,7 +254,25 @@
             "reload": "Recharger la page pour utiliser cette adresse. Les points déplacés mais pas encore enregistrés sont alors perdus.",
             "show_layer": "Afficher les lots et les points",
             "load_failed": "Les données ne sont pas chargées: {error}",
-            "no_lots": "Sans cadastre dans la base de l’API, Maj+clic ne place pas les points."
+            "no_lots": "Sans cadastre dans la base de l’API, Maj+clic ne place pas les points.",
+            "panel_title": "Rôle foncier",
+            "owners": "Proprios du lot ({year})",
+            "unit": {
+                "no_address": "Sans adresse",
+                "position": "Point",
+                "aligned": "sur sa porte",
+                "to_align": "à aligner",
+                "approximate": "approximatif dans le rôle",
+                "use": "Usage",
+                "flats": "Logements",
+                "rental_rooms": "Chambres",
+                "other_spaces": "Locaux",
+                "levels": "Étages",
+                "built_year": "Construction",
+                "levels_area": "Superficie des étages",
+                "land_area": "Superficie du terrain",
+                "building_value": "Valeur du bâtiment"
+            }
         },
         "version_branch_banner": {
             "message": "Vous utilisez le nouvel éditeur v6. Le transfert des fonctionnalités depuis la v5 est encore incomplet et les raccourcis clavier seront modifiés. Vous pouvez revenir à la version précédente si nécessaire.",

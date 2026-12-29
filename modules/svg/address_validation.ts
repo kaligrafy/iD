@@ -6,7 +6,9 @@ import type { Lot, RqaPoint } from '../core/registry_types';
 import { geoExtent, geoVecLength } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
+import { modeBrowse } from '../modes/browse';
 import { services } from '../services';
+import type { RegistryItem } from '../services/address_validation';
 import {
     addressLabels,
     ALIGNED,
@@ -21,10 +23,11 @@ import {
     RECENT,
     RQA_POINT,
     rqaColor,
+    SELECTED,
     TO_ALIGN,
     unitColor
 } from './address_validation_styles';
-import { svgPath } from './helpers';
+import { svgPath, svgPointTransform } from './helpers';
 import type { LayerDispatch } from './layers';
 import { LINE_HEIGHT, placeTexts, type Line, type PlacedText, type TextBlock, type TextPosition } from './text_placement';
 
@@ -37,6 +40,10 @@ const VIEW_MARGIN = 20;
 
 /** Distance between a unit and its texts, in pixels */
 const TEXT_OFFSET = 14;
+
+/** Radius of what takes the clicks on a unit, in pixels: larger than the dot of an aligned one */
+const TARGET_RADIUS = 12;
+const ALIGNED_TARGET_RADIUS = 7;
 
 /** Largest distance between the center of a lot and its owners, in lines: they move away from the texts of its units */
 const MAX_OWNERS_SHIFT = 8;
@@ -158,6 +165,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     }
 
     function unitPaths(places: Place<PlacedUnit>[]): StyledPath[] {
+        const selectedId = context.selectedErrorID();
         const [aligned, toAlign] = partition(places, isAligned);
         const colorOf = ({ members }: Place<PlacedUnit>) => unitColor(Math.max(...members.map(({ flats }) => flats ?? 0)));
         const having = (test: (unit: PlacedUnit) => boolean) => centersOf(places.filter(({ members }) => members.some(test)));
@@ -171,6 +179,11 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
                 className: 'registry-approximate',
                 d: circles(having(({ approximate }) => approximate), APPROXIMATE.radius),
                 ...APPROXIMATE
+            },
+            {
+                className: 'registry-selected',
+                d: circles(having(({ id }) => id === selectedId), SELECTED.radius),
+                ...SELECTED
             },
             ...pathsByColor(aligned, colorOf, (group, fill) => ({
                 className: 'registry-aligned',
@@ -307,12 +320,29 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             .text(({ text }) => text);
     }
 
+    /** Draw what takes the clicks, bound to the items: the behaviors of iD read them on the clicked element */
+    function drawTargets(places: Place<PlacedUnit>[]) {
+        const surface = context.surface();
+        if (!surface || surface.empty()) return;
+        const color = context.getDebug('target') ? 'pink' : 'nocolor';
+        const firstId = ({ members }: Place<PlacedUnit>) => members.reduce((first, { id }) => (id < first ? id : first), members[0].id);
+        const items = places.map((place) => getService()!.getError(firstId(place))!);
+        surface.selectAll<SVGGElement, unknown>('.data-layer.touch .layer-touch.registry-units')
+            .selectAll<SVGCircleElement, RegistryItem>('circle')
+            .data(items, ({ id }) => id)
+            .join('circle')
+            .attr('class', ({ id, service }) => `qaItem ${service} target ${color} itemId-${id}`)
+            .attr('r', ({ units }) => (units.every(({ aligned }) => aligned) ? ALIGNED_TARGET_RADIUS : TARGET_RADIUS))
+            .attr('transform', svgPointTransform(projection));
+    }
+
     function drawAddressValidation(selection: d3.Selection<SVGGElement>) {
         const service = getService();
         _isStale = false;
         const isShown = _isEnabled && service && service.status() !== 'off' && context.map().editableDataEnabled();
         if (!isShown) {
             selection.selectAll('*').remove();
+            drawTargets([]);
             return;
         }
         service.loadTiles(projection);
@@ -327,6 +357,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         drawPaths(selection, 'registry-shapes', [...lotPaths(lots), ...rqaPaths(rqa), ...unitPaths(units)]);
         drawPaths(selection, 'registry-counts', countPaths(stacks));
         drawTexts(selection, [...(isDetailed ? texts(lots, units, rqa) : []), ...stacks.map(countText)]);
+        drawTargets(isDetailed ? units : []);
     }
 
     function enabled(): boolean;
@@ -334,6 +365,8 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     function enabled(value?: boolean) {
         if (value === undefined) return _isEnabled;
         _isEnabled = value;
+        const selectedId = context.selectedErrorID();
+        if (!value && selectedId && _service?.getError(selectedId)) context.enter(modeBrowse(context));
         dispatch.call('change');
     }
     drawAddressValidation.enabled = enabled;

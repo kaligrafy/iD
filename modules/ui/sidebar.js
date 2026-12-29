@@ -9,6 +9,7 @@ import { utilArrayIdentical } from '../util/array';
 import { utilFastMouse } from '../util';
 import { OsmAbstractEntity, osmNote, QAItem } from '../osm';
 import { services } from '../services';
+import { uiAddressEditor } from './address_editor';
 import { uiDataEditor } from './data_editor';
 import { uiFeatureList } from './feature_list';
 import { uiInspector } from './inspector';
@@ -22,6 +23,7 @@ export function uiSidebar(context) {
     var dataEditor = uiDataEditor(context);
     var noteEditor = uiNoteEditor(context);
     var osmoseEditor = uiOsmoseEditor(context);
+    var addressEditor = uiAddressEditor(context);
     var _current;
     var _wasData = false;
     var _wasNote = false;
@@ -210,10 +212,11 @@ export function uiSidebar(context) {
                     datum = errService.getError(datum.id);
                 }
 
-                // Currently only one possible service
                 var errEditor;
                 if (datum.service === 'osmose') {
                     errEditor = osmoseEditor;
+                } else if (datum.service === 'addressValidation') {
+                    errEditor = addressEditor;
                 }
 
                 context.container().selectAll('.qaItem.' + datum.service)
