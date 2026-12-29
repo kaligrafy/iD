@@ -32,7 +32,7 @@ export function doorsIn(context: iD.Context, extent: geoExtent): osmNode[] {
 const around = (loc: Vec2) => new geoExtent(loc).padByMeters(SAME_POINT_MARGIN_M);
 
 /** Whether the OSM data of a lot is loaded: its corners and its center, a tile being far larger than a house lot */
-function isOsmLoaded(context: iD.Context, lot: Lot): boolean {
+export function isOsmLoaded(context: iD.Context, lot: Lot): boolean {
     const extent = lotExtent(lot);
     return [...extent.polygon(), extent.center()].every((loc) => context.connection().isDataLoaded(loc));
 }
