@@ -11,7 +11,7 @@ import { uiZoom } from '../../../modules/ui/zoom';
 import { uiToolSave } from '../../../modules/ui/tools/save';
 import { utilDetect } from '../../../modules/util/detect';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
 
 /** Lots of 20 m: with a unit in the center of the map, three units at the same place to the east, units at two places to
  * the north, and none to the west */
@@ -76,6 +76,60 @@ describe('behavior/address_points', () => {
         map.context.perform(actionAddEntity(node), 'Add a bench');
         return node;
     };
+
+    describe('click on the units of a lot, or on their RQA point', () => {
+        const DOOR = metersFrom(FAKE_LOC, 6, 0);
+        const ADDRESS = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        /** With an RQA point which is drawn, as the texts of the unit do not name its address */
+        const startWith = (unit: Partial<RegistryUnit> = {}) => start({
+            lots: [fakeLot()],
+            units: [fakeUnit({ id: 'a', ...unit })],
+            rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, -5, 0), address: fakeAddress('12 Rue B') })]
+        });
+        const addDoor = () => { map.addNode(DOOR, ADDRESS, 'n1'); };
+        const clickUnit = () => map.click(FAKE_LOC, { on: map.target('a') });
+        const selection = () => [map.context.mode()!.id, ...map.context.selectedIDs(), map.context.selectedErrorID()];
+
+        it.each([
+            { description: 'the units', click: clickUnit },
+            { description: 'their RQA point', click: () => map.click(metersFrom(FAKE_LOC, -5, 0), { on: map.rqaTarget('a') }) }
+        ])('selects their OSM address: $description', async ({ click }) => {
+            await startWith();
+            addDoor();
+            click();
+            expect(selection()).toEqual(['select', 'n1', null]);
+        });
+
+        it('selects their OSM address which is only in iD', async () => {
+            await startWith();
+            const node = new osmNode({ loc: DOOR, tags: ADDRESS });
+            map.context.perform(actionAddEntity(node), 'Add an address');
+            clickUnit();
+            expect(selection()).toEqual(['select', node.id, null]);
+        });
+
+        it('opens the menu of their OSM address with the right button', async () => {
+            await startWith();
+            addDoor();
+            const showMenu = vi.spyOn(map.context.ui(), 'showEditMenu').mockImplementation(() => {});
+            const on = map.target('a');
+            map.mouse('mousedown', FAKE_LOC, { on, button: 2, buttons: 2 });
+            map.mouse('contextmenu', FAKE_LOC, { on, button: 2 });
+            map.mouse('mouseup', FAKE_LOC, { on, button: 2 });
+            expect(selection()).toEqual(['select', 'n1', null]);
+            expect(showMenu).toHaveBeenCalledOnce();
+        });
+
+        it.each([
+            { description: 'without OSM address', unit: {}, prepare: () => {} },
+            { description: 'separated from their OSM address', unit: { separated: true }, prepare: addDoor }
+        ])('selects the units $description', async ({ unit, prepare }) => {
+            await startWith(unit);
+            prepare();
+            clickUnit();
+            expect(selection()).toEqual(['select-error', 'a']);
+        });
+    });
 
     describe('Shift+click', () => {
         it.each([
@@ -151,6 +205,42 @@ describe('behavior/address_points', () => {
             shiftClickOn(other, FAKE_LOC);
             expect(map.context.selectedIDs()).toEqual([selected.id, other.id]);
             expect(map.positions()).toEqual(before);
+        });
+
+        describe('with only the OSM address of units selected, as after a click on them', () => {
+            const DOOR = metersFrom(FAKE_LOC, 5, 5);
+
+            async function startSelected() {
+                const before = await start();
+                map.addNode(DOOR, { 'addr:housenumber': '12' }, 'n1');
+                map.context.enter(modeSelect(map.context, ['n1']) as any);
+                return before;
+            }
+
+            it('places these units and their address', async () => {
+                await startSelected();
+                const loc = metersFrom(FAKE_LOC, -6, 4);
+                shiftClick(loc);
+                expect(map.positions().a).toEqual(aligned(loc));
+                expect(map.nodeLoc('n1')).toEqual(clicked(loc));
+                expect(map.context.selectedIDs()).toEqual(['n1']);
+            });
+
+            it('places the units of another lot, on a building', async () => {
+                await startSelected();
+                const way = new osmWay({ id: 'w1', nodes: ['n1', 'n1'], tags: { building: 'yes' } });
+                shiftClickOn(way, EAST);
+                expect(map.positions().b).toEqual(aligned(EAST));
+                expect(map.context.selectedIDs()).toEqual(['n1']);
+            });
+
+            it('adds another node to the selection', async () => {
+                const before = await startSelected();
+                const other = addNode(FAKE_LOC);
+                shiftClick(FAKE_LOC, { on: map.nodeTarget(other.id) });
+                expect(map.context.selectedIDs()).toEqual(['n1', other.id]);
+                expect(map.positions()).toEqual(before);
+            });
         });
 
         it.each<GestureCase>([
@@ -627,6 +717,17 @@ describe('behavior/address_points', () => {
                 options: { shiftKey: true },
                 prepare: () => { map.context.enter(modeSelect(map.context, [addNode().id]) as any); },
                 next: false,
+                zoom: false
+            },
+            {
+                description: 'the key of the top row with only the OSM address of units selected',
+                key: '+',
+                options: { shiftKey: true },
+                prepare: () => {
+                    map.addNode(metersFrom(FAKE_LOC, 5, 5), { 'addr:housenumber': '12' }, 'n1');
+                    map.context.enter(modeSelect(map.context, ['n1']) as any);
+                },
+                next: true,
                 zoom: false
             },
             {

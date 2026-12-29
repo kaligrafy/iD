@@ -213,6 +213,17 @@ describe('ui/address_editor', () => {
             expect(texts('.registry-unit h3')).toEqual(['12 Rue APR RQA']);
         });
 
+        it('is not the panel of a hovered unit with an OSM address: the one of iD is', async () => {
+            const item = await load([fakeUnit()]);
+            app.history().merge([new osmNode({ id: 'n1', loc: metersFrom(FAKE_LOC, 5, 0), tags: { 'addr:housenumber': '12' } })]);
+            vi.spyOn(app, 'container').mockReturnValue(container);
+            const sidebar: any = uiSidebar(app);
+            container.call(sidebar);
+            sidebar.hover([item]);
+            expect(all('.address-editor')).toEqual([]);
+            expect(all('.inspector-hover .entity-editor')).toHaveLength(1);
+        });
+
         it('is the panel of the selected unit, and follows it', async () => {
             const { id, units } = await load([fakeUnit()]);
             container.call(app.map());

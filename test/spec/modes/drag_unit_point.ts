@@ -92,6 +92,18 @@ describe('modes/drag_unit_point', () => {
         expect(map.context.selectedErrorID()).toBe('a');
     });
 
+    it('selects the address added to OSM where the unit is put', async () => {
+        map.remove();
+        const osmTags = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        map = await addressMap({ lots: [fakeLot()], units: [fakeUnit({ id: 'a' })], rqaPoints: [fakeRqaPoint({ osmTags })] });
+        drag('a', FAKE_LOC, [[10, 0], [20, 10]]);
+        const [id, ...others] = map.context.selectedIDs();
+        expect(others).toEqual([]);
+        expect(map.context.entity(id).tags).toEqual(osmTags);
+        expect(map.context.selectedErrorID()).toBeNull();
+        expect(map.container.selectAll('.osm-address.selected').size()).toBe(1);
+    });
+
     it.each([
         { description: 'goes to the way under the mouse, as in iD', altKey: false, expected: [30, 0] as Vec2 },
         { description: 'does not go to it with Alt', altKey: true, expected: [30, 4] as Vec2 }

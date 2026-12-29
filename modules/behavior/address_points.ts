@@ -19,7 +19,7 @@ import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
 import { keepPendingMoves } from './kept_moves';
 import { missingAddress } from './missing_address';
-import { doorUnder, isMovable, linkedPlace, type TouchTarget } from './registry_links';
+import { doorUnder, isMovable, linkedPlace, placesOfDoor, type TouchTarget } from './registry_links';
 import { isSectorComplete, warnedLoc, warningsLeft } from './registry_warnings';
 
 /** Modes in which the gestures apply: nothing is drawn, moved nor saved */
@@ -71,10 +71,19 @@ export function isAligning(context: iD.Context): boolean {
     return ALIGNING_MODES.has(context.mode()?.id ?? '') && areUnitsShown(context);
 }
 
+/** Whether Shift is for the units: with OSM elements selected, iD uses it to select others or to make them larger. It does
+ * nothing alike with only a door of units, selected by a click on them. */
+function isShiftForUnits(context: iD.Context): boolean {
+    if (!isAligning(context)) return false;
+    if (context.mode()!.id !== 'select') return true;
+    const [id, ...others] = context.selectedIDs();
+    const entity = context.hasEntity(id);
+    return !others.length && Boolean(entity) && placesOfDoor(context, entity!).length > 0;
+}
+
 /** Whether Shift+click at this location places the units of its lot. Without request. */
 export function isPlacing(context: iD.Context, loc: Vec2): boolean {
-    // With OSM elements selected, it adds to them (`behaviorSelect`)
-    return context.mode()?.id !== 'select' && isAligning(context) && Boolean(services.addressValidation.lotPlace(loc));
+    return isShiftForUnits(context) && Boolean(services.addressValidation.lotPlace(loc));
 }
 
 /** Put units and RQA points where they were after (`to`) or before (`from`) these moves, and draw them at once */
@@ -140,11 +149,14 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
 /**
  * Place the units of the lot under a click, or tell why they are not.
  * @param target What iD has under the mouse
- * @returns false when the click is for iD: the gestures do not apply, or there is no cadastre
+ * @returns false when the click is for iD: the gestures do not apply, it adds to the selected OSM elements, or there is no
+ * cadastre
  */
 export function shiftClickLot(context: iD.Context, loc: Vec2, target: TouchTarget | undefined): boolean {
     const service = services.addressValidation;
-    if (!isAligning(context) || service.hasLots() === false) return false;
+    if (!isShiftForUnits(context) || service.hasLots() === false) return false;
+    const { type } = target?.properties?.entity ?? target ?? {};
+    if (context.mode()!.id === 'select' && type === 'node') return false;
     const click = service.lotClick(loc);
     if ('units' in click) placeUnits(context, linkedPlace(context, click.units), loc, doorUnder(context, target ?? {}));
     else showMessage(context, t(`address_validation.click.${click.blocker}`));
@@ -248,12 +260,12 @@ export function goToSector(context: iD.Context, name: string): Promise<void> {
 
 /**
  * Go to the next unit to align with `+`, of the numeric pad or of the top row.
- * @returns false when the key is for iD: another one, or the gestures do not apply, or `+` of the top row with OSM
- * elements selected, which makes them larger in iD
+ * @returns false when the key is for iD: another one, or the gestures do not apply, or `+` of the top row, typed with
+ * Shift, when it makes the selected OSM elements larger
  */
 export function nextUnitWithKey(context: iD.Context, d3_event: KeyboardEvent): boolean {
     if (d3_event.key !== '+' || !isAligning(context)) return false;
-    if (d3_event.shiftKey && context.mode()!.id === 'select') return false;
+    if (d3_event.shiftKey && !isShiftForUnits(context)) return false;
     d3_event.preventDefault();
     goToNextUnit(context);
     return true;

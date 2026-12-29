@@ -69,6 +69,15 @@ describe('behavior/precise_cursor', () => {
         expect(isPrecise()).toBe(false);
     });
 
+    it('is there with only the OSM address of units selected, which Shift+click then places', () => {
+        map.addNode(metersFrom(FAKE_LOC, 5, 5), { 'addr:housenumber': '12' }, 'n1');
+        map.context.enter(modeSelect(map.context, ['n1']) as any);
+        moveTo(FAKE_LOC);
+        expect(isPrecise()).toBe(false);
+        moveTo(FAKE_LOC, true);
+        expect(isPrecise()).toBe(true);
+    });
+
     it.each([
         { description: 'aligned units', select: () => modeSelectError(map.context, 'b', 'addressValidation'), expected: true },
         { description: 'the OSM address of aligned units', select: () => modeSelect(map.context, ['n1']), expected: true },

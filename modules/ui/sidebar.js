@@ -16,6 +16,7 @@ import { uiInspector } from './inspector';
 import { uiOsmoseEditor } from './osmose_editor';
 import { uiNoteEditor } from './note_editor';
 import { localizer } from '../core/localizer';
+import { doorInstead } from '../behavior/registry_links';
 
 
 export function uiSidebar(context) {
@@ -179,7 +180,8 @@ export function uiSidebar(context) {
         sidebar.hoverModeSelect = throttle(hoverModeSelect, 200);
 
         function hover(targets) {
-            var datum = targets && targets.length && targets[0];
+            // the same panel as once it is clicked (fork)
+            var datum = doorInstead(context, targets && targets.length && targets[0]);
             if (datum && datum.__featurehash__) {   // hovering on data
                 _wasData = true;
                 sidebar
