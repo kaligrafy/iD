@@ -31,4 +31,16 @@ describe('ui/edit_menu', () => {
         map.container.select('.edit-menu-item-a').dispatch('mouseenter');
         expect(map.container.select('.edit-menu-submenu').style('top')).toBe(`${top}px`);
     });
+
+    it('writes the names of the operations asking for it, and separates the groups', async () => {
+        map = await addressMap({});
+        vi.spyOn(map.context, 'surfaceRect').mockReturnValue({ width: 600, height: 600, bottom: 600 } as DOMRect);
+        const named = ['a', 'b'].map((id) => Object.assign(fakeOperation(id), { hasLabel: true, group: 'named' }));
+        const menu: any = uiEditMenu(map.context);
+        menu.anchorLoc([300, 300]).operations([...named, fakeOperation('c'), fakeOperation('d')]);
+        map.container.select('.main-map').call(menu);
+        const items = [...map.container.node()!.querySelectorAll('.edit-menu-item')];
+        expect(items.map((item) => item.querySelector('.label')?.textContent)).toEqual(['a', 'b', undefined, undefined]);
+        expect(items.map((item) => item.classList.contains('edit-menu-group-start'))).toEqual([false, false, true, false]);
+    });
 });

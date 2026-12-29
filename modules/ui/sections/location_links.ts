@@ -1,5 +1,6 @@
 import { geoPath as d3_geoPath } from 'd3-geo';
 
+import { headingFromStreet } from '../../behavior/street_level';
 import { t } from '../../core/localizer';
 import { prefs } from '../../core/preferences';
 import { svgIcon } from '../../svg/icon';
@@ -11,7 +12,7 @@ import {
 } from '../../core/street_level_imagery';
 
 /** Map zoom level used in street-level imagery permalinks. */
-const IMAGERY_ZOOM = 18;
+export const IMAGERY_ZOOM = 18;
 
 /** A copyable value shown as one row (an id or a coordinate format). */
 interface CopyableRow {
@@ -55,19 +56,21 @@ export function formatCoordinates(loc: [number, number], osmId: number | null): 
 }
 
 /**
- * Fill an imagery URL template, replacing the `{lat}`, `{lon}` and `{zoom}`
- * placeholders.
+ * Fill an imagery URL template, replacing the `{lat}`, `{lon}`, `{zoom}` and
+ * `{heading}` placeholders.
  * @param template URL template, e.g. `https://.../?map={zoom}/{lat}/{lon}`.
  * @param loc Location as `[lon, lat]` (iD convention).
  * @param zoom Map zoom level to embed in the permalink.
+ * @param heading Direction to look at, in degrees clockwise from the north.
  * @returns The resolved URL.
  */
-export function fillImageryUrl(template: string, loc: [number, number], zoom: number): string {
+export function fillImageryUrl(template: string, loc: [number, number], zoom: number, heading = 0): string {
     const [lon, lat] = loc;
     return template
         .replaceAll('{lat}', String(lat))
         .replaceAll('{lon}', String(lon))
-        .replaceAll('{zoom}', String(zoom));
+        .replaceAll('{zoom}', String(zoom))
+        .replaceAll('{heading}', String(heading));
 }
 
 /**
@@ -153,8 +156,9 @@ export function uiSectionLocationLinks(context: any) {
             .call(svgIcon('#iD-icon-out-link', 'inline'));
         linksEnter.append('span');
 
+        const heading = headingFromStreet(context, loc);
         linksEnter.merge(links)
-            .attr('href', (d: any) => fillImageryUrl(d.url, loc, IMAGERY_ZOOM))
+            .attr('href', (d: any) => fillImageryUrl(d.url, loc, IMAGERY_ZOOM, heading))
             .select('span')
             .text((d: any) => d.name || t('inspector.location_links.custom'));
     }

@@ -40,12 +40,19 @@ const _loadingByContext = new WeakMap<iD.Context, Promise<void>>();
 /** Unit to select once it is loaded, until another mode is entered */
 const _unitToSelect = new WeakMap<iD.Context, string>();
 
-function showMessage(context: any, text: string) {
-    context.ui().flash
-        .duration(MESSAGE_MS)
+/**
+ * Show a text at the bottom of the map.
+ * @param duration How long, in milliseconds: until the next text with `Infinity`, not at all with 0
+ */
+export function showMessage(context: any, text: string, duration = MESSAGE_MS) {
+    const { flash } = context.ui();
+    flash
+        .duration(duration)
         .iconName('#iD-icon-alert')
         .iconClass('')
         .label(text)();
+    // Not all the next texts of iD give theirs
+    flash.duration(MESSAGE_MS);
 }
 
 /** Whether the units are shown, with the OSM data */
