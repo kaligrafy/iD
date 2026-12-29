@@ -98,6 +98,55 @@ export interface RegistryTile {
     rqaPoints: RqaPoint[];
 }
 
+/** RQA address with the values of its columns, null when they are empty */
+export interface RqaDetails {
+    /** `identifiant_unique_adresse` */
+    id: string;
+    /** Civic number with its suffix, e.g. `12A` */
+    civic: string | null;
+    street: string | null;
+    unitType: string | null;
+    unitNumber: string | null;
+    postalCode: string | null;
+    municipality: string | null;
+    borough: string | null;
+    state: string | null;
+    category: string | null;
+    useCode: string | null;
+    /** Number of units of the building */
+    unitCount: number | null;
+    /** How its point was placed */
+    positioning: string | null;
+    characteristic: string | null;
+    /** Numbers of its lots, e.g. `1234567` */
+    lots: string | null;
+    /** `matricule_unite_evaluation` */
+    assessmentId: string | null;
+    /** e.g. `2026-01-31` */
+    createdOn: string | null;
+    modifiedOn: string | null;
+}
+
+/** DGEQ address */
+export interface DgeqDetails {
+    id: number;
+    /** Civic number with its suffix, e.g. `12A` */
+    civic: string;
+    unitNumber: string | null;
+    postalCode: string | null;
+    /** Code of its category, null for most of the addresses */
+    category: string | null;
+    categoryDescription: string | null;
+    /** e.g. `2026-01-31` */
+    modifiedOn: string | null;
+}
+
+/** Answer of `propertyRegistry.addressDetails`, by civic number and unit */
+export interface AddressDetails {
+    rqa: RqaDetails[];
+    dgeq: DgeqDetails[];
+}
+
 /** Address of a sector to check by hand, with the unit it is about (answer of `propertyRegistry.warnings`) */
 export interface Warning {
     /** `other_lot`: the lot of the address has no unit with its number, and another lot near it has one */

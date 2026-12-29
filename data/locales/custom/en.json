@@ -306,6 +306,29 @@
                 "levels_area": "Area of the levels",
                 "land_area": "Area of the land",
                 "building_value": "Value of the building"
+            },
+            "details": {
+                "loading": "Loading…",
+                "no_answer": "the address API does not answer this request. It may be older than this version of iD: start it again (yarn start:api).",
+                "rqa": "RQA",
+                "dgeq": "DGEQ",
+                "address": "Address",
+                "unit_type": "Type of unit",
+                "unit_number": "Units",
+                "postal_code": "Postal code",
+                "municipality": "Municipality",
+                "borough": "Borough",
+                "state": "State",
+                "positioning": "Positioning",
+                "characteristic": "Characteristic",
+                "category": "Category",
+                "use_code": "Use code",
+                "unit_count": "Number of units",
+                "lots": "Declared lot",
+                "assessment_id": "Assessment id",
+                "created_on": "Created",
+                "modified_on": "Modified",
+                "id": "Id"
             }
         },
         "version_branch_banner": {

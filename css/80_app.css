@@ -7327,28 +7327,28 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 .address-editor {
     padding: 20px;
 }
-.address-editor .registry-warning,
-.address-editor .registry-lot-owners,
-.address-editor .registry-unit {
+:is(.address-editor, .address-details) .registry-warning,
+:is(.address-editor, .address-details) .registry-lot-owners,
+:is(.address-editor, .address-details) .registry-unit {
     margin-bottom: 20px;
 }
-.address-editor .registry-warning {
+:is(.address-editor, .address-details) .registry-warning {
     padding: 10px;
     border: 2px solid #ff8c00;
     border-radius: 4px;
 }
-.address-editor .registry-sources {
+:is(.address-editor, .address-details) .registry-sources {
     margin-inline-start: 10px;
     font-size: 12px;
     font-weight: normal;
 }
-.address-editor .registry-warning button {
+:is(.address-editor, .address-details) .registry-warning button {
     height: 30px;
     margin-top: 5px;
     padding: 0 10px;
 }
-.address-editor th,
-.address-editor td {
+:is(.address-editor, .address-details) th,
+:is(.address-editor, .address-details) td {
     padding: 2px 10px 2px 0;
     text-align: start;
     vertical-align: top;

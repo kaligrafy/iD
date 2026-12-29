@@ -306,6 +306,29 @@
                 "levels_area": "Superficie des étages",
                 "land_area": "Superficie du terrain",
                 "building_value": "Valeur du bâtiment"
+            },
+            "details": {
+                "loading": "Chargement…",
+                "no_answer": "l’API des adresses ne répond pas à cette demande. Elle est peut-être plus ancienne que cette version d’iD: il faut alors la relancer (yarn start:api).",
+                "rqa": "RQA",
+                "dgeq": "DGEQ",
+                "address": "Adresse",
+                "unit_type": "Type d’unité",
+                "unit_number": "Unités",
+                "postal_code": "Code postal",
+                "municipality": "Municipalité",
+                "borough": "Arrondissement",
+                "state": "État",
+                "positioning": "Positionnement",
+                "characteristic": "Caractéristique",
+                "category": "Catégorie",
+                "use_code": "Code d’utilisation",
+                "unit_count": "Nombre d’unités",
+                "lots": "Lot déclaré",
+                "assessment_id": "Matricule",
+                "created_on": "Création",
+                "modified_on": "Modification",
+                "id": "Identifiant"
             }
         },
         "version_branch_banner": {

@@ -27,9 +27,8 @@ const isNode = (entity: OsmEntity): entity is osmNode => entity.type === 'node';
 
 /** Doors of OSM in an extent, as edited in iD */
 export function doorsIn(context: iD.Context, extent: geoExtent): osmNode[] {
-    const graph = context.graph();
     return context.history().intersects(extent)
-        .filter((entity: OsmEntity): entity is osmNode => isNode(entity) && isDoor(graph, entity));
+        .filter((entity: OsmEntity): entity is osmNode => isDoorNode(context, entity));
 }
 
 const around = (loc: Vec2) => new geoExtent(loc).padByMeters(SAME_POINT_MARGIN_M);
@@ -78,9 +77,14 @@ export function linkedPlace(context: iD.Context, placeUnits: PlacedUnit[]): Link
     return { units, rqaPoints: service.rqaPointsOf(units), door: doorOf(context, units, lotPlace) };
 }
 
+/** Whether an OSM element is a door (see `isDoor`) */
+export function isDoorNode(context: iD.Context, entity: OsmEntity): entity is osmNode {
+    return isNode(entity) && isDoor(context.graph(), entity);
+}
+
 /** Places whose door is this node: the one at its point, and the one of its lot */
 export function placesOfDoor(context: iD.Context, node: OsmEntity): LinkedPlace[] {
-    if (!isNode(node) || !isDoor(context.graph(), node)) return [];
+    if (!isDoorNode(context, node)) return [];
     const service = services.addressValidation;
     const here = service.units(around(node.loc)).filter(({ loc }) => isSamePoint(loc, node.loc));
     const inLot = service.lotPlace(node.loc)?.units ?? [];
@@ -103,7 +107,7 @@ export function separation(places: LinkedPlace[]): LinkedMoves {
 /** Door on which iD says the mouse is */
 export function doorUnder(context: iD.Context, { properties }: TouchTarget): osmNode | undefined {
     const entity = properties?.target ? properties.entity : undefined;
-    return entity && isNode(entity) && isDoor(context.graph(), entity) ? entity : undefined;
+    return entity && isDoorNode(context, entity) ? entity : undefined;
 }
 
 /** Where a point dragged on this target goes, as an OSM node does in iD (`doMove` of `modes/drag_node.js`): to the node or
