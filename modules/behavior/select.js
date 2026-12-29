@@ -9,6 +9,7 @@ import { modeSelectError } from '../modes/select_error';
 import { OsmAbstractEntity, osmNote, QAItem } from '../osm';
 import { utilFastMouse } from '../util/util';
 import { shiftClickLot } from './address_points';
+import { doorInstead } from './registry_links';
 import { behaviorTraceHeading } from './trace_heading';
 
 
@@ -251,7 +252,7 @@ export function behaviorSelect(context) {
         );
 
         // place the property registry units of the lot (fork)
-        if (lastEvent.shiftKey && !isMultiselect && !_showMenu &&
+        if (lastEvent.shiftKey && !_showMenu &&
             shiftClickLot(context, context.projection.invert(p2), targetDatum)) {
             resetProperties();
             return;
@@ -306,6 +307,8 @@ export function behaviorSelect(context) {
             // treat targeting midpoints as if targeting the parent way
             datum = datum.parents[0];
         }
+
+        datum = doorInstead(context, datum);
 
         var newMode;
 

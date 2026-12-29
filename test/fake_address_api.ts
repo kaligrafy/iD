@@ -246,6 +246,7 @@ export function connectedAddressValidation(url = 'localhost:3001') {
 export function fakeOsmConnection(isDataLoaded: (loc: Vec2) => boolean = () => true): any {
     return {
         isDataLoaded,
+        historyURL: () => '',
         imageryBlocklists: () => [],
         maxWayNodes: () => 2000,
         on: () => {},

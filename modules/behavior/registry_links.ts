@@ -6,8 +6,9 @@ import type { LinkedMoves } from '../core/registry_moves';
 import type { Lot } from '../core/registry_types';
 import { geoChooseEdge, geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
-import type { osmNode, OsmEntity } from '../osm';
+import { QAItem, type osmNode, type OsmEntity } from '../osm';
 import { services } from '../services';
+import type { RegistryItem } from '../services/address_validation';
 
 /** Links of the property registry units with the doors of OSM (fork), found again each time from their lot, civic number
  * and location: only the units separated by hand are saved */
@@ -15,8 +16,10 @@ import { services } from '../services';
 /** Margin to search the points at a location, in metres: more than the last decimal of the coordinates of OSM */
 const SAME_POINT_MARGIN_M = 0.1;
 
-/** Data of an element of iD taking the mouse: empty, or the OSM node or way there with the ends of its segment */
+/** Data of an element of iD taking the mouse: empty, or the OSM node or way there with the ends of its segment. The areas
+ * have the OSM element itself, with its type. */
 export interface TouchTarget {
+    type?: string;
     properties?: { target?: boolean; entity?: OsmEntity; nodes?: osmNode[] };
 }
 
@@ -58,6 +61,13 @@ function doorOf(
 /** Door of the units at the same place in a view of the map, or in the panel */
 export function placeDoor(context: iD.Context, units: PlacedUnit[]): osmNode | undefined {
     return doorOf(context, units, services.addressValidation.lotPlace(units[0].loc));
+}
+
+/** What a click on something of the map selects (fork): the door of the units, instead of them or of the RQA point following
+ * them, and anything else as it is */
+export function doorInstead<T>(context: iD.Context, datum: T): T | osmNode {
+    if (!(datum instanceof QAItem) || datum.service !== 'addressValidation') return datum;
+    return placeDoor(context, (datum as unknown as RegistryItem).units) ?? datum;
 }
 
 /** Units of a place, with the others at less than 1 m in their lot when it has only them, and what follows them */
