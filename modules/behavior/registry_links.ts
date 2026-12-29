@@ -1,0 +1,75 @@
+import { unionBy } from 'es-toolkit';
+
+import { civicOf, isDoor, isSamePoint, sharedCivic } from '../core/registry_doors';
+import { lotExtent, shapeContains, type LinkedPlace, type PlacedUnit } from '../core/registry_lots';
+import type { Lot } from '../core/registry_types';
+import { geoExtent } from '../geo';
+import type { Vec2 } from '../geo/vector';
+import type { osmNode, OsmEntity } from '../osm';
+import { services } from '../services';
+
+/** Links of the property registry units with the doors of OSM (fork), found again each time from their lot, civic number
+ * and location: only the units separated by hand are saved */
+
+/** Margin to search the points at a location, in metres: more than the last decimal of the coordinates of OSM */
+const SAME_POINT_MARGIN_M = 0.1;
+
+const isNode = (entity: OsmEntity): entity is osmNode => entity.type === 'node';
+
+function doorsIn(context: iD.Context, extent: geoExtent): osmNode[] {
+    const graph = context.graph();
+    return context.history().intersects(extent)
+        .filter((entity: OsmEntity): entity is osmNode => isNode(entity) && isDoor(graph, entity));
+}
+
+const around = (loc: Vec2) => new geoExtent(loc).padByMeters(SAME_POINT_MARGIN_M);
+
+/** Whether the OSM data of a lot is loaded: its corners and its center, a tile being far larger than a house lot */
+function isOsmLoaded(context: iD.Context, lot: Lot): boolean {
+    const extent = lotExtent(lot);
+    return [...extent.polygon(), extent.center()].every((loc) => context.connection().isDataLoaded(loc));
+}
+
+/** Door of units at the same place: the one at the same point, or else the only one of their lot with an address, when it
+ * has their civic number and the lot has no other place of units */
+function doorOf(
+    context: iD.Context,
+    units: PlacedUnit[],
+    lotPlace: { lot: Lot; units: PlacedUnit[] } | undefined
+): osmNode | undefined {
+    if (units.some(({ separated }) => separated)) return undefined;
+    const [{ loc }] = units;
+    const door = doorsIn(context, around(loc)).find((node) => isSamePoint(node.loc, loc));
+    const civic = lotPlace && sharedCivic(lotPlace.units);
+    if (door || !civic || !isOsmLoaded(context, lotPlace.lot)) return door;
+    const { lot } = lotPlace;
+    const [only, ...others] = doorsIn(context, lotExtent(lot))
+        .filter((node) => node.tags['addr:housenumber'] && shapeContains(lot.shape, node.loc));
+    return only && !others.length && civicOf(only.tags['addr:housenumber']) === civic ? only : undefined;
+}
+
+/** Units of a place, with the others at less than 1 m in their lot when it has only them, and what follows them */
+export function linkedPlace(context: iD.Context, placeUnits: PlacedUnit[]): LinkedPlace {
+    const service = services.addressValidation;
+    const lotPlace = service.lotPlace(placeUnits[0].loc);
+    const units = unionBy(placeUnits, lotPlace?.units ?? [], ({ id }) => id);
+    return { units, rqaPoints: service.rqaPointsOf(units), door: doorOf(context, units, lotPlace) };
+}
+
+/** Places whose door is this node: the one at its point, and the one of its lot */
+export function placesOfDoor(context: iD.Context, node: OsmEntity): LinkedPlace[] {
+    if (!isNode(node) || !isDoor(context.graph(), node)) return [];
+    const service = services.addressValidation;
+    const here = service.units(around(node.loc)).filter(({ loc }) => isSamePoint(loc, node.loc));
+    const inLot = service.lotPlace(node.loc)?.units ?? [];
+    const isHere = inLot.some(({ id }) => here.some((unit) => unit.id === id));
+    return [here, isHere ? [] : inLot]
+        .filter((units) => units.length)
+        .map((units) => linkedPlace(context, units))
+        .filter(({ door }) => door?.id === node.id);
+}
+
+/** Whether a door can be moved alone: on a building, it would deform it */
+export function isMovable(context: iD.Context, door: osmNode): boolean {
+    return !context.graph().parentWays(door).length;
+}

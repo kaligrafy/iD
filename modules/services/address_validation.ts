@@ -7,9 +7,10 @@ import {
     type AddressApi,
     type AddressApiStatus
 } from '../core/address_api';
-import { sharedCivic } from '../core/registry_doors';
+import { roundedLoc, sharedCivic } from '../core/registry_doors';
 import {
     areStacked,
+    lotExtent,
     lotIntersects,
     shapeContains,
     type LinkedPlace,
@@ -43,9 +44,6 @@ const TILE_RETRY_MS = 10_000;
 
 /** Farthest RQA point from the units of the lot it declares, in metres, as in the warnings of the API (chosen by us) */
 const MAX_DECLARED_DISTANCE_M = 100;
-
-/** Decimals of the coordinates of OSM: a unit and an OSM node placed by the same click are at the same place */
-const COORDINATE_DECIMALS = 7;
 
 /** Units with exactly the same location, selected in iD like the items of the QA services */
 export type RegistryItem = QAItem & { units: PlacedUnit[] };
@@ -82,6 +80,8 @@ export interface AddressValidation {
     getError(id: string): RegistryItem | undefined;
     /** Existing lot of a location, the smallest one when there are several */
     lotAt(loc: Vec2): Lot | undefined;
+    /** Existing lot of a location with its units, when all of them are loaded and at the same place */
+    lotPlace(loc: Vec2): { lot: Lot; units: PlacedUnit[] } | undefined;
     /** Units placed by a click at this location. Without request, unless its lot is not all loaded: the missing tiles
      * are then asked for. */
     lotClick(loc: Vec2): LotClick;
@@ -117,11 +117,6 @@ function boxed<T>(data: T, extent: geoExtent): Boxed<T> {
 
 const pointBox = <T>(data: T, loc: Vec2) => boxed(data, new geoExtent(loc));
 
-const lotExtent = (lot: Lot) => lot.shape.reduce(
-    (extent, [outline]) => outline.reduce((sum, loc) => sum.extend(loc), extent),
-    new geoExtent()
-);
-
 /** Projection of a map at the zoom of the tiles, whose view is an extent */
 function projectionOf(extent: geoExtent): Projection {
     const projection = geoRawMercator().scale(geoZoomToScale(TILE_ZOOM)).translate([0, 0]);
@@ -133,8 +128,6 @@ function projectionOf(extent: geoExtent): Projection {
 function tilesOf(projection: Projection, margin: number): Tile[] {
     return utilTiler().zoomExtent([TILE_ZOOM, TILE_ZOOM]).margin(margin).getTiles(projection);
 }
-
-const rounded = (degrees: number) => Number(degrees.toFixed(COORDINATE_DECIMALS));
 
 const changed = <P>(moves: Move<P>[]) => moves.filter(({ from, to }) => !isEqual(from, to));
 
@@ -254,17 +247,23 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
 
     const unitsOfLot = (lot: Lot) => search(_unitTree, lotExtent(lot)).filter(({ loc }) => shapeContains(lot.shape, loc));
 
+    function lotPlace(loc: Vec2) {
+        const lot = lotAt(loc);
+        if (!lot || missingTiles(loc, lot).length) return undefined;
+        const units = unitsOfLot(lot);
+        return units.length && areStacked(units) ? { lot, units } : undefined;
+    }
+
     function rqaPointsOf(units: PlacedUnit[]) {
         const [{ loc }] = units;
-        const lot = lotAt(loc);
-        const extent = (lot ? lotExtent(lot) : new geoExtent(loc)).padByMeters(MAX_DECLARED_DISTANCE_M);
+        const place = lotPlace(loc);
+        const extent = (place ? lotExtent(place.lot) : new geoExtent(loc)).padByMeters(MAX_DECLARED_DISTANCE_M);
         const [linked, others] = partition(search(_rqaTree, extent), ({ link }) => link !== null);
         const own = linked.filter(({ link }) => units.some(({ id }) => id === link!.unitId));
-        if (own.length || !lot || missingTiles(loc, lot).length) return own;
+        const civic = place && sharedCivic(place.units);
+        if (own.length || !civic) return own;
 
-        const lotUnits = unitsOfLot(lot);
-        const civic = sharedCivic(lotUnits);
-        if (!civic || !areStacked(lotUnits)) return [];
+        const { lot } = place;
         const points = others.filter((point) => {
             if (point.civic !== civic) return false;
             const itsLot = lotAt(point.loc);
@@ -332,6 +331,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         },
 
         lotAt,
+        lotPlace,
 
         lotClick(loc) {
             const lot = lotAt(loc);
@@ -346,8 +346,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             return areStacked(units) ? { units } : { blocker: 'several_places' };
         },
 
-        movesTo({ units, rqaPoints }, [lon, lat], { separated, door } = {}) {
-            const loc: Vec2 = [rounded(lon), rounded(lat)];
+        movesTo({ units, rqaPoints }, location, { separated, door } = {}) {
+            const loc = roundedLoc(location);
             const unitId = units.map(({ id }) => id).sort()[0];
             const lot = lotAt(units[0].loc)?.number;
             return {

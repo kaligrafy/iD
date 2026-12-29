@@ -1,5 +1,6 @@
-import { geoPointInPolygon, geoPolygonIntersectsPolygon, geoSphericalDistance, type geoExtent } from '../geo';
+import { geoExtent, geoPointInPolygon, geoPolygonIntersectsPolygon, geoSphericalDistance } from '../geo';
 import type { Vec2 } from '../geo/vector';
+import type { osmNode } from '../osm';
 import type { RqaPosition, UnitPosition } from './registry_moves';
 import type { Lot, RegistryUnit, RqaPoint } from './registry_types';
 
@@ -16,6 +17,8 @@ export type PlacedRqaPoint = Omit<RqaPoint, 'lon' | 'lat' | keyof RqaPosition> &
 export interface LinkedPlace {
     units: PlacedUnit[];
     rqaPoints: PlacedRqaPoint[];
+    /** Their OSM door, there or elsewhere in their lot */
+    door?: osmNode;
 }
 
 /** Units to place with a click in a lot, or why none is: the lots or the units there are not loaded yet, the click is
@@ -23,6 +26,11 @@ export interface LinkedPlace {
 export type LotClick =
     | { units: PlacedUnit[] }
     | { blocker: 'not_loaded' | 'outside_lots' | 'no_unit' | 'several_places' };
+
+export const lotExtent = (lot: Lot) => lot.shape.reduce(
+    (extent, [outline]) => outline.reduce((sum, loc) => sum.extend(loc), extent),
+    new geoExtent()
+);
 
 /** Whether a location is in a shape (coordinates of a GeoJSON MultiPolygon), not in one of its holes */
 export function shapeContains(shape: Vec2[][][], loc: Vec2): boolean {
