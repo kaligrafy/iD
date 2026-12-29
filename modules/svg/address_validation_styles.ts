@@ -22,13 +22,12 @@ export const GONE_LOT = { ...LOT, dash: '6,4' };
 export const INNER_RADIUS = { meters: 2, minPixels: 2, maxZoom: 22 };
 /** Width of the empty space between the ring of an OSM address and the one of the units */
 export const RINGS_SPACE = { meters: 0.3, minPixels: 1 };
-/** Rings around a point, with their widths. The first one is around the open middle, the next two around this space, and
- * the others are at this distance in pixels (`gap`) from the thickest one of the units. */
+/** Rings around a point, with their widths. The first one is around the open middle, the next one around this space, and
+ * the others are at this distance in pixels (`gap`) from the one of the units. */
 export const RINGS = {
     /** Address of OSM, instead of the marker of iD */
     osmAddress: { meters: 0.3, minPixels: 2, stroke: '#ffffff', opacity: 0.6 },
-    /** Units, with the color of their number of flats: the thick ones are what is left to do */
-    aligned: { meters: 0.4, minPixels: 3, opacity: 1 },
+    /** Units to align, with the color of their number of flats */
     toAlign: { meters: 0.8, minPixels: 4, opacity: 1 },
     approximate: { gap: -2, meters: 0.3, minPixels: 3, stroke: '#ffb0b1' },
     /** Building maybe missing from the imagery */
@@ -46,6 +45,9 @@ export const TEXT_MARGINS = { near: 4, far: 17 };
 export const DOOR_LINK = { stroke: '#ffffff', strokeWidth: 2, opacity: 0.8 };
 /** Line between an address to check and its unit */
 export const WARNING_LINK = { stroke: '#ff8c00', strokeWidth: 3, dash: '3,4' };
+/** Dot of units on their door, with the color of their number of flats: nothing is left to do there. Once it is saved, it
+ * has this opacity, with its texts. It is only shown from this zoom. */
+export const ALIGNED_POINT = { radius: 2.5, stroke: '#ffffff', strokeWidth: 1, savedOpacity: 0.5, minZoom: 17 };
 export const RQA_POINT = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opacity: 0.5 };
 /** Where a point is while it is dragged: the center of the cursor (`insert-waypoint.svg`), elsewhere once snapped */
 export const DRAGGED_POINT = { radius: 2, fill: '#ff0000', stroke: '#ffffff', strokeWidth: 1, strokeOpacity: 0.5 };
@@ -94,7 +96,6 @@ export function placeRings(pixelsPerMeter: number): Record<RingName, PlacedRing>
     );
     return {
         osmAddress,
-        aligned: ringAround(spaceRadius, 'aligned'),
         toAlign,
         approximate: ringOutside('approximate'),
         recent: ringOutside('recent'),

@@ -109,8 +109,8 @@ describe('svg/address_validation', () => {
         });
         expect(all('path.registry-to-align').map((path) => path.getAttribute('stroke')).sort()).toEqual(['#00FFF0', '#1FBCFF']);
         expect(circles('registry-to-align')).toBe(3);
-        expect(all('path.registry-aligned').map((path) => ['stroke', 'fill'].map((name) => path.getAttribute(name))))
-            .toEqual([['#FF1226', 'none']]);
+        expect(all('path.registry-aligned').map((path) => ['fill', 'stroke'].map((name) => path.getAttribute(name))))
+            .toEqual([['#FF1226', '#ffffff']]);
         expect(circles('registry-aligned')).toBe(1);
         expect(circles('registry-recent')).toBe(1);
         expect(circles('registry-approximate')).toBe(1);
@@ -118,30 +118,27 @@ describe('svg/address_validation', () => {
         expect(circles('rqa-point')).toBe(3);
     });
 
-    it.each([
-        { description: 'aligned units', aligned: true, className: 'registry-aligned', width: 3 },
-        { description: 'units to align', aligned: false, className: 'registry-to-align', width: 4 }
-    ])('draws the ring of $description around the one of their OSM address, with a space between them', async ({ aligned, className, width }) => {
+    it('draws the ring of units to align around the one of their OSM address, with a space between them', async () => {
         context.history().merge([new osmNode({ id: 'n1', loc: FAKE_LOC, tags: { 'addr:housenumber': '12' } })]);
-        await drawContent({ units: [fakeUnit({ aligned })] });
-        const [inside, ...others] = [...osmEdges('n1'), ...edges(className)];
+        await drawContent({ units: [fakeUnit()] });
+        const [inside, ...others] = [...osmEdges('n1'), ...edges('registry-to-align')];
         expect(inside).toBeCloseTo(INNER_RADIUS, 1);
-        expect(others).toEqual([2, 3, 3 + width].map((edge) => expect.closeTo(inside + edge, 6)));
+        expect(others).toEqual([2, 3, 7].map((edge) => expect.closeTo(inside + edge, 6)));
     });
 
     it.each([
-        { atZoom: 16, middle: 2, osmWidth: 2, space: 1, unitWidth: 3 },
-        { atZoom: 19, middle: 9.6, osmWidth: 2, space: 1.4, unitWidth: 3 },
-        { atZoom: 21, middle: 38.3, osmWidth: 5.7, space: 5.7, unitWidth: 7.7 },
-        { atZoom: 22, middle: 76.5, osmWidth: 11.5, space: 11.5, unitWidth: 15.3 },
-        { atZoom: 23, middle: 76.5, osmWidth: 11.5, space: 11.5, unitWidth: 15.3 }
+        { atZoom: 16, middle: 2, osmWidth: 2, space: 1, unitWidth: 4 },
+        { atZoom: 19, middle: 9.6, osmWidth: 2, space: 1.4, unitWidth: 4 },
+        { atZoom: 21, middle: 38.3, osmWidth: 5.7, space: 5.7, unitWidth: 15.3 },
+        { atZoom: 22, middle: 76.5, osmWidth: 11.5, space: 11.5, unitWidth: 30.6 },
+        { atZoom: 23, middle: 76.5, osmWidth: 11.5, space: 11.5, unitWidth: 30.6 }
     ])('sizes the rings in metres, with a minimum in pixels, and as at zoom 22 from closer: zoom $atZoom', async ({ atZoom, middle, osmWidth, space, unitWidth }) => {
         context.history().merge([new osmNode({ id: 'n1', loc: FAKE_LOC, tags: { 'addr:housenumber': '12' } })]);
         layer = svgAddressValidation(fakeProjection(FAKE_LOC, atZoom), context, dispatch);
         zoom.mockReturnValue(atZoom);
-        await drawContent({ units: [fakeUnit({ aligned: true })] });
+        await drawContent({ units: [fakeUnit()] });
         const [inside, outside] = osmEdges('n1');
-        const [unitInside, unitOutside] = edges('registry-aligned');
+        const [unitInside, unitOutside] = edges('registry-to-align');
         expect([inside, outside - inside, unitInside - outside, unitOutside - unitInside])
             .toEqual([middle, osmWidth, space, unitWidth].map((size) => expect.closeTo(size, 1)));
     });
@@ -296,10 +293,75 @@ describe('svg/address_validation', () => {
     it('writes the texts farther when they would hide the rings of the neighbours', async () => {
         // Row of houses in a diagonal, by their distances in pixels
         const locs = [0, 1, 2].map((i) => projection.invert([300 + 13 * i, 300 + 29 * i]));
-        await drawContent({ units: locs.map((loc, i) => fakeUnit({ id: `${i}`, loc, aligned: true, addresses: [fakeAddress(`${i} Rue A`)] })) });
+        await drawContent({ units: locs.map((loc, i) => fakeUnit({ id: `${i}`, loc, addresses: [fakeAddress(`${i} Rue A`)] })) });
         expect(textsOf('registry-labels').map(([address]) => address)).toEqual(['0 Rue A · PR RQA', '1 Rue A · PR RQA', '2 Rue A · PR RQA']);
         const middle = all('text.registry-labels')[1];
-        expect(Number(middle.querySelector('tspan')!.getAttribute('x'))).toBeCloseTo(313 + INNER_RADIUS + 6 + 17, 1);
+        expect(Number(middle.querySelector('tspan')!.getAttribute('x'))).toBeCloseTo(313 + INNER_RADIUS + 7 + 17, 1);
+    });
+
+    describe('an aligned point', () => {
+        const NEXT = metersFrom(FAKE_LOC, 30, 0);
+        const opacityOf = (selector: string) => all(selector).map((element) => (
+            Number(element.style.opacity || element.getAttribute('opacity') || 1)
+        ));
+
+        beforeEach(() => {
+            context.history().merge([
+                new osmNode({ id: 'n1', loc: FAKE_LOC, tags: { 'addr:housenumber': '12' } }),
+                new osmNode({ id: 'n2', loc: NEXT, tags: { 'addr:housenumber': '14' } })
+            ]);
+        });
+
+        it('is a dot half transparent with all its texts, the ring of its OSM address being there only when iD marks it', async () => {
+            await drawContent({
+                units: ['a', 'b'].map((id) => fakeUnit({ id, aligned: true, builtYear: 2020, approximate: true })),
+                rqaPoints: [fakeRqaPoint({ address: fakeAddress('12 Rue B') })]
+            });
+            expect(edges('registry-aligned')[1]).toBeCloseTo(3);
+            expect(['registry-to-align', 'registry-recent', 'registry-approximate'].map(circles)).toEqual([0, 0, 0]);
+            expect(opacityOf('path.registry-aligned')).toEqual([0.5]);
+            expect(opacityOf('text.registry-labels')).toEqual([0.5]);
+            expect(opacityOf('path.registry-count-disc, text.registry-count')).toEqual([0.5, 0.5]);
+            expect(opacityOf('text.rqa-labels')).toEqual([0.5]);
+            expect(opacityOf('.osm-address.n1')).toEqual([0]);
+            // Without units
+            expect(opacityOf('.osm-address.n2')).toEqual([0.6]);
+            expect(opacityOf('text.osm-labels')).toEqual([1]);
+        });
+
+        it('has a ring as long as one of its units is to align', async () => {
+            await drawContent({ units: [fakeUnit({ id: 'a', aligned: true }), fakeUnit({ id: 'b' })] });
+            expect(['registry-to-align', 'registry-aligned'].map(circles)).toEqual([1, 0]);
+            expect(opacityOf('text.registry-labels')).toEqual([1]);
+            expect(opacityOf('.osm-address.n1')).toEqual([0.6]);
+        });
+
+        it('is opaque until it is saved', async () => {
+            await drawContent({ units: [fakeUnit()] });
+            const { service, socket } = api;
+            const place = { units: service.units(new geoExtent(FAKE_LOC)), rqaPoints: [] };
+            service.replay(service.movesTo(place, NEXT), 'to');
+            draw();
+            expect(circles('registry-aligned')).toBe(1);
+            expect(opacityOf('path.registry-aligned, text.registry-labels')).toEqual([1, 1]);
+
+            socket.answer = () => ({ status: 'ok', result: null });
+            await service.save();
+            draw();
+            expect(opacityOf('path.registry-aligned, text.registry-labels')).toEqual([0.5, 0.5]);
+        });
+
+        it.each([
+            { atZoom: 17, dots: 1 },
+            { atZoom: 16.9, dots: 0 }
+        ])('is there from zoom 17: zoom $atZoom', async ({ atZoom, dots }) => {
+            zoom.mockReturnValue(atZoom);
+            await drawContent({
+                units: [fakeUnit({ id: 'a', aligned: true }), fakeUnit({ id: 'b', loc: metersFrom(FAKE_LOC, 10, 0) })],
+                rqaPoints: [fakeRqaPoint()]
+            });
+            expect(['registry-aligned', 'registry-to-align', 'rqa-point'].map(circles)).toEqual([dots, 1, 0]);
+        });
     });
 
     it('writes the owners at the center of their lot', async () => {
@@ -311,7 +373,7 @@ describe('svg/address_validation', () => {
     it('writes the owners half transparent, and the other texts opaque', async () => {
         await drawContent({ lots: [fakeLot({ size: 40 })], units: [fakeUnit()] });
         expect(all('text.registry-owners').map((text) => text.style.opacity)).toEqual(['0.5']);
-        expect(all('text.registry-labels').map((text) => text.style.opacity)).toEqual(['']);
+        expect(all('text.registry-labels').map((text) => text.style.opacity)).toEqual(['1']);
     });
 
     it('writes the owners inside their lot, not on the texts of its unit', async () => {
