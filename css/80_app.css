@@ -7224,6 +7224,36 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     max-width: 260px;
 }
 
+/* Address validation (fork): at the top of the map, where nothing else is shown */
+.over-map .address-bar {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+.address-bar .address-bar-sector {
+    font-weight: bold;
+}
+.address-bar select.address-bar-sector {
+    height: 26px;
+    padding: 0 5px;
+}
+.address-bar .address-bar-save {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 4px;
+}
+.address-bar .address-bar-save:disabled {
+    cursor: auto;
+    opacity: 0.5;
+}
+
 /* While drawing or moving something else, the units would hide what is under them */
 .ideditor:not(.mode-browse):not(.mode-select):not(.mode-select-error):not(.mode-select-note):not(.mode-select-data) .layer-touch.registry-units .target {
     pointer-events: none;

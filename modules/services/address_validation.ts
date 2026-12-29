@@ -14,6 +14,7 @@ import {
     type PlacedUnit
 } from '../core/registry_lots';
 import { createRegistryMoves, type UnitMove, type UnitPosition } from '../core/registry_moves';
+import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
 import type { Lot, RegistryTile, RqaPoint } from '../core/registry_types';
 import { geoExtent, geoRawMercator, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
@@ -76,6 +77,8 @@ export interface AddressValidation {
     /** Save the moved units, after the save already started. Rejects, all of them staying pending, when the API refuses
      * or does not answer. Without any, sends nothing. */
     save(): Promise<void>;
+    /** Active sector and its units to align */
+    sector: RegistrySector;
     /** Call the handler each time something above changes */
     onChange(handler: () => void): void;
 }
@@ -125,6 +128,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _unitTree = new RBush<Boxed<PlacedUnit>>();
     const _rqaTree = new RBush<Boxed<RqaPoint>>();
     const _moves = createRegistryMoves();
+    const _sector = createRegistrySector(api, _moves.position);
     let _hasLots: boolean | null = null;
     let _formerYear: number | null = null;
     let _error: string | null = null;
@@ -228,6 +232,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     return {
         init() {
             api.onStatus(onStatus);
+            _sector.onChange(changed);
             api.init();
         },
 
@@ -292,6 +297,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             _lastSave = save.catch(() => {});
             return save;
         },
+
+        sector: _sector,
 
         onChange(handler) {
             _handlers.push(handler);

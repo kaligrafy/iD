@@ -1,4 +1,5 @@
 import { select as d3_select } from 'd3-selection';
+import { throttle } from 'es-toolkit';
 
 import { t } from '../core/localizer';
 import type { coreGraph } from '../core/graph';
@@ -13,8 +14,17 @@ const ALIGNING_MODES = new Set(['browse', 'select', 'select-data', 'select-error
 /** How long the messages are shown, in milliseconds (chosen by us) */
 const MESSAGE_MS = 4000;
 
+/** Zoom on the next unit, and the one from which the zoom of the map is kept: about 1:750 and 1:1000 (chosen by us) */
+const [NEXT_UNIT_ZOOM, KEPT_ZOOM] = [19, 18.6];
+
+/** Time between two checks of the sector while the map moves, in milliseconds (chosen by us) */
+const SECTOR_DELAY_MS = 300;
+
 /** Moves of the units made by a step of the edits of iD, by the graph of this step */
 const _movesByGraph = new WeakMap<coreGraph, UnitMove[]>();
+
+/** Last sector waited for before going to its next unit: `+` typed again meanwhile goes to one unit, not several */
+const _loadingByContext = new WeakMap<iD.Context, Promise<void>>();
 
 function showMessage(context: any, text: string) {
     context.ui().flash
@@ -70,9 +80,60 @@ export async function savePoints(context: iD.Context): Promise<void> {
     }
 }
 
+/** Center the map on the next unit to align of a sector once it is loaded, and load the place of the one after */
+async function goToNextOf(context: iD.Context, loading: Promise<void>) {
+    const { sector, loadTilesAround } = services.addressValidation;
+    _loadingByContext.set(context, loading);
+    const isLast = () => _loadingByContext.get(context) === loading;
+    try {
+        await loading;
+    } catch (error) {
+        if (isLast()) showMessage(context, t('address_validation.load_failed', { error: (error as Error).message }));
+        return;
+    }
+    if (!isLast()) return;
+    const next = sector.advance();
+    if (!next) {
+        const name = sector.current()?.name;
+        showMessage(context, name ? t('address_validation.sector_done', { sector: name }) : t('address_validation.no_sector'));
+        return;
+    }
+    const map = context.map();
+    map.centerZoom(next.loc, map.zoom() < KEPT_ZOOM ? NEXT_UNIT_ZOOM : map.zoom());
+    // Drawn at once: centered, the map is only drawn a little later
+    map.pan([0, 0]);
+    const upcoming = sector.upcoming();
+    if (upcoming) loadTilesAround(upcoming.loc);
+}
+
+/** Save the pending points and, without waiting for it, go to the next unit to align of the sector of the map */
+function goToNextUnit(context: iD.Context): Promise<void> {
+    savePoints(context);
+    return goToNextOf(context, services.addressValidation.sector.follow(context.map().center()));
+}
+
+/** Go to the first unit to align of another sector of the municipality */
+export function goToSector(context: iD.Context, name: string): Promise<void> {
+    return goToNextOf(context, services.addressValidation.sector.choose(name));
+}
+
+/**
+ * Go to the next unit to align with `+`, of the numeric pad or of the top row.
+ * @returns false when the key is for iD: another one, or the gestures do not apply, or `+` of the top row with OSM
+ * elements selected, which makes them larger in iD
+ */
+export function nextUnitWithKey(context: iD.Context, d3_event: KeyboardEvent): boolean {
+    if (d3_event.key !== '+' || !isAligning(context)) return false;
+    if (d3_event.shiftKey && context.mode()!.id === 'select') return false;
+    d3_event.preventDefault();
+    goToNextUnit(context);
+    return true;
+}
+
 /**
  * Behavior of the moved units (fork) besides the gestures: they are undone and redone with the edits of iD, saved with
- * a shortcut or after these edits, and the page is not left without a warning before.
+ * a shortcut or after these edits, and the page is not left without a warning before. It also loads the sector of the
+ * map.
  * @param context The iD application context
  * @returns The behavior, to call once iD is shown
  */
@@ -84,8 +145,23 @@ export function behaviorAddressPoints(context: iD.Context) {
         if (moves) showMoves(context, moves, side);
     }
 
+    let _isFollowing = false;
+    const followMap = throttle(async () => {
+        if (_isFollowing || !isAligning(context)) return;
+        _isFollowing = true;
+        try {
+            await services.addressValidation.sector.follow(context.map().center());
+        } catch {
+            // Tried again at the next drawing of the map
+        }
+        _isFollowing = false;
+    }, SECTOR_DELAY_MS, { edges: ['trailing'] });
+
     return () => {
         if (!services.addressValidation) return;
+
+        context.map().on('drawn.address-points', followMap);
+        followMap();
 
         context.history()
             .on('undone.address-points', (reached: { graph: coreGraph }, left: { graph: coreGraph }) => {
