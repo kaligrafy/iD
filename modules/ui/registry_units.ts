@@ -1,0 +1,131 @@
+import { checkWarning } from '../behavior/address_points';
+import { addressSourcesAround } from '../behavior/address_sources';
+import { placeDoor } from '../behavior/registry_links';
+import { localizer, t } from '../core/localizer';
+import type { PlacedUnit } from '../core/registry_lots';
+import type { RegistryAddress, Warning } from '../core/registry_types';
+import { geoExtent } from '../geo';
+import type { Vec2 } from '../geo/vector';
+import { services } from '../services';
+import { byNumber } from '../svg/address_validation_styles';
+
+/** Parts of the panels about the property registry units (fork), each one drawn again in the same element once they
+ * change. Nothing is edited there. */
+
+/** Largest number of units shown, e.g. for a tower of condominiums (chosen by us) */
+const MAX_UNITS = 50;
+
+/** The key of a title and a value */
+export type DetailRow = [key: string, value: string];
+
+const sortedAddresses = ({ addresses }: PlacedUnit) => [...addresses].sort((a, b) => byNumber.compare(a.text, b.text));
+
+/** What is known of a unit
+ * @param isLinked Whether it has an OSM door */
+function rowsOf(unit: PlacedUnit, isLinked: boolean): DetailRow[] {
+    const text = (key: string) => t('address_validation.unit.' + key);
+    const quantity = (value: number | null, symbol: string) => (
+        value === null ? null : `${Math.round(value).toLocaleString(localizer.localeCode())} ${symbol}`
+    );
+    const { aligned, approximate, useCode, useDescription } = unit;
+    const rows: [key: string, value: string | number | null][] = [
+        ['position', [text(aligned ? 'aligned' : 'to_align'), ...(approximate ? [text('approximate')] : [])].join(', ')],
+        ['osm', unit.separated ? text('separated') : isLinked ? text('linked') : null],
+        ['use', useDescription && useCode !== null ? `${useDescription} (${useCode})` : useDescription ?? useCode],
+        ['flats', unit.flats],
+        ['rental_rooms', unit.rentalRooms],
+        ['other_spaces', unit.otherSpaces],
+        ['levels', unit.levels],
+        ['built_year', unit.builtYear],
+        ['levels_area', quantity(unit.levelsAreaM2, 'm²')],
+        ['land_area', quantity(unit.landAreaM2, 'm²')],
+        ['building_value', quantity(unit.buildingValue, '$')]
+    ];
+    return rows.flatMap(([key, value]) => (value === null ? [] : [[key, String(value)]]));
+}
+
+/**
+ * Draw the rows of tables.
+ * @param tables Selection of their `tbody`
+ * @param rows Rows of a table, from its data
+ * @param prefix Prefix of the keys of the titles in the texts of iD
+ */
+export function renderRows<T>(tables: any, rows: (datum: T) => DetailRow[], prefix: string) {
+    const lines = tables.selectAll('tr')
+        .data(rows, ([key]: DetailRow) => key)
+        .join((enter: any) => {
+            const line = enter.append('tr');
+            line.append('th');
+            line.append('td');
+            return line;
+        })
+        .order();
+    lines.select('th').text(([key]: DetailRow) => t(`${prefix}.${key}`));
+    lines.select('td').text(([, value]: DetailRow) => value);
+}
+
+/** Owners of the lot of a location */
+export function renderOwners(body: any, loc: Vec2) {
+    const service = services.addressValidation;
+    const owners = service.lotAt(loc)?.owners ?? [];
+    const section = body.selectAll('.registry-lot-owners')
+        .data(owners.length ? [owners] : [])
+        .join((enter: any) => {
+            const div = enter.append('div').attr('class', 'registry-lot-owners');
+            div.append('h3');
+            div.append('ul');
+            return div;
+        });
+    section.select('h3').text(t('address_validation.owners', { year: String(service.formerYear() ?? '?') }));
+    section.select('ul').selectAll('li').data(owners).join('li').text((owner: string) => owner);
+}
+
+/** Addresses to check, each with the button to keep it as it is */
+export function renderWarnings(context: iD.Context, body: any, warnings: Warning[]) {
+    const sections = body.selectAll('.registry-warning')
+        .data(warnings, ({ source, ids: [id] }: Warning) => `${source}-${id}`)
+        .join((enter: any) => {
+            const div = enter.append('div').attr('class', 'registry-warning');
+            div.append('p');
+            div.append('button')
+                .on('click', (_: Event, warning: Warning) => { checkWarning(context, warning); })
+                .text(t('address_validation.warning.check'));
+            return div;
+        });
+    sections.select('p').text(({ kind, source, text }: Warning) => (
+        t(`address_validation.warning.${kind}`, { address: text, source: source.toUpperCase() })
+    ));
+}
+
+/** Units of a lot by civic number, with their addresses and what is known of them */
+export function renderUnits(context: iD.Context, body: any, units: PlacedUnit[]) {
+    const isLinked = placeDoor(context, units) !== undefined;
+    const firstText = (unit: PlacedUnit) => sortedAddresses(unit)[0]?.text ?? '';
+    const sorted = [...units].sort((a, b) => byNumber.compare(firstText(a), firstText(b)));
+    const sections = body.selectAll('.registry-unit')
+        .data(sorted.slice(0, MAX_UNITS), ({ id }: PlacedUnit) => id)
+        .join((enter: any) => {
+            const div = enter.append('div').attr('class', 'registry-unit');
+            div.append('div').attr('class', 'registry-addresses');
+            div.append('table').append('tbody');
+            return div;
+        })
+        .order();
+    const sourcesOf = addressSourcesAround(context, new geoExtent(units[0].loc));
+    const addresses = sections.select('.registry-addresses').selectAll('h3')
+        .data((unit: PlacedUnit) => (unit.addresses.length ? sortedAddresses(unit) : [null]))
+        .join('h3')
+        .text((address: RegistryAddress | null) => address?.text ?? t('address_validation.unit.no_address'));
+    addresses.selectAll('.registry-sources')
+        .data((address: RegistryAddress | null) => (address ? [sourcesOf(address).join(' ')] : []).filter((sources) => sources))
+        .join('span')
+        .attr('class', 'registry-sources')
+        .text((sources: string) => sources);
+    renderRows(sections.select('tbody'), (unit: PlacedUnit) => rowsOf(unit, isLinked), 'address_validation.unit');
+
+    body.selectAll('.registry-other-units')
+        .data(units.length > MAX_UNITS ? [units.length - MAX_UNITS] : [])
+        .join('div')
+        .attr('class', 'registry-other-units')
+        .text((count: number) => `+${count}`);
+}

@@ -10,6 +10,7 @@ import { svgIcon } from '../svg/icon';
 import { utilArrayIdentical } from '../util/array';
 import { utilCleanTags, utilCombinedTags, utilRebind } from '../util';
 
+import { uiSectionsAddressSources } from './sections/address_sources';
 import { uiSectionEntityIssues } from './sections/entity_issues';
 import { uiSectionFeatureType } from './sections/feature_type';
 import { uiSectionLocationLinks } from './sections/location_links';
@@ -99,7 +100,8 @@ export function uiEntityEditor(context) {
                 uiSectionRawTagEditor('raw-tag-editor', context).on('change', changeTags),
                 uiSectionRawMemberEditor(context),
                 uiSectionRawMembershipEditor(context),
-                uiSectionLocationLinks(context)
+                uiSectionLocationLinks(context),
+                ...uiSectionsAddressSources(context)
             ];
         }
 

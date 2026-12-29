@@ -29,7 +29,8 @@ import {
 } from '../core/registry_moves';
 import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
 import { createRegistryWarnings, type RegistryWarnings } from '../core/registry_warnings';
-import type { Lot, RegistryTile } from '../core/registry_types';
+import { t } from '../core/localizer';
+import type { AddressDetails, Lot, RegistryTile } from '../core/registry_types';
 import { geoExtent, geoRawMercator, geoSphericalDistance, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
@@ -44,6 +45,10 @@ const TILE_ZOOM = 16;
 /** Time before asking again for a tile in error, in milliseconds. Chosen by us: the map asks for its tiles each time it
  * is drawn. */
 const TILE_RETRY_MS = 10_000;
+
+/** Time to wait for the details of addresses, in milliseconds, chosen by us: an API older than this module never answers
+ * a request it does not know */
+const DETAILS_TIMEOUT_MS = 10_000;
 
 /** Farthest RQA point from the units of the lot it declares, in metres, as in the warnings of the API (chosen by us) */
 const MAX_DECLARED_DISTANCE_M = 100;
@@ -119,6 +124,12 @@ export interface AddressValidation {
     unitLoc(id: string): Vec2 | undefined;
     /** Where an RQA point is now, by the first of its ids, undefined when it is not loaded */
     rqaLoc(id: string): Vec2 | undefined;
+    /**
+     * What the RQA and the DGEQ know of the addresses of a door. Rejects when the API refuses or does not answer.
+     * @param civics Its civic numbers with their suffix, e.g. `12A`: its DGEQ addresses have them, on the streets of these
+     * units and RQA addresses
+     */
+    addressDetails(unitIds: string[], rqaIds: string[], civics: string[]): Promise<AddressDetails>;
     /** Active sector and its units to align */
     sector: RegistrySector;
     /** Addresses to check in the active sector */
@@ -387,6 +398,21 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
 
         lotAt,
         lotPlace,
+
+        async addressDetails(unitIds, rqaIds, civics) {
+            let timer: number | undefined;
+            const timeout = new Promise<never>((_, reject) => {
+                timer = window.setTimeout(() => reject(new Error(t('address_validation.details.no_answer'))), DETAILS_TIMEOUT_MS);
+            });
+            try {
+                return await Promise.race([
+                    api.request<AddressDetails>('propertyRegistry.addressDetails', { unitIds, rqaIds, civics }),
+                    timeout
+                ]);
+            } finally {
+                window.clearTimeout(timer);
+            }
+        },
 
         lotClick(loc) {
             const lot = lotAt(loc);

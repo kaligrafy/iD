@@ -1,5 +1,15 @@
 import { createAddressApi, setAddressApiUrl, type ApiSocket } from '../modules/core/address_api';
-import type { Lot, RegistryAddress, RegistryTile, RegistryUnit, RqaPoint, Sector, Warning } from '../modules/core/registry_types';
+import type {
+    DgeqDetails,
+    Lot,
+    RegistryAddress,
+    RegistryTile,
+    RegistryUnit,
+    RqaDetails,
+    RqaPoint,
+    Sector,
+    Warning
+} from '../modules/core/registry_types';
 import { geoExtent, geoMetersToLat, geoMetersToLon, geoRawMercator, geoZoomToScale } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
 import { createAddressValidation } from '../modules/services/address_validation';
@@ -151,6 +161,45 @@ export function fakeRqaPoint({ loc = FAKE_LOC, ...properties }: Partial<RqaPoint
         category: 'RESI',
         declaredLots: [],
         link: null,
+        ...properties
+    };
+}
+
+/** RQA address with its details, `12 Rue A` by default */
+export function fakeRqaDetails(properties: Partial<RqaDetails> = {}): RqaDetails {
+    return {
+        id: 'rqa-1',
+        civic: '12',
+        street: 'Rue A',
+        unitType: null,
+        unitNumber: null,
+        postalCode: null,
+        municipality: null,
+        borough: null,
+        state: 'Certifiée',
+        category: 'RESI',
+        useCode: null,
+        unitCount: null,
+        positioning: 'Géocodée',
+        characteristic: null,
+        lots: null,
+        assessmentId: null,
+        createdOn: null,
+        modifiedOn: null,
+        ...properties
+    };
+}
+
+/** DGEQ address with its details, of the number 12 by default */
+export function fakeDgeqDetails(properties: Partial<DgeqDetails> = {}): DgeqDetails {
+    return {
+        id: 1,
+        civic: '12',
+        unitNumber: null,
+        postalCode: null,
+        category: null,
+        categoryDescription: null,
+        modifiedOn: null,
         ...properties
     };
 }
