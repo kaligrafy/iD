@@ -6675,6 +6675,9 @@ li.hide + li.version .badge .tooltip .popover-arrow {
     padding: 0 12px;
     /* height is set in edit_menu.js */
 }
+.edit-menu-item.edit-menu-group-start {
+    border-top: 1px solid rgba(128, 128, 128, 0.3);
+}
 .edit-menu-item .label {
     max-width: 120px;
     text-align: initial;
@@ -7287,6 +7290,17 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 .osm-address.highlighted {
     stroke: #7092ff;
     opacity: 1;
+}
+/* Direction of the street-level imagery drawn on the map (fork) */
+.ideditor.tracing-heading .main-map,
+.ideditor.tracing-heading .main-map .target {
+    cursor: crosshair;
+}
+.street-level-heading {
+    pointer-events: none;
+    fill: #ff0;
+    stroke: #ff0;
+    stroke-width: 2px;
 }
 /* While a door or a unit is dragged, only a dot under the open middle of the cursor hides the imagery */
 .ideditor.dragging-door .main-map,

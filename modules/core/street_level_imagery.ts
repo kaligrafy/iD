@@ -5,10 +5,12 @@ import { streetLevelImagery } from '../../config/id.js';
 export const STREET_LEVEL_CUSTOM_URL_PREF = 'streetlevel-custom-url';
 /** Preference key for the custom street-level imagery display name. */
 export const STREET_LEVEL_CUSTOM_NAME_PREF = 'streetlevel-custom-name';
+/** Preference key for the id of the provider chosen last. */
+export const STREET_LEVEL_SELECTED_PREF = 'streetlevel-selected';
 /** Id used for the user-defined provider. */
 export const STREET_LEVEL_CUSTOM_ID = 'custom';
 
-/** A street-level imagery provider whose `url` is a {lat}/{lon}/{zoom} template. */
+/** A street-level imagery provider whose `url` is a {lat}/{lon}/{zoom}/{heading} template. */
 export interface StreetLevelProvider {
     id: string;
     name: string;
@@ -40,4 +42,17 @@ export function getCustomStreetLevelImagery(): StreetLevelProvider | null {
 export function listStreetLevelImagery(): StreetLevelProvider[] {
     const custom = getCustomStreetLevelImagery();
     return custom ? [...streetLevelImagery, custom] : [...streetLevelImagery];
+}
+
+/** Whether the links of a provider give the direction to look at. */
+export const hasHeading = ({ url }: StreetLevelProvider) => url.includes('{heading}');
+
+/**
+ * The provider opened in a direction drawn on the map: the one chosen last, or
+ * else the first one whose links have a direction.
+ */
+export function selectedStreetLevelImagery(): StreetLevelProvider {
+    const providers = listStreetLevelImagery();
+    const selectedId = prefs(STREET_LEVEL_SELECTED_PREF);
+    return providers.find(({ id }) => id === selectedId) ?? providers.find(hasHeading) ?? providers[0];
 }

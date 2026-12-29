@@ -47,5 +47,10 @@ describe('uiSectionLocationLinks helpers', function() {
                 expect(fillImageryUrl(template, loc, 18)).to.equal(expected);
             });
         });
+
+        it('fills the direction, to the north by default', function() {
+            expect(fillImageryUrl('https://x/?heading={heading}', loc, 18, 90)).to.equal('https://x/?heading=90');
+            expect(fillImageryUrl('https://x/?heading={heading}', loc, 18)).to.equal('https://x/?heading=0');
+        });
     });
 });

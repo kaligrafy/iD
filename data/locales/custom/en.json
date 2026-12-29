@@ -335,7 +335,7 @@
             },
             "custom_street_level_imagery": {
                 "header": "Custom Street-Level Imagery",
-                "instructions": "Enter a URL template for an external street-level imagery viewer. Use the {lat} and {lon} tokens, replaced with the selected node's coordinates. The {zoom} token is optional and is replaced with the map zoom level.",
+                "instructions": "Enter a URL template for an external street-level imagery viewer. Use the {lat} and {lon} tokens, replaced with the selected node's coordinates. The {zoom} token is optional and is replaced with the map zoom level. So is the {heading} token, replaced with the direction to look at, in degrees clockwise from the north.",
                 "name": {
                     "label": "Name",
                     "placeholder": "Provider name"
@@ -577,6 +577,13 @@
             "replace": "Replace"
         },
         "operations": {
+            "street_level": {
+                "description": "Draw then on the map the direction to look at. With the right button, a line opens the checked imagery at once.",
+                "description_no_heading": "Open it here: its links have no direction.",
+                "draw": "{name}: draw a line on the map, from where to look towards what to see. Esc to cancel.",
+                "no_heading": "{name}: its links have no direction. Choose another imagery with a right click, or add {heading} to the custom URL.",
+                "blocked": "The browser blocked the new tab: allow the pop-ups of this site."
+            },
             "disconnect_roads": {
                 "title": "Disconnect from Roads",
                 "description": {
