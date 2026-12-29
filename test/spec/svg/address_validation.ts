@@ -183,6 +183,23 @@ describe('svg/address_validation', () => {
             expect(groups.indexOf('registry-units')).toBeLessThan(groups.indexOf('points'));
         });
 
+        it('are also on the RQA point of units, when it is elsewhere', async () => {
+            const [beside, next] = [5, 20].map((east) => metersFrom(FAKE_LOC, east, 0));
+            await drawContent({
+                lots: [fakeLot(), fakeLot({ number: '2', loc: next })],
+                units: [fakeUnit({ id: 'a' }), fakeUnit({ id: 'b', loc: next, civic: '14' })],
+                rqaPoints: [
+                    fakeRqaPoint({ ids: ['x'], loc: beside }),
+                    fakeRqaPoint({ ids: ['y'], loc: next, civic: '14' }),
+                    fakeRqaPoint({ ids: ['other'], loc: metersFrom(next, 0, 5), civic: '16' })
+                ]
+            });
+            const rqaTargets = surface.selectAll<SVGElement, RegistryItem>('.layer-touch.rqa-points .target');
+            expect(rqaTargets.data().map(({ id, loc }) => [id, loc])).toEqual([['a', beside]]);
+            const groups = all('.layer-touch').map((group) => group.classList[1]);
+            expect(groups.indexOf('rqa-points')).toBe(groups.indexOf('registry-units') - 1);
+        });
+
         it('are not there below zoom 18, nor when the layer is disabled', async () => {
             await drawContent({ units: [fakeUnit()] });
             zoom.mockReturnValue(17.9);

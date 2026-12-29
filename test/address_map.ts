@@ -81,6 +81,8 @@ export async function addressMap(content: Partial<RegistryTile>, sector: Sector 
         },
         /** What takes the clicks on the units of a place, by the first of their ids */
         target: (id: string) => context.surface().node()!.querySelector(`.registry-units .itemId-${id}`)!,
+        /** What takes the clicks on the RQA point following the units of a place, by the first of their ids */
+        rqaTarget: (id: string) => context.surface().node()!.querySelector(`.rqa-points .itemId-${id}`)!,
         /** What takes the clicks on an OSM node, drawn with the last edits */
         nodeTarget(id: NodeId) {
             map.pan([0, 0]);

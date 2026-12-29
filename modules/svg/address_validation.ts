@@ -1,6 +1,7 @@
 import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } from 'd3-polygon';
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
+import { isSamePoint } from '../core/registry_doors';
 import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import type { Lot } from '../core/registry_types';
 import { geoExtent, geoVecLength } from '../geo';
@@ -41,9 +42,9 @@ const VIEW_MARGIN = 20;
 /** Distance between a unit and its texts, in pixels */
 const TEXT_OFFSET = 14;
 
-/** Radius of what takes the clicks on a unit, in pixels: larger than the dot of an aligned one */
+/** Radius of what takes the clicks on a unit, in pixels: larger than the dot of an aligned one, or of an RQA point */
 const TARGET_RADIUS = 12;
-const ALIGNED_TARGET_RADIUS = 7;
+const SMALL_TARGET_RADIUS = 7;
 
 /** Largest distance between the center of a lot and its owners, in lines: they move away from the texts of its units */
 const MAX_OWNERS_SHIFT = 8;
@@ -320,23 +321,33 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             .text(({ text }) => text);
     }
 
-    /** Draw what takes the clicks, bound to the items: the behaviors of iD read them on the clicked element */
+    /** Draw what takes the clicks on the units and on the RQA points following them, bound to the items of the units: the
+     * behaviors of iD read them on the clicked element */
     function drawTargets(places: Place<PlacedUnit>[]) {
+        const itemOf = ({ members }: Place<PlacedUnit>) => {
+            const firstId = members.reduce((first, { id }) => (id < first ? id : first), members[0].id);
+            return getService()!.getError(firstId)!;
+        };
+        drawTouchLayer('registry-units', places.map(itemOf));
+        drawTouchLayer('rqa-points', places.flatMap((place) => {
+            const [point] = getService()!.rqaPointsOf(place.members);
+            return point && !isSamePoint(point.loc, place.loc) ? [Object.assign(itemOf(place), { loc: point.loc })] : [];
+        }));
+    }
+
+    function drawTouchLayer(name: 'registry-units' | 'rqa-points', items: RegistryItem[]) {
         const surface = context.surface();
         if (!surface || surface.empty()) return;
         const color = context.getDebug('target') ? 'pink' : 'nocolor';
-        const firstId = ({ members }: Place<PlacedUnit>) => members.reduce((first, { id }) => (id < first ? id : first), members[0].id);
-        const items = places.map((place) => {
-            const item = getService()!.getError(firstId(place))!;
-            // Where `behaviorDrag` looks for what it drags
-            return Object.assign(item, { properties: { entity: item } });
-        });
-        surface.selectAll<SVGGElement, unknown>('.data-layer.touch .layer-touch.registry-units')
+        // Where `behaviorDrag` looks for what it drags
+        for (const item of items) Object.assign(item, { properties: { entity: item } });
+        const isSmall = ({ units }: RegistryItem) => name === 'rqa-points' || units.every(({ aligned }) => aligned);
+        surface.selectAll<SVGGElement, unknown>(`.data-layer.touch .layer-touch.${name}`)
             .selectAll<SVGCircleElement, RegistryItem>('circle')
             .data(items, ({ id }) => id)
             .join('circle')
             .attr('class', ({ id, service }) => `qaItem ${service} target ${color} itemId-${id}`)
-            .attr('r', ({ units }) => (units.every(({ aligned }) => aligned) ? ALIGNED_TARGET_RADIUS : TARGET_RADIUS))
+            .attr('r', (item) => (isSmall(item) ? SMALL_TARGET_RADIUS : TARGET_RADIUS))
             .attr('transform', svgPointTransform(projection));
     }
 
