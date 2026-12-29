@@ -308,6 +308,12 @@ describe('svg/address_validation', () => {
         expect(Number(line.getAttribute('x'))).toBeCloseTo(300, 0);
     });
 
+    it('writes the owners half transparent, and the other texts opaque', async () => {
+        await drawContent({ lots: [fakeLot({ size: 40 })], units: [fakeUnit()] });
+        expect(all('text.registry-owners').map((text) => text.style.opacity)).toEqual(['0.5']);
+        expect(all('text.registry-labels').map((text) => text.style.opacity)).toEqual(['']);
+    });
+
     it('writes the owners inside their lot, not on the texts of its unit', async () => {
         await drawContent({ lots: [fakeLot({ size: 40 })], units: [fakeUnit()] });
         const [owners, unit] = ['registry-owners', 'registry-labels'].map((name) => (

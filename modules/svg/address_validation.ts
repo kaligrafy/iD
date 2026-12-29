@@ -25,6 +25,7 @@ import {
     LOT,
     MIN_DETAIL_ZOOM,
     MIN_RECENT_YEAR,
+    OWNERS,
     ownersLabel,
     placeLabels,
     placeRings,
@@ -323,6 +324,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         return {
             id: `lot-${lot.number}`,
             className: 'registry-owners',
+            opacity: OWNERS.opacity,
             lines,
             positions: heights
                 .filter((height) => shapeContains(lot.shape, projection.invert([x, height])))
@@ -452,6 +454,8 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             .join('text')
             .attr('class', ({ className }) => className)
             .attr('text-anchor', ({ position }) => position.anchor)
+            // Not an attribute: the style of iD for the texts of the map (20_map.css) has priority over it
+            .style('opacity', ({ opacity }) => opacity ?? null)
             .selectAll<SVGTSpanElement, Line & { x: number; y: number }>('tspan')
             // The baseline of a line is at four fifths of its height
             .data(({ lines, position: { x, top } }) => lines.map((line, i) => ({ ...line, x, y: top + (i + 0.8) * LINE_HEIGHT })))
