@@ -3,7 +3,7 @@ import { behaviorFollowDoors } from '../../../modules/behavior/follow_doors';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { osmWay } from '../../../modules/osm';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
 describe('modes/drag_unit_point', () => {
     /** Place of units to the east of the center, which has one */
@@ -14,7 +14,8 @@ describe('modes/drag_unit_point', () => {
         map = await addressMap({
             lots: [fakeLot()],
             units: [fakeUnit({ id: 'a' }), ...['b', 'c', 'd'].map((id) => fakeUnit({ id, loc: EAST, aligned: false }))],
-            rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, -5, 0) })]
+            // Drawn, as the texts of the unit do not name its address
+            rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, -5, 0), address: fakeAddress('12 Rue B') })]
         });
         behaviorAddressPoints(map.context)();
     });
