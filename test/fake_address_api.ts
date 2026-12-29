@@ -1,5 +1,5 @@
 import { createAddressApi, setAddressApiUrl, type ApiSocket } from '../modules/core/address_api';
-import type { Lot, RegistryTile, RegistryUnit, RqaPoint, Sector, Warning } from '../modules/core/registry_types';
+import type { Lot, RegistryAddress, RegistryTile, RegistryUnit, RqaPoint, Sector, Warning } from '../modules/core/registry_types';
 import { geoExtent, geoMetersToLat, geoMetersToLon, geoRawMercator, geoZoomToScale } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
 import { createAddressValidation } from '../modules/services/address_validation';
@@ -108,6 +108,13 @@ export function fakeProjection(loc: Vec2, zoom: number) {
 /** Center of the made up lot and unit of the tests */
 export const FAKE_LOC: Vec2 = [-73.745, 45.535];
 
+/** Address with this text, a number and a street name, in the property registry and the RQA, with these properties
+ * replaced */
+export function fakeAddress(text: string, properties: Partial<RegistryAddress> = {}): RegistryAddress {
+    const [civic, ...street] = text.split(' ');
+    return { text, street: street.join(' '), civics: [civic], sources: ['PR', 'RQA'], ...properties };
+}
+
 /** Unit of the property registry on `FAKE_LOC` or at this location, not aligned, with these properties replaced */
 export function fakeUnit({ loc = FAKE_LOC, ...properties }: Partial<RegistryUnit> & { loc?: Vec2 } = {}): RegistryUnit {
     return {
@@ -127,7 +134,7 @@ export function fakeUnit({ loc = FAKE_LOC, ...properties }: Partial<RegistryUnit
         buildingValue: 250000,
         useCode: 1000,
         useDescription: 'Logement',
-        addresses: ['12 Rue A'],
+        addresses: [fakeAddress('12 Rue A')],
         civic: '12',
         ...properties
     };
@@ -140,7 +147,7 @@ export function fakeRqaPoint({ loc = FAKE_LOC, ...properties }: Partial<RqaPoint
         lon: loc[0],
         lat: loc[1],
         civic: '12',
-        text: '12 Rue A',
+        address: fakeAddress('12 Rue A'),
         category: 'RESI',
         declaredLots: [],
         link: null,

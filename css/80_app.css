@@ -7298,6 +7298,11 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     border: 2px solid #ff8c00;
     border-radius: 4px;
 }
+.address-editor .registry-sources {
+    margin-inline-start: 10px;
+    font-size: 12px;
+    font-weight: normal;
+}
 .address-editor .registry-warning button {
     height: 30px;
     margin-top: 5px;

@@ -1,5 +1,6 @@
+import type { SourcesOf } from '../behavior/address_sources';
 import type { PlacedUnit } from '../core/registry_lots';
-import type { Lot } from '../core/registry_types';
+import type { Lot, RegistryAddress } from '../core/registry_types';
 import type { Line } from './text_placement';
 
 /** Styles of the lots, property registry units and RQA points (fork): colors, sizes in pixels and texts */
@@ -66,9 +67,13 @@ export function rqaColor(category: string | null): string {
 /** Order of addresses: by their first number, or unit */
 export const byNumber = new Intl.Collator('fr', { numeric: true });
 
-/** Addresses of a place, once each and by civic number: the first ones, then how many others there are */
-export function addressLabels(addresses: string[]): Line[] {
-    const sorted = [...new Set(addresses)].sort(byNumber.compare);
+/** Addresses of a place with their sources, once each and by civic number: the first ones, then how many others there
+ * are */
+export function addressLabels(addresses: RegistryAddress[], sourcesOf: SourcesOf): Line[] {
+    const texts = addresses.map((address) => (
+        [address.text, sourcesOf(address).join(' ')].filter((part) => part).join(' · ')
+    ));
+    const sorted = [...new Set(texts)].sort(byNumber.compare);
     const lines = sorted.slice(0, MAX_ADDRESSES);
     if (sorted.length > MAX_ADDRESSES) lines.push(`+${sorted.length - MAX_ADDRESSES}`);
     return lines.map((text) => ({ text, color: '#ffffff' }));
@@ -95,8 +100,8 @@ function detailLabels(unit: PlacedUnit): Line[] {
 }
 
 /** Texts of the units at the same place: only the addresses when there are several */
-export function placeLabels(units: PlacedUnit[]): Line[] {
-    const addresses = addressLabels(units.flatMap((unit) => unit.addresses));
+export function placeLabels(units: PlacedUnit[], sourcesOf: SourcesOf): Line[] {
+    const addresses = addressLabels(units.flatMap((unit) => unit.addresses), sourcesOf);
     return units.length === 1 ? [...addresses, ...detailLabels(units[0])] : addresses;
 }
 

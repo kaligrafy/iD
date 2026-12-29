@@ -8,6 +8,7 @@ import {
     answerTiles,
     connectedAddressValidation,
     FAKE_LOC,
+    fakeAddress,
     fakeLot,
     fakeProjection,
     fakeRqaPoint,
@@ -71,10 +72,10 @@ describe('services/address_validation', () => {
             const extent = new geoExtent(metersFrom(FAKE_LOC, -30, -30), metersFrom(FAKE_LOC, 30, 30));
             expect(service.lots(extent)).toEqual([fakeLot()]);
             expect(service.units(extent)).toEqual([
-                expect.objectContaining({ id: 'unit-1', loc: FAKE_LOC, aligned: null, addresses: ['12 Rue A'] })
+                expect.objectContaining({ id: 'unit-1', loc: FAKE_LOC, aligned: null, addresses: [fakeAddress('12 Rue A')] })
             ]);
             expect(service.rqaPoints(extent)).toEqual([
-                expect.objectContaining({ id: 'rqa-1', loc: FAKE_LOC, link: null, text: '12 Rue A' })
+                expect.objectContaining({ id: 'rqa-1', loc: FAKE_LOC, link: null, address: fakeAddress('12 Rue A') })
             ]);
             expect(service.formerYear()).toBe(2025);
         });
@@ -228,7 +229,7 @@ describe('services/address_validation', () => {
             },
             {
                 description: 'two names of street at the same place',
-                content: { rqaPoints: [fakeRqaPoint(), fakeRqaPoint({ ids: ['rqa-2'], text: '12 Rue B' })] },
+                content: { rqaPoints: [fakeRqaPoint(), fakeRqaPoint({ ids: ['rqa-2'], address: fakeAddress('12 Rue B') })] },
                 expected: ['rqa-1', 'rqa-2']
             },
             {
