@@ -255,6 +255,14 @@
             "show_layer": "Afficher les lots et les points",
             "load_failed": "Les données ne sont pas chargées: {error}",
             "no_lots": "Sans cadastre dans la base de l’API, Maj+clic ne place pas les points.",
+            "move_annotation": "Déplacer un point du rôle foncier",
+            "save_failed": "Les points ne sont pas enregistrés, ils restent en attente: {error}",
+            "click": {
+                "not_loaded": "Les lots et les points ne sont pas encore chargés ici.",
+                "outside_lots": "Aucun lot ici: faire Maj+clic dans le lot des points à placer.",
+                "no_unit": "Ce lot n’a aucun point du rôle foncier.",
+                "several_places": "Les points de ce lot sont à plusieurs endroits: les glisser un par un."
+            },
             "panel_title": "Rôle foncier",
             "owners": "Proprios du lot ({year})",
             "unit": {

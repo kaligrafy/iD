@@ -7,6 +7,7 @@ import { behaviorSelect } from '../behavior/select';
 
 import { modeDragNode } from './drag_node';
 import { modeDragNote } from './drag_note';
+import { modeDragUnitPoint } from './drag_unit_point';
 
 import { operationPaste } from '../operations/paste';
 
@@ -40,7 +41,8 @@ export function modeBrowse(context) {
                 _selectBehavior,
                 behaviorLasso(context),
                 modeDragNode(context).behavior,
-                modeDragNote(context).behavior
+                modeDragNote(context).behavior,
+                modeDragUnitPoint(context).behavior
             ];
         }
         _behaviors.forEach(context.install);

@@ -12,6 +12,7 @@ import { services } from '../services';
 import { modeBrowse } from './browse';
 import { modeDragNode } from './drag_node';
 import { modeDragNote } from './drag_note';
+import { modeDragUnitPoint } from './drag_unit_point';
 import { uiAddressEditor } from '../ui/address_editor';
 import { uiOsmoseEditor } from '../ui/osmose_editor';
 import { utilKeybinding } from '../util';
@@ -50,7 +51,8 @@ export function modeSelectError(context, selectedErrorID, selectedErrorService) 
         behaviorSelect(context),
         behaviorLasso(context),
         modeDragNode(context).behavior,
-        modeDragNote(context).behavior
+        modeDragNote(context).behavior,
+        modeDragUnitPoint(context).behavior
     ];
 
 

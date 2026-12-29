@@ -93,6 +93,9 @@ type EventMap = {
     restore: [];
     undone: [stack: Stack, previousStack: Stack];
     redone: [stack: Stack, previousStack: Stack];
+    /** The current step was replaced by another one: this one, the replaced one, and the one below, which can share the
+     * graph of the replaced one */
+    replaced: [stack: Stack, previousStack: Stack, stackBelow: Stack | undefined];
     storage_error: [];
 }
 
@@ -118,7 +121,7 @@ export class coreHistory extends EventDispatcher<EventMap> {
     private _tree!: coreTree;
 
     constructor(context: coreContext) {
-        super('reset', 'change', 'merge', 'restore', 'undone', 'redone', 'storage_error');
+        super('reset', 'change', 'merge', 'restore', 'undone', 'redone', 'replaced', 'storage_error');
         this.context = context;
         this.reset();
     }
@@ -161,10 +164,12 @@ export class coreHistory extends EventDispatcher<EventMap> {
 
     // internal _replace with eased time
     private _replace(args: ActionList, t: number): coreDifference {
-        var previous = this._stack[this._index].graph;
+        var previousStack = this._stack[this._index];
+        var previous = previousStack.graph;
         // assert(_index == _stack.length - 1)
         var actionResult = this._act(args, t);
         this._stack[this._index] = actionResult;
+        this.dispatch.call('replaced', this, actionResult, previousStack, this._stack[this._index - 1]);
         return this.change(previous);
     }
 

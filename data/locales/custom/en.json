@@ -255,6 +255,14 @@
             "show_layer": "Show the lots and points",
             "load_failed": "The data is not loaded: {error}",
             "no_lots": "Without cadastre in the database of the API, Shift+click does not place the points.",
+            "move_annotation": "Move a property registry point",
+            "save_failed": "The points are not saved, they stay pending: {error}",
+            "click": {
+                "not_loaded": "The lots and points here are not loaded yet.",
+                "outside_lots": "No lot here: Shift+click in the lot of the points to place.",
+                "no_unit": "This lot has no property registry point.",
+                "several_places": "The points of this lot are at several places: drag them one by one."
+            },
             "panel_title": "Property registry",
             "owners": "Owners of the lot ({year})",
             "unit": {

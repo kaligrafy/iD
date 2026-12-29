@@ -8,6 +8,7 @@ import { modeSelectNote } from '../modes/select_note';
 import { modeSelectError } from '../modes/select_error';
 import { OsmAbstractEntity, osmNote, QAItem } from '../osm';
 import { utilFastMouse } from '../util/util';
+import { shiftClickLot } from './address_points';
 
 
 export function behaviorSelect(context) {
@@ -245,6 +246,13 @@ export function behaviorSelect(context) {
             // or a pointer is down over a selected feature
             (_multiselectionPointerId && !multiselectEntityId)
         );
+
+        // place the property registry units of the lot (fork)
+        if (lastEvent.shiftKey && !isMultiselect && !_showMenu &&
+            shiftClickLot(context, context.projection.invert(p2))) {
+            resetProperties();
+            return;
+        }
 
         processClick(targetDatum, isMultiselect, p2, multiselectEntityId);
 
