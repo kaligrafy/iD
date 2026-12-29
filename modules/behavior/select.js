@@ -249,7 +249,7 @@ export function behaviorSelect(context) {
 
         // place the property registry units of the lot (fork)
         if (lastEvent.shiftKey && !isMultiselect && !_showMenu &&
-            shiftClickLot(context, context.projection.invert(p2))) {
+            shiftClickLot(context, context.projection.invert(p2), targetDatum)) {
             resetProperties();
             return;
         }
