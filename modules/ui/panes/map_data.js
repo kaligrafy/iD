@@ -1,6 +1,7 @@
 import { t } from '../../core/localizer';
 import { uiPane } from '../pane';
 
+import { uiSectionAddressValidation } from '../sections/address_validation';
 import { uiSectionCompletenessZones } from '../sections/completeness_zones';
 import { uiSectionDataLayers } from '../sections/data_layers';
 import { uiSectionLenses } from '../sections/lenses';
@@ -22,6 +23,7 @@ export function uiPaneMapData(context) {
             uiSectionMapStyleOptions(context),
             uiSectionLenses(context),
             uiSectionCompletenessZones(context),
+            uiSectionAddressValidation(context),
             uiSectionPresetGallery(context),
             uiSectionMapFeatures(context)
         ]);

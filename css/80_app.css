@@ -7224,6 +7224,16 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     max-width: 260px;
 }
 
+/* Address validation (fork) */
+.address-validation-container .address-api-url {
+    display: block;
+    width: 100%;
+    margin: 4px 0;
+}
+.address-validation-container .address-api-refused {
+    color: var(--error-text-color);
+}
+
 /* Completeness zones (fork) */
 .layer-completeness-zones path {
     fill: none;
