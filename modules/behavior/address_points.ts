@@ -8,11 +8,15 @@ import type { coreGraph } from '../core/graph';
 import { roundedLoc } from '../core/registry_doors';
 import type { LinkedPlace } from '../core/registry_lots';
 import type { LinkedMoves } from '../core/registry_moves';
+import type { Warning } from '../core/registry_types';
 import type { Vec2 } from '../geo/vector';
+import { modeBrowse } from '../modes/browse';
+import { modeSelectError } from '../modes/select_error';
 import type { osmNode } from '../osm';
 import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
 import { doorUnder, isMovable, linkedPlace, type TouchTarget } from './registry_links';
+import { isSectorComplete, warnedLoc, warningsLeft } from './registry_warnings';
 
 /** Modes in which the gestures apply: nothing is drawn, moved nor saved */
 const ALIGNING_MODES = new Set(['browse', 'select', 'select-data', 'select-error', 'select-note']);
@@ -31,6 +35,9 @@ const _movesByGraph = new WeakMap<coreGraph, LinkedMoves>();
 
 /** Last sector waited for before going to its next unit: `+` typed again meanwhile goes to one unit, not several */
 const _loadingByContext = new WeakMap<iD.Context, Promise<void>>();
+
+/** Unit to select once it is loaded, until another mode is entered */
+const _unitToSelect = new WeakMap<iD.Context, string>();
 
 function showMessage(context: any, text: string) {
     context.ui().flash
@@ -119,6 +126,58 @@ export async function savePoints(context: iD.Context): Promise<void> {
     }
 }
 
+function centerOn(context: iD.Context, loc: Vec2) {
+    const map = context.map();
+    map.centerZoom(loc, map.zoom() < KEPT_ZOOM ? NEXT_UNIT_ZOOM : map.zoom());
+    // Drawn at once: centered, the map is only drawn a little later
+    map.pan([0, 0]);
+}
+
+/** Center the map on the next address to check of the active sector and select its unit: the panel has the button to keep
+ * the address as it is */
+export function goToNextWarning(context: iD.Context) {
+    const { sector, warnings } = services.addressValidation;
+    const current = sector.current();
+    if (!current) {
+        showMessage(context, t('address_validation.no_sector'));
+        return;
+    }
+    if (isSectorComplete(context)) {
+        showMessage(context, t('address_validation.sector_done', { sector: current.name }));
+        return;
+    }
+    const left = warningsLeft(context);
+    if (!left) {
+        const error = warnings.error();
+        warnings.load(current);
+        showMessage(context, error
+            ? t('address_validation.load_failed', { error: error.message })
+            : t('address_validation.checks_loading', { sector: current.name }));
+        return;
+    }
+    const warning = warnings.next(left)!;
+    context.enter(modeBrowse(context) as any);
+    centerOn(context, warnedLoc(context, warning)!);
+    _unitToSelect.set(context, warning.unitId);
+    selectUnitToSelect(context);
+}
+
+/** Select the unit of the last warning reached, once it is loaded */
+function selectUnitToSelect(context: iD.Context) {
+    const id = _unitToSelect.get(context);
+    if (!id || !services.addressValidation.getError(id)) return;
+    context.enter(modeSelectError(context, id, 'addressValidation') as any);
+}
+
+/** Mark a warning as checked. When it fails, it stays there and a message tells it. */
+export async function checkWarning(context: iD.Context, warning: Warning): Promise<void> {
+    try {
+        await services.addressValidation.warnings.check(warning);
+    } catch (error) {
+        showMessage(context, t('address_validation.warning.check_failed', { error: (error as Error).message }));
+    }
+}
+
 /** Center the map on the next unit to align of a sector once it is loaded, and load the place of the one after */
 async function goToNextOf(context: iD.Context, loading: Promise<void>) {
     const { sector, loadTilesAround } = services.addressValidation;
@@ -133,19 +192,16 @@ async function goToNextOf(context: iD.Context, loading: Promise<void>) {
     if (!isLast()) return;
     const next = sector.advance();
     if (!next) {
-        const name = sector.current()?.name;
-        showMessage(context, name ? t('address_validation.sector_done', { sector: name }) : t('address_validation.no_sector'));
+        goToNextWarning(context);
         return;
     }
-    const map = context.map();
-    map.centerZoom(next.loc, map.zoom() < KEPT_ZOOM ? NEXT_UNIT_ZOOM : map.zoom());
-    // Drawn at once: centered, the map is only drawn a little later
-    map.pan([0, 0]);
+    centerOn(context, next.loc);
     const upcoming = sector.upcoming();
     if (upcoming) loadTilesAround(upcoming.loc);
 }
 
-/** Save the pending points and, without waiting for it, go to the next unit to align of the sector of the map */
+/** Save the pending points and, without waiting for it, go to the next unit to align, or address to check, of the sector
+ * of the map */
 function goToNextUnit(context: iD.Context): Promise<void> {
     savePoints(context);
     return goToNextOf(context, services.addressValidation.sector.follow(context.map().center()));
@@ -214,6 +270,9 @@ export function behaviorAddressPoints(context: iD.Context) {
                 const moves = replaced.graph === below?.graph ? undefined : _movesByGraph.get(replaced.graph);
                 if (moves) _movesByGraph.set(step.graph, moves);
             });
+
+        services.addressValidation.onChange(() => { selectUnitToSelect(context); });
+        context.on('enter.address-points', () => { _unitToSelect.delete(context); });
 
         context.uploader().on('resultSuccess.address-points', () => { savePoints(context); });
 

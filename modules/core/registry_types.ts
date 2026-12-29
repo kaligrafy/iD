@@ -84,6 +84,21 @@ export interface RegistryTile {
     rqaPoints: RqaPoint[];
 }
 
+/** Address of a sector to check by hand, with the unit it is about (answer of `propertyRegistry.warnings`) */
+export interface Warning {
+    /** `other_lot`: the lot of the address has no unit with its number, and another lot near it has one */
+    kind: 'other_lot';
+    source: 'rqa' | 'osm';
+    /** Those of the RQA addresses, as in `RqaPoint`, or the one of the OSM node, e.g. `node/123` */
+    ids: string[];
+    lon: number;
+    lat: number;
+    /** Civic number and street name */
+    text: string;
+    /** Nearest unit with this number and street */
+    unitId: string;
+}
+
 /** Answer of `propertyRegistry.sectorAt` and `propertyRegistry.sector`: a borough, a former municipality, or a whole
  * municipality */
 export interface Sector {

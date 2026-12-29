@@ -2,6 +2,7 @@ import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } 
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
 import { placeDoor } from '../behavior/registry_links';
+import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
 import { isSamePoint } from '../core/registry_doors';
 import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import type { Lot } from '../core/registry_types';
@@ -28,7 +29,9 @@ import {
     rqaColor,
     SELECTED,
     TO_ALIGN,
-    unitColor
+    TO_CHECK,
+    unitColor,
+    WARNING_LINK
 } from './address_validation_styles';
 import { svgPath, svgPointTransform } from './helpers';
 import type { LayerDispatch } from './layers';
@@ -213,6 +216,24 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         return [{ className: 'registry-door', d: lines.join(''), ...DOOR_LINK }];
     }
 
+    function warningPaths(extent: geoExtent): StyledPath[] {
+        const lines = (warningsLeft(context) ?? []).flatMap((warning) => {
+            const [from, to] = [warnedLoc(context, warning), getService()!.unitLoc(warning.unitId)];
+            const isInView = from && to && (extent.contains(from) || extent.contains(to));
+            return isInView ? [`M${projection(from)}L${projection(to)}`] : [];
+        });
+        return [{ className: 'registry-warning', d: lines.join(''), ...WARNING_LINK }];
+    }
+
+    /** Rings around the addresses to check, also from farther: there are few of them in a sector */
+    function toCheckPaths(extent: geoExtent): StyledPath[] {
+        const centers = (warningsLeft(context) ?? []).flatMap((warning) => {
+            const loc = warnedLoc(context, warning);
+            return loc && extent.contains(loc) ? [projection(loc)] : [];
+        });
+        return [{ className: 'registry-to-check', d: circles(centers, TO_CHECK.radius), ...TO_CHECK }];
+    }
+
     function countPaths(places: Place<PlacedUnit>[]): StyledPath[] {
         return [{ className: 'registry-count-disc', d: circles(centersOf(places), COUNT.radius), fill: COUNT.fill }];
     }
@@ -381,8 +402,14 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const isDetailed = context.map().zoom() >= MIN_DETAIL_ZOOM;
         const stacks = isDetailed ? units.filter(({ members }) => members.length > 1) : [];
 
-        const doors = isDetailed ? doorPaths(units) : [];
-        drawPaths(selection, 'registry-shapes', [...lotPaths(lots), ...doors, ...rqaPaths(rqa), ...unitPaths(units)]);
+        const links = isDetailed ? [...doorPaths(units), ...warningPaths(extent)] : [];
+        drawPaths(selection, 'registry-shapes', [
+            ...lotPaths(lots),
+            ...toCheckPaths(extent),
+            ...links,
+            ...rqaPaths(rqa),
+            ...unitPaths(units)
+        ]);
         drawPaths(selection, 'registry-counts', countPaths(stacks));
         drawTexts(selection, [...(isDetailed ? texts(lots, units, rqa) : []), ...stacks.map(countText)]);
         drawTargets(isDetailed ? units : []);

@@ -20,6 +20,10 @@ export const ALIGNED = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opacity
 export const APPROXIMATE = { radius: 11.5, stroke: '#ffb0b1', strokeWidth: 3 };
 /** Line between a unit and its door elsewhere in the lot */
 export const DOOR_LINK = { stroke: '#ffffff', strokeWidth: 2, opacity: 0.8 };
+/** Line between an address to check and its unit */
+export const WARNING_LINK = { stroke: '#ff8c00', strokeWidth: 3, dash: '3,4' };
+/** Ring around an address to check: the color of the entities highlighted by iD (20_map.css) */
+export const TO_CHECK = { radius: 19, stroke: '#7092ff', strokeWidth: 6, opacity: 0.95 };
 /** Building maybe missing from the imagery */
 export const RECENT = { radius: 15, stroke: '#FFFF00', strokeWidth: 2, dash: '4,3' };
 export const MIN_RECENT_YEAR = 2020;

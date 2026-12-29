@@ -7244,11 +7244,13 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     height: 26px;
     padding: 0 5px;
 }
+.address-bar .address-bar-to-check,
 .address-bar .address-bar-save {
     height: 26px;
     padding: 0 10px;
     border-radius: 4px;
 }
+.address-bar .address-bar-to-check:disabled,
 .address-bar .address-bar-save:disabled {
     cursor: auto;
     opacity: 0.5;
@@ -7286,9 +7288,20 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 .address-editor {
     padding: 20px;
 }
+.address-editor .registry-warning,
 .address-editor .registry-lot-owners,
 .address-editor .registry-unit {
     margin-bottom: 20px;
+}
+.address-editor .registry-warning {
+    padding: 10px;
+    border: 2px solid #ff8c00;
+    border-radius: 4px;
+}
+.address-editor .registry-warning button {
+    height: 30px;
+    margin-top: 5px;
+    padding: 0 10px;
 }
 .address-editor th,
 .address-editor td {

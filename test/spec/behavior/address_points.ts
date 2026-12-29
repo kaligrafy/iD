@@ -3,7 +3,7 @@ import { behaviorAddressPoints, isAligning } from '../../../modules/behavior/add
 import { t } from '../../../modules/core/localizer';
 import { linkedPlace } from '../../../modules/behavior/registry_links';
 import { isSamePoint } from '../../../modules/core/registry_doors';
-import type { RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
+import type { RegistryTile, RegistryUnit, Warning } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { modeAddPoint, modeSelect } from '../../../modules/modes';
 import { osmNode, osmWay, type OsmEntity } from '../../../modules/osm';
@@ -11,7 +11,7 @@ import { uiZoom } from '../../../modules/ui/zoom';
 import { uiToolSave } from '../../../modules/ui/tools/save';
 import { utilDetect } from '../../../modules/util/detect';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
 
 /** Lots of 20 m: with a unit in the center of the map, three units at the same place to the east, units at two places to
  * the north, and none to the west */
@@ -47,11 +47,12 @@ type GestureCase = { description: string; content?: Partial<RegistryTile>; prepa
 describe('behavior/address_points', () => {
     let map: Awaited<ReturnType<typeof addressMap>>;
 
-    async function start(content: Partial<RegistryTile> = CONTENT, sector = SECTOR) {
-        map = await addressMap(content, sector);
+    async function start(content: Partial<RegistryTile> = CONTENT, sector = SECTOR, warnings: Warning[] = []) {
+        map = await addressMap(content, sector, warnings);
         behaviorAddressPoints(map.context)();
         // Without waiting for the behavior to do it
         await map.service.sector.follow(FAKE_LOC);
+        await vi.waitFor(() => expect(map.service.warnings.list()).not.toBeNull());
         map.socket.requests = [];
         return map.positions();
     }
@@ -522,6 +523,53 @@ describe('behavior/address_points', () => {
             type('+');
             await vi.waitFor(() => expect(map.message()).toBe(t('address_validation.sector_done', { sector: 'Secteur A' })));
             expect(map.center()).toEqual(center);
+        });
+
+        describe('once all the units are aligned', () => {
+            /** Address of a unit far from it, in the lot of another one, and one to the north */
+            const [WARNED, WARNED_NORTH] = [metersFrom(FAKE_LOC, 200, 0), metersFrom(FAKE_LOC, 200, 30)];
+            const WARNINGS = [
+                fakeWarning({ ids: ['x'], loc: WARNED, unitId: 'z' }),
+                fakeWarning({ ids: ['y'], loc: WARNED_NORTH, unitId: 'z' })
+            ];
+            const content = { ...CONTENT, units: [...CONTENT.units!, fakeUnit({ id: 'z', loc: metersFrom(FAKE_LOC, 220, 0) })] };
+
+            it('goes to the warnings, their unit being selected', async () => {
+                await startWithZoom(content, fakeSector(), WARNINGS);
+                type('+');
+                await vi.waitFor(() => expect(map.center()).toEqual(at(WARNED)));
+                await vi.waitFor(() => expect(map.context.mode()!.id).toBe('select-error'));
+                expect(map.context.selectedErrorID()).toBe('z');
+                type('+');
+                await vi.waitFor(() => expect(map.center()).toEqual(at(WARNED_NORTH)));
+                expect(map.message()).toBe('');
+            });
+
+            it('tells why the warnings are not received, and asks for them again', async () => {
+                await startWithZoom(content, fakeSector());
+                const { answer } = map.socket;
+                map.socket.answer = (event, arg) => (
+                    event === 'propertyRegistry.warnings' ? { status: 'error', error: 'down' } : answer(event, arg)
+                );
+                await map.service.sector.choose('Secteur A');
+                // Once refused
+                await new Promise((resolve) => { window.setTimeout(resolve); });
+                const waiting = t('address_validation.checks_loading', { sector: 'Secteur A' });
+                map.socket.requests = [];
+                const asked = Promise.withResolvers();
+                map.socket.answer = (event, arg) => (event === 'propertyRegistry.warnings' ? asked.promise : answer(event, arg));
+                type('+');
+                await vi.waitFor(() => expect(map.message()).toBe(t('address_validation.load_failed', { error: 'down' })));
+                expect(events()).toContain('propertyRegistry.warnings');
+                type('+');
+                await vi.waitFor(() => expect(map.message()).toBe(waiting));
+                asked.resolve({ status: 'ok', result: [] });
+                await vi.waitFor(() => expect(map.service.warnings.list()).toEqual([]));
+                type('+');
+                await vi.waitFor(() => {
+                    expect(map.message()).toBe(t('address_validation.sector_done', { sector: 'Secteur A' }));
+                });
+            });
         });
 
         it('goes to the first unit when it is typed several times before the sector is loaded', async () => {

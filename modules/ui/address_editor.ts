@@ -1,6 +1,9 @@
+import { checkWarning } from '../behavior/address_points';
 import { placeDoor } from '../behavior/registry_links';
+import { warningsLeft } from '../behavior/registry_warnings';
 import { localizer, t } from '../core/localizer';
 import type { PlacedUnit } from '../core/registry_lots';
+import type { Warning } from '../core/registry_types';
 import { modeBrowse } from '../modes/browse';
 import { services } from '../services';
 import type { RegistryItem } from '../services/address_validation';
@@ -37,7 +40,8 @@ function rowsOf(unit: PlacedUnit, isLinked: boolean): [key: string, value: strin
 }
 
 /**
- * Panel of the property registry units at the same place (fork), to read only: the owners of their lot, then each unit.
+ * Panel of the property registry units at the same place (fork): the addresses to check, the owners of their lot, then
+ * each unit. Nothing is edited there.
  * @param context The iD application context
  * @returns The panel, to give the item to with `error`, named as in the panels of the QA services: already shown, it
  * follows the changes of the item
@@ -70,6 +74,24 @@ export function uiAddressEditor(context: iD.Context) {
             });
         section.select('h3').text(t('address_validation.owners', { year: String(service.formerYear() ?? '?') }));
         section.select('ul').selectAll('li').data(owners).join('li').text((owner: string) => owner);
+    }
+
+    /** Addresses to check of the units, each with the button to keep it as it is */
+    function renderWarnings(body: any, item: RegistryItem) {
+        const warnings = (warningsLeft(context) ?? []).filter(({ unitId }) => item.units.some(({ id }) => id === unitId));
+        const sections = body.selectAll('.registry-warning')
+            .data(warnings, ({ source, ids: [id] }: Warning) => `${source}-${id}`)
+            .join((enter: any) => {
+                const div = enter.append('div').attr('class', 'registry-warning');
+                div.append('p');
+                div.append('button')
+                    .on('click', (_: Event, warning: Warning) => { checkWarning(context, warning); })
+                    .text(t('address_validation.warning.check'));
+                return div;
+            });
+        sections.select('p').text(({ kind, source, text }: Warning) => (
+            t(`address_validation.warning.${kind}`, { address: text, source: source.toUpperCase() })
+        ));
     }
 
     function renderUnits(body: any, item: RegistryItem) {
@@ -108,6 +130,7 @@ export function uiAddressEditor(context: iD.Context) {
         if (!_selection || !_item) return;
         renderHeader(_selection);
         const body = _selection.selectAll('.body').data([0]).join('div').attr('class', 'body address-editor');
+        renderWarnings(body, _item);
         renderOwners(body, _item);
         renderUnits(body, _item);
     }
