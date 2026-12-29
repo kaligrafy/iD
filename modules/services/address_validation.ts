@@ -26,6 +26,7 @@ import {
     type UnitPosition
 } from '../core/registry_moves';
 import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
+import { createRegistryWarnings, type RegistryWarnings } from '../core/registry_warnings';
 import type { Lot, RegistryTile } from '../core/registry_types';
 import { geoExtent, geoRawMercator, geoSphericalDistance, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
@@ -100,8 +101,14 @@ export interface AddressValidation {
     /** Save the moved points, after the save already started. Rejects, all of them staying pending, when the API refuses
      * or does not answer. Without any, sends nothing. */
     save(): Promise<void>;
+    /** Where a unit is now, undefined when it is not loaded */
+    unitLoc(id: string): Vec2 | undefined;
+    /** Where an RQA point is now, by the first of its ids, undefined when it is not loaded */
+    rqaLoc(id: string): Vec2 | undefined;
     /** Active sector and its units to align */
     sector: RegistrySector;
+    /** Addresses to check in the active sector */
+    warnings: RegistryWarnings;
     /** Call the handler each time something above changes */
     onChange(handler: () => void): void;
 }
@@ -152,6 +159,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _unitMoves = createRegistryMoves<UnitPosition>();
     const _rqaMoves = createRegistryMoves<RqaPosition>();
     const _sector = createRegistrySector(api, _unitMoves.position);
+    const _warnings = createRegistryWarnings(api);
     let _hasLots: boolean | null = null;
     let _formerYear: number | null = null;
     let _error: string | null = null;
@@ -164,6 +172,11 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         for (const handler of _handlers) handler();
     }
 
+    function loadWarnings() {
+        const sector = _sector.current();
+        if (sector) _warnings.load(sector);
+    }
+
     function onStatus() {
         if (api.status() === 'connected') {
             // The tiles lost with the connection are asked for again at once
@@ -171,6 +184,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
                 if (typeof state === 'object') _tiles.delete(id);
             }
             _error = null;
+            if (!_warnings.list()) loadWarnings();
         }
         tellChange();
     }
@@ -307,7 +321,11 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     return {
         init() {
             api.onStatus(onStatus);
-            _sector.onChange(tellChange);
+            _sector.onChange(() => {
+                loadWarnings();
+                tellChange();
+            });
+            _warnings.onChange(tellChange);
             api.init();
         },
 
@@ -392,7 +410,10 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             return save;
         },
 
+        unitLoc: (id) => _unitMoves.position(id)?.loc,
+        rqaLoc: (id) => _rqaMoves.position(id)?.loc,
         sector: _sector,
+        warnings: _warnings,
 
         onChange(handler) {
             _handlers.push(handler);

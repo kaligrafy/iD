@@ -19,6 +19,7 @@ import {
     fakeProjection,
     fakeRqaPoint,
     fakeUnit,
+    fakeWarning,
     metersFrom
 } from '../../fake_address_api';
 
@@ -130,6 +131,44 @@ describe('svg/address_validation', () => {
             await drawContent({ lots: [fakeLot()], units: [fakeUnit(unit)] });
             expect(all('path.registry-door').map((path) => path.getAttribute('d'))).toEqual(expected);
         });
+    });
+
+    describe('line between an address in the lot of another number and its unit', () => {
+        const BESIDE = metersFrom(FAKE_LOC, 20, 0);
+        const drawn = [`M${projection(BESIDE)}L${projection(FAKE_LOC)}`];
+
+        it.each([
+            { description: 'is drawn', address: BESIDE, atZoom: 18, expected: drawn },
+            { description: 'is not drawn from farther', address: BESIDE, atZoom: 17, expected: [] },
+            { description: 'is not drawn once they are in the same lot', address: FAKE_LOC, atZoom: 18, expected: [] }
+        ])('$description', async ({ address, atZoom, expected }) => {
+            zoom.mockReturnValue(atZoom);
+            vi.spyOn(api.service.warnings, 'list').mockReturnValue([fakeWarning({ loc: address })]);
+            await drawContent({
+                lots: [fakeLot(), fakeLot({ number: '2', loc: BESIDE })],
+                units: [fakeUnit()],
+                rqaPoints: [fakeRqaPoint({ loc: address })]
+            });
+            expect(all('path.registry-warning').map((path) => path.getAttribute('d'))).toEqual(expected);
+            expect(all('path.registry-warning').every((path) => path.hasAttribute('stroke-dasharray'))).toBe(true);
+        });
+    });
+
+    it('highlights the addresses to check of the view which are not settled, at any zoom', async () => {
+        const [beside, outside] = [20, 5000].map((east) => metersFrom(FAKE_LOC, east, 0));
+        zoom.mockReturnValue(17);
+        vi.spyOn(api.service.warnings, 'list').mockReturnValue([
+            fakeWarning({ ids: ['x'], loc: beside }),
+            fakeWarning({ ids: ['y'], loc: outside }),
+            fakeWarning({ ids: ['settled'], loc: FAKE_LOC })
+        ]);
+        await drawContent({ lots: [fakeLot(), fakeLot({ number: '2', loc: beside })], units: [fakeUnit()] });
+        const [highlight, ...others] = all('path.registry-to-check');
+        expect(others).toEqual([]);
+        const [x, y] = projection(beside);
+        expect(highlight.getAttribute('d')!.match(/M/g)).toHaveLength(1);
+        const [left, top] = highlight.getAttribute('d')!.match(/-?[\d.]+/g)!.map(Number);
+        expect([left + 19, top]).toEqual([expect.closeTo(x, 6), expect.closeTo(y, 6)]);
     });
 
     it('draws the lots, those which no longer exist dashed, with their owners', async () => {

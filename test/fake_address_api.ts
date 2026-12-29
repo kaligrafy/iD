@@ -1,5 +1,5 @@
 import { createAddressApi, setAddressApiUrl, type ApiSocket } from '../modules/core/address_api';
-import type { Lot, RegistryTile, RegistryUnit, RqaPoint, Sector } from '../modules/core/registry_types';
+import type { Lot, RegistryTile, RegistryUnit, RqaPoint, Sector, Warning } from '../modules/core/registry_types';
 import { geoExtent, geoMetersToLat, geoMetersToLon, geoRawMercator, geoZoomToScale } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
 import { createAddressValidation } from '../modules/services/address_validation';
@@ -148,6 +148,20 @@ export function fakeRqaPoint({ loc = FAKE_LOC, ...properties }: Partial<RqaPoint
     };
 }
 
+/** Warning about the RQA address of `fakeRqaPoint`, for `fakeUnit`, with these properties replaced */
+export function fakeWarning({ loc = FAKE_LOC, ...properties }: Partial<Warning> & { loc?: Vec2 } = {}): Warning {
+    return {
+        kind: 'other_lot',
+        source: 'rqa',
+        ids: ['rqa-1'],
+        lon: loc[0],
+        lat: loc[1],
+        text: '12 Rue A',
+        unitId: 'unit-1',
+        ...properties
+    };
+}
+
 /** Square lot of 20 m around `FAKE_LOC` or this location, with these properties replaced */
 export function fakeLot(
     { loc = FAKE_LOC, size = 20, ...properties }: Partial<Lot> & { loc?: Vec2; size?: number } = {}
@@ -189,12 +203,19 @@ export function fakeSector({ loc = FAKE_LOC, ...properties }: Partial<Sector> & 
     };
 }
 
-/** Make the API answer the tiles with this content, the sectors with this one, and `null` to its other events */
-export function answerTiles(socket: FakeSocket, content: Partial<RegistryTile>, sector: Sector | null = null) {
+/** Make the API answer the tiles with this content, the sectors with this one and its warnings, and `null` to its other
+ * events */
+export function answerTiles(
+    socket: FakeSocket,
+    content: Partial<RegistryTile>,
+    sector: Sector | null = null,
+    warnings: Warning[] = []
+) {
     const results: Record<string, (arg: any) => unknown> = {
         'propertyRegistry.tile': ({ bounds }) => tileOf(content, bounds),
         'propertyRegistry.sectorAt': () => sector,
-        'propertyRegistry.sector': () => sector
+        'propertyRegistry.sector': () => sector,
+        'propertyRegistry.warnings': () => warnings
     };
     socket.answer = (event, arg) => ({ status: 'ok', result: results[event]?.(arg) ?? null });
 }

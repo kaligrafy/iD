@@ -269,13 +269,21 @@
                 "several_places": "The points of this lot are at several places: drag them one by one."
             },
             "sector": "Sector",
-            "sector_done": "All the points of {sector} are aligned.",
+            "sector_done": "All the points of {sector} are aligned, and its addresses to check are settled. The other checks are still to come.",
+            "checks_loading": "The addresses of {sector} to check are not received yet.",
             "no_sector": "No municipality of Quebec here.",
             "remaining": "{count} to align",
+            "to_check": "{count} to check",
+            "to_check_title": "Go to the next address to check, highlighted in blue on the map",
             "save_points": "Save the points ({count})",
             "save_points_title": "Save in the property registry only, nothing is sent to OSM ({shortcut})",
             "panel_title": "Property registry",
             "owners": "Owners of the lot ({year})",
+            "warning": {
+                "other_lot": "{address} ({source}) is in the lot of another number.",
+                "check": "Checked, keep as is",
+                "check_failed": "The check is not saved: {error}"
+            },
             "unit": {
                 "no_address": "Without address",
                 "position": "Point",

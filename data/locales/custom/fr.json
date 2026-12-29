@@ -269,13 +269,21 @@
                 "several_places": "Les points de ce lot sont à plusieurs endroits: les glisser un par un."
             },
             "sector": "Secteur",
-            "sector_done": "Tous les points de {sector} sont alignés.",
+            "sector_done": "Tous les points de {sector} sont alignés, et ses adresses à vérifier sont réglées. Les autres vérifications restent à venir.",
+            "checks_loading": "Les adresses à vérifier de {sector} ne sont pas encore reçues.",
             "no_sector": "Aucune municipalité du Québec ici.",
             "remaining": "{count} à aligner",
+            "to_check": "{count} à vérifier",
+            "to_check_title": "Aller à la prochaine adresse à vérifier, surlignée en bleu sur la carte",
             "save_points": "Enregistrer les points ({count})",
             "save_points_title": "Enregistrer dans le rôle foncier seulement, rien n’est envoyé à OSM ({shortcut})",
             "panel_title": "Rôle foncier",
             "owners": "Proprios du lot ({year})",
+            "warning": {
+                "other_lot": "{address} ({source}) est dans le lot d’un autre numéro.",
+                "check": "Vérifié, garder tel quel",
+                "check_failed": "La vérification n’est pas enregistrée: {error}"
+            },
             "unit": {
                 "no_address": "Sans adresse",
                 "position": "Point",
