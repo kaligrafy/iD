@@ -1,7 +1,7 @@
 import { select as d3_select } from 'd3-selection';
 import type { MockInstance } from 'vitest';
 
-import { actionDeleteNode } from '../../../modules/actions';
+import { actionChangeTags, actionDeleteNode } from '../../../modules/actions';
 import { setAddressApiUrl } from '../../../modules/core/address_api';
 import type { RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
@@ -11,6 +11,7 @@ import { services } from '../../../modules/services';
 import type { RegistryItem } from '../../../modules/services/address_validation';
 import { svgAddressValidation } from '../../../modules/svg/address_validation';
 import { svgTouch } from '../../../modules/svg/touch';
+import { addressMap } from '../../address_map';
 import {
     answerTiles,
     connectedAddressValidation,
@@ -27,6 +28,8 @@ import {
 
 describe('svg/address_validation', () => {
     const projection = fakeProjection(FAKE_LOC, 18);
+    /** 2 m at this zoom */
+    const INNER_RADIUS = 4.78;
     let context: iD.Context;
     let surface: d3.Selection<SVGSVGElement>;
     let layer: ReturnType<typeof svgAddressValidation>;
@@ -40,6 +43,20 @@ describe('svg/address_validation', () => {
     /** Number of circles of the paths of this class */
     const circles = (className: string) => all(`path.${className}`)
         .reduce((count, path) => count + path.getAttribute('d')!.split('M').length - 1, 0);
+    /** Radius of the inside and of the outside of the first circle of a path of this class */
+    const edges = (className: string) => {
+        const [path] = all(`path.${className}`);
+        const [left] = path.getAttribute('d')!.match(/-?[\d.]+/g)!.map(Number);
+        const radius = projection(FAKE_LOC)[0] - left;
+        const halfWidth = Number(path.getAttribute('stroke-width')) / 2;
+        return [radius - halfWidth, radius + halfWidth];
+    };
+    /** The same for the ring of an OSM address */
+    const osmEdges = (id: string) => {
+        const [ring] = all(`.osm-address.${id}`);
+        const [radius, width] = ['r', 'stroke-width'].map((name) => Number(ring.getAttribute(name)));
+        return [radius - width / 2, radius + width / 2];
+    };
     /** Lines of each text of this class */
     const textsOf = (className: string) => all(`text.${className}`)
         .map((text) => [...text.querySelectorAll('tspan')].map((line) => line.textContent));
@@ -82,7 +99,7 @@ describe('svg/address_validation', () => {
                 fakeUnit({ id: 'a', loc: metersFrom(FAKE_LOC, 10, 0) }),
                 fakeUnit({ id: 'b', loc: metersFrom(FAKE_LOC, 20, 0), aligned: false, builtYear: 2020 }),
                 fakeUnit({ id: 'c', loc: metersFrom(FAKE_LOC, 30, 0), flats: 2, approximate: true }),
-                fakeUnit({ id: 'd', loc: metersFrom(FAKE_LOC, 40, 0), aligned: true, builtYear: 2019 })
+                fakeUnit({ id: 'd', loc: metersFrom(FAKE_LOC, 40, 0), aligned: true, flats: 6, builtYear: 2019 })
             ],
             rqaPoints: [
                 fakeRqaPoint(),
@@ -92,12 +109,88 @@ describe('svg/address_validation', () => {
         });
         expect(all('path.registry-to-align').map((path) => path.getAttribute('stroke')).sort()).toEqual(['#00FFF0', '#1FBCFF']);
         expect(circles('registry-to-align')).toBe(3);
-        expect(all('path.registry-aligned').map((path) => path.getAttribute('fill'))).toEqual(['#1FBCFF']);
+        expect(all('path.registry-aligned').map((path) => ['stroke', 'fill'].map((name) => path.getAttribute(name))))
+            .toEqual([['#FF1226', 'none']]);
         expect(circles('registry-aligned')).toBe(1);
         expect(circles('registry-recent')).toBe(1);
         expect(circles('registry-approximate')).toBe(1);
         expect(all('path.rqa-point')).toHaveLength(2);
         expect(circles('rqa-point')).toBe(3);
+    });
+
+    it.each([
+        { description: 'aligned units', aligned: true, className: 'registry-aligned', width: 3 },
+        { description: 'units to align', aligned: false, className: 'registry-to-align', width: 4 }
+    ])('draws the ring of $description around the one of their OSM address, with a space between them', async ({ aligned, className, width }) => {
+        context.history().merge([new osmNode({ id: 'n1', loc: FAKE_LOC, tags: { 'addr:housenumber': '12' } })]);
+        await drawContent({ units: [fakeUnit({ aligned })] });
+        const [inside, ...others] = [...osmEdges('n1'), ...edges(className)];
+        expect(inside).toBeCloseTo(INNER_RADIUS, 1);
+        expect(others).toEqual([2, 3, 3 + width].map((edge) => expect.closeTo(inside + edge, 6)));
+    });
+
+    it.each([
+        { atZoom: 16, middle: 2, osmWidth: 2, space: 1, unitWidth: 3 },
+        { atZoom: 19, middle: 9.6, osmWidth: 2, space: 1.4, unitWidth: 3 },
+        { atZoom: 21, middle: 38.3, osmWidth: 5.7, space: 5.7, unitWidth: 7.7 },
+        { atZoom: 22, middle: 76.5, osmWidth: 11.5, space: 11.5, unitWidth: 15.3 },
+        { atZoom: 23, middle: 76.5, osmWidth: 11.5, space: 11.5, unitWidth: 15.3 }
+    ])('sizes the rings in metres, with a minimum in pixels, and as at zoom 22 from closer: zoom $atZoom', async ({ atZoom, middle, osmWidth, space, unitWidth }) => {
+        context.history().merge([new osmNode({ id: 'n1', loc: FAKE_LOC, tags: { 'addr:housenumber': '12' } })]);
+        layer = svgAddressValidation(fakeProjection(FAKE_LOC, atZoom), context, dispatch);
+        zoom.mockReturnValue(atZoom);
+        await drawContent({ units: [fakeUnit({ aligned: true })] });
+        const [inside, outside] = osmEdges('n1');
+        const [unitInside, unitOutside] = edges('registry-aligned');
+        expect([inside, outside - inside, unitInside - outside, unitOutside - unitInside])
+            .toEqual([middle, osmWidth, space, unitWidth].map((size) => expect.closeTo(size, 1)));
+    });
+
+    it.each<{ description: string; units?: RegistryUnit[]; door?: Vec2; expected: number }>([
+        { description: 'away from the units and the OSM addresses', units: [fakeUnit({ loc: metersFrom(FAKE_LOC, 10, 0) })], expected: 1 },
+        { description: 'not on units, whose texts name it', units: [fakeUnit()], expected: 0 },
+        { description: 'not on an OSM address', door: FAKE_LOC, expected: 0 }
+    ])('draws the dot of an RQA point $description', async ({ units = [], door = metersFrom(FAKE_LOC, 20, 0), expected }) => {
+        context.history().merge([new osmNode({ id: 'n1', loc: door, tags: { 'addr:housenumber': '12' } })]);
+        await drawContent({ units, rqaPoints: [fakeRqaPoint()] });
+        expect(circles('rqa-point')).toBe(expected);
+    });
+
+    describe('OSM addresses', () => {
+        const halos = () => all('.osm-address').map((circle) => circle.classList[1]).sort();
+
+        beforeEach(() => {
+            const tagsOfNodes: Tags[] = [
+                { 'addr:housenumber': '12', 'addr:street': 'Rue A' },
+                { entrance: 'main', 'addr:housenumber': '14', 'addr:street': 'Rue A' },
+                { entrance: 'yes' },
+                { shop: 'bakery', 'addr:housenumber': '16', 'addr:street': 'Rue A' }
+            ];
+            context.history().merge(tagsOfNodes.map((tags, i) => new osmNode({ id: `n${i + 1}`, loc: metersFrom(FAKE_LOC, i * 20, 0), tags })));
+        });
+
+        it('have a ring, not the doors without address nor the shops', async () => {
+            await drawContent({});
+            expect(halos()).toEqual(['n1', 'n2']);
+        });
+
+        it.each<{ description: string; content: Partial<RegistryTile>; expected: string[] }>([
+            { description: 'alone', content: {}, expected: ['12 Rue A · OSM', '14 Rue A · OSM'] },
+            { description: 'on units with the same address', content: { units: [fakeUnit()] }, expected: ['14 Rue A · OSM'] },
+            { description: 'on an RQA point with the same address', content: { rqaPoints: [fakeRqaPoint()] }, expected: ['14 Rue A · OSM'] }
+        ])('are written once: $description', async ({ content, expected }) => {
+            await drawContent(content);
+            expect(textsOf('osm-labels').flat().sort()).toEqual(expected);
+        });
+
+        it.each([
+            { description: 'number', address: '10 Rue A' },
+            { description: 'street', address: '12 Rue B' }
+        ])('are written with the units there, first, when they have another $description', async ({ address }) => {
+            await drawContent({ units: [fakeUnit({ addresses: [fakeAddress(address)] })] });
+            expect(textsOf('registry-labels')[0].slice(0, 2)).toEqual(['12 Rue A · OSM', `${address} · PR RQA`]);
+            expect(textsOf('osm-labels')).toEqual([['14 Rue A · OSM']]);
+        });
     });
 
     it('draws several units at the same place once, with their number', async () => {
@@ -170,7 +263,8 @@ describe('svg/address_validation', () => {
         const [x, y] = projection(beside);
         expect(highlight.getAttribute('d')!.match(/M/g)).toHaveLength(1);
         const [left, top] = highlight.getAttribute('d')!.match(/-?[\d.]+/g)!.map(Number);
-        expect([left + 19, top]).toEqual([expect.closeTo(x, 6), expect.closeTo(y, 6)]);
+        expect(left).toBeLessThan(x);
+        expect(top).toBeCloseTo(y, 6);
     });
 
     it('draws the lots, those which no longer exist dashed, with their owners', async () => {
@@ -197,6 +291,15 @@ describe('svg/address_validation', () => {
         const texts = textsOf('registry-labels');
         expect(texts.length).toBeLessThan(201);
         expect(texts).toContainEqual(expect.arrayContaining(['12 Rue A · PR RQA']));
+    });
+
+    it('writes the texts farther when they would hide the rings of the neighbours', async () => {
+        // Row of houses in a diagonal, by their distances in pixels
+        const locs = [0, 1, 2].map((i) => projection.invert([300 + 13 * i, 300 + 29 * i]));
+        await drawContent({ units: locs.map((loc, i) => fakeUnit({ id: `${i}`, loc, aligned: true, addresses: [fakeAddress(`${i} Rue A`)] })) });
+        expect(textsOf('registry-labels').map(([address]) => address)).toEqual(['0 Rue A · PR RQA', '1 Rue A · PR RQA', '2 Rue A · PR RQA']);
+        const middle = all('text.registry-labels')[1];
+        expect(Number(middle.querySelector('tspan')!.getAttribute('x'))).toBeCloseTo(313 + INNER_RADIUS + 6 + 17, 1);
     });
 
     it('writes the owners at the center of their lot', async () => {
@@ -328,6 +431,38 @@ describe('svg/address_validation', () => {
         expect(circles('registry-to-align')).toBe(0);
         expect(circles('registry-aligned')).toBe(1);
         expect(api.socket.requests).toEqual([]);
+    });
+
+    describe('in the map of iD', () => {
+        const DOOR = metersFrom(FAKE_LOC, 15, 0);
+        let map: Awaited<ReturnType<typeof addressMap>>;
+        const isHidden = () => map.container.select('g.point.n1').classed('under-ring');
+        const osmTexts = () => map.container.selectAll('.osm-labels').nodes().map((text: Element) => text.textContent);
+
+        beforeEach(async () => {
+            map = await addressMap({ lots: [fakeLot()], units: [fakeUnit()] });
+            map.addNode(DOOR, { 'addr:housenumber': '14' }, 'n1');
+            map.addNode(metersFrom(FAKE_LOC, -15, 0), { amenity: 'bench' }, 'n2');
+            map.redraw();
+        });
+
+        afterEach(() => { map.remove(); });
+
+        it('the marker of iD is hidden under the ring of an OSM address, only while the ring is there', () => {
+            expect(isHidden()).toBe(true);
+            expect(map.container.select('g.point.n2').classed('under-ring')).toBe(false);
+            map.context.layers().layer('address-validation').enabled(false);
+            map.redraw();
+            expect(isHidden()).toBe(false);
+        });
+
+        it('the OSM addresses are the ones as edited', () => {
+            expect(osmTexts()).toEqual(['14 · OSM']);
+            map.context.perform(actionChangeTags('n1', { 'addr:housenumber': '16' }), 'change');
+            expect(osmTexts()).toEqual(['16 · OSM']);
+            map.context.undo();
+            expect(osmTexts()).toEqual(['14 · OSM']);
+        });
     });
 
     it('leaves out what is outside of the view', async () => {

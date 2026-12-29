@@ -15,21 +15,38 @@ const MAX_OWNERS = 3;
 export const LOT = { stroke: '#c69ace', strokeWidth: 2 };
 export const GONE_LOT = { ...LOT, dash: '6,4' };
 
-/** The rings are what is left to do: an aligned unit is only a dot */
-export const TO_ALIGN = { radius: 10, strokeWidth: 4 };
-export const ALIGNED = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opacity: 0.5 };
-export const APPROXIMATE = { radius: 11.5, stroke: '#ffb0b1', strokeWidth: 3 };
+/**
+ * Radius of the open middle of the rings, where the imagery and the door are visible. As the widths of the rings, it is
+ * a distance on the ground, but at least these pixels, and at most what it is at this zoom.
+ */
+export const INNER_RADIUS = { meters: 2, minPixels: 2, maxZoom: 22 };
+/** Width of the empty space between the ring of an OSM address and the one of the units */
+export const RINGS_SPACE = { meters: 0.3, minPixels: 1 };
+/** Rings around a point, with their widths. The first one is around the open middle, the next two around this space, and
+ * the others are at this distance in pixels (`gap`) from the thickest one of the units. */
+export const RINGS = {
+    /** Address of OSM, instead of the marker of iD */
+    osmAddress: { meters: 0.3, minPixels: 2, stroke: '#ffffff', opacity: 0.6 },
+    /** Units, with the color of their number of flats: the thick ones are what is left to do */
+    aligned: { meters: 0.4, minPixels: 3, opacity: 1 },
+    toAlign: { meters: 0.8, minPixels: 4, opacity: 1 },
+    approximate: { gap: -2, meters: 0.3, minPixels: 3, stroke: '#ffb0b1' },
+    /** Building maybe missing from the imagery */
+    recent: { gap: 2, meters: 0.2, minPixels: 2, stroke: '#FFFF00', dash: '4,3' },
+    selected: { gap: 1.5, meters: 0.3, minPixels: 3, stroke: '#ffffff' },
+    /** Address to check: the color of the entities highlighted by iD (20_map.css) */
+    toCheck: { gap: 4, meters: 0.6, minPixels: 6, stroke: '#7092ff', opacity: 0.95 }
+};
+export type RingName = keyof typeof RINGS;
+export const MIN_RECENT_YEAR = 2020;
+/** Distances between the rings of a point and its texts: the second one when the rings of the neighbours are there,
+ * e.g. in a row of houses */
+export const TEXT_MARGINS = { near: 4, far: 17 };
 /** Line between a unit and its door elsewhere in the lot */
 export const DOOR_LINK = { stroke: '#ffffff', strokeWidth: 2, opacity: 0.8 };
 /** Line between an address to check and its unit */
 export const WARNING_LINK = { stroke: '#ff8c00', strokeWidth: 3, dash: '3,4' };
-/** Ring around an address to check: the color of the entities highlighted by iD (20_map.css) */
-export const TO_CHECK = { radius: 19, stroke: '#7092ff', strokeWidth: 6, opacity: 0.95 };
-/** Building maybe missing from the imagery */
-export const RECENT = { radius: 15, stroke: '#FFFF00', strokeWidth: 2, dash: '4,3' };
-export const MIN_RECENT_YEAR = 2020;
 export const RQA_POINT = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opacity: 0.5 };
-export const SELECTED = { radius: 15, stroke: '#ffffff', strokeWidth: 3 };
 /** Disc under the number of units at the same place */
 export const COUNT = { radius: 8, fill: '#000000' };
 
@@ -52,6 +69,37 @@ const RQA_COLORS: Record<string, string> = {
 
 /** Use code of the dwellings (CUBF): not written, most of the units have it */
 const DWELLING_USE = 1000;
+
+/** Ring on the map, in pixels: the radius is the one of the center of its line */
+export interface PlacedRing {
+    radius: number;
+    strokeWidth: number;
+    outerRadius: number;
+}
+
+/** Place each ring around the previous ones, at this scale */
+export function placeRings(pixelsPerMeter: number): Record<RingName, PlacedRing> {
+    const pixels = ({ meters, minPixels }: { meters: number; minPixels: number }) => Math.max(minPixels, meters * pixelsPerMeter);
+    const ringAround = (innerRadius: number, name: RingName): PlacedRing => {
+        const strokeWidth = pixels(RINGS[name]);
+        return { radius: innerRadius + strokeWidth / 2, strokeWidth, outerRadius: innerRadius + strokeWidth };
+    };
+    const osmAddress = ringAround(pixels(INNER_RADIUS), 'osmAddress');
+    const spaceRadius = osmAddress.outerRadius + pixels(RINGS_SPACE);
+    const toAlign = ringAround(spaceRadius, 'toAlign');
+    const ringOutside = (name: 'approximate' | 'recent' | 'selected' | 'toCheck') => (
+        ringAround(toAlign.outerRadius + RINGS[name].gap, name)
+    );
+    return {
+        osmAddress,
+        aligned: ringAround(spaceRadius, 'aligned'),
+        toAlign,
+        approximate: ringOutside('approximate'),
+        recent: ringOutside('recent'),
+        selected: ringOutside('selected'),
+        toCheck: ringOutside('toCheck')
+    };
+}
 
 /** Color of a unit with this number of flats */
 export function unitColor(flats: number | null): string {

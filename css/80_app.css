@@ -7276,6 +7276,18 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     font-style: italic;
     font-weight: normal;
 }
+/* Rings of the OSM addresses, with the colors of iD for its points (20_map.css) */
+.layer-osm .under-ring {
+    visibility: hidden;
+}
+.osm-address:is(.hover, .selected) {
+    stroke: #f6634f;
+    opacity: 1;
+}
+.osm-address.highlighted {
+    stroke: #7092ff;
+    opacity: 1;
+}
 .address-validation-container .address-api-url {
     display: block;
     width: 100%;
