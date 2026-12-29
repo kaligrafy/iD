@@ -153,6 +153,61 @@ describe('svg/address_validation', () => {
         expect(circles('rqa-point')).toBe(expected);
     });
 
+    describe('an RQA point in the lot of units', () => {
+        // Far enough for all the texts to be written
+        const BESIDE = metersFrom(FAKE_LOC, 0, -30);
+        const NEXT = metersFrom(FAKE_LOC, 80, 0);
+        const lots = [fakeLot({ size: 80 }), fakeLot({ number: '2', loc: NEXT, size: 80 })];
+        const other = fakeRqaPoint({ ids: ['rqa-2'], loc: metersFrom(FAKE_LOC, 0, 30), civic: '14', address: fakeAddress('14 Rue A') });
+
+        it.each<{ description: string; content?: Partial<RegistryTile>; expected: string[] }>([
+            { description: 'is not drawn when their texts name it', expected: [] },
+            {
+                description: 'is not drawn either with another one in the next lot',
+                content: { rqaPoints: [fakeRqaPoint({ loc: BESIDE }), { ...other, lon: NEXT[0], lat: NEXT[1] }] },
+                expected: ['14 Rue A · PR RQA']
+            },
+            {
+                description: 'is drawn with another one in the lot',
+                content: { rqaPoints: [fakeRqaPoint({ loc: BESIDE }), other] },
+                expected: ['12 Rue A · PR RQA', '14 Rue A · PR RQA']
+            },
+            {
+                description: 'is drawn when it has another address',
+                content: { rqaPoints: [{ ...other, civic: '12', address: fakeAddress('12 Rue B') }] },
+                expected: ['12 Rue B · PR RQA']
+            },
+            {
+                description: 'is drawn when their texts do not give the RQA as a source',
+                content: {
+                    units: [fakeUnit({ addresses: [fakeAddress('12 Rue A', { sources: ['PR'] })] })],
+                    rqaPoints: [fakeRqaPoint({ loc: BESIDE, address: fakeAddress('12 Rue A', { sources: ['RQA'] }) })]
+                },
+                expected: ['12 Rue A · RQA']
+            },
+            {
+                description: 'is drawn in the lot of their neighbours',
+                content: { rqaPoints: [fakeRqaPoint({ loc: NEXT })] },
+                expected: ['12 Rue A · PR RQA']
+            }
+        ])('$description', async ({ content, expected }) => {
+            await drawContent({
+                lots,
+                units: [fakeUnit()],
+                rqaPoints: [fakeRqaPoint({ loc: BESIDE })],
+                ...content
+            });
+            expect(circles('rqa-point')).toBe(expected.length);
+            expect(textsOf('rqa-labels').flat().sort()).toEqual(expected);
+        });
+
+        it('does not take the mouse when it is not drawn', async () => {
+            await drawContent({ lots, units: [fakeUnit()], rqaPoints: [fakeRqaPoint({ loc: BESIDE })] });
+            expect(all('.layer-touch.registry-units .target')).toHaveLength(1);
+            expect(all('.layer-touch.rqa-points .target')).toEqual([]);
+        });
+    });
+
     describe('OSM addresses', () => {
         const halos = () => all('.osm-address').map((circle) => circle.classList[1]).sort();
 
@@ -413,7 +468,7 @@ describe('svg/address_validation', () => {
     });
 
     it('has no text below zoom 18', async () => {
-        await drawContent({ lots: [fakeLot({ size: 40 })], units: ['a', 'b'].map((id) => fakeUnit({ id })), rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 0, 15) })] });
+        await drawContent({ lots: [fakeLot({ size: 40 })], units: ['a', 'b'].map((id) => fakeUnit({ id })), rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 0, 15), address: fakeAddress('12 Rue B') })] });
         expect(all('text').map((text) => text.getAttribute('class')).sort())
             .toEqual(['registry-count', 'registry-labels', 'registry-owners', 'rqa-labels']);
         zoom.mockReturnValue(17.9);
@@ -438,13 +493,13 @@ describe('svg/address_validation', () => {
             expect(groups.indexOf('registry-units')).toBeLessThan(groups.indexOf('points'));
         });
 
-        it('are also on the RQA point of units, when it is elsewhere', async () => {
+        it('are also on the RQA point of units, when it is drawn elsewhere', async () => {
             const [beside, next] = [5, 20].map((east) => metersFrom(FAKE_LOC, east, 0));
             await drawContent({
                 lots: [fakeLot(), fakeLot({ number: '2', loc: next })],
                 units: [fakeUnit({ id: 'a' }), fakeUnit({ id: 'b', loc: next, civic: '14' })],
                 rqaPoints: [
-                    fakeRqaPoint({ ids: ['x'], loc: beside }),
+                    fakeRqaPoint({ ids: ['x'], loc: beside, address: fakeAddress('12 Rue B') }),
                     fakeRqaPoint({ ids: ['y'], loc: next, civic: '14' }),
                     fakeRqaPoint({ ids: ['other'], loc: metersFrom(next, 0, 5), civic: '16' })
                 ]

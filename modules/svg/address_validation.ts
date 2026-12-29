@@ -506,7 +506,8 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         drawTouchLayer('registry-units', places.map(itemOf));
         drawTouchLayer('rqa-points', places.flatMap((place) => {
             const [point] = getService()!.rqaPointsOf(place.members);
-            return point && !isSamePoint(point.loc, place.loc) ? [Object.assign(itemOf(place), { loc: point.loc })] : [];
+            const isDrawn = point && !isSamePoint(point.loc, place.loc) && !getService()!.isRepeated(point);
+            return isDrawn ? [Object.assign(itemOf(place), { loc: point.loc })] : [];
         }));
     }
 
@@ -552,7 +553,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const lots = service.lots(extent);
         const places = placesOf(service.units(extent), ({ loc }) => loc);
         const units = places.filter(isLeft);
-        const rqa = placesOf(service.rqaPoints(extent), ({ loc }) => loc).filter(isLeft);
+        const rqa = placesOf(service.rqaPoints(extent).filter((point) => !service.isRepeated(point)), ({ loc }) => loc).filter(isLeft);
         const osm = doorsIn(context, extent).filter(({ tags }) => tags['addr:housenumber']).filter(isLeft);
         const ringed = new Set([...units, ...osm].map(({ loc }) => keyOf(loc)));
         /** Whether the texts and the links are there: they would hide where a point is dragged */
