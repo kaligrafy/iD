@@ -70,6 +70,8 @@ export interface AddressApi {
     /** Connect to the stored address, and again when it changes before any connection. Once connected, the address is
      * kept until the page is loaded again: the data loaded, moves to save included, are those of this API. */
     init(): void;
+    /** Address in use, null without */
+    url(): string | null;
     /** Whether the stored address changed since the connection */
     needsReload(): boolean;
     status(): AddressApiStatus;
@@ -159,6 +161,7 @@ export function createAddressApi(
             connectToStoredUrl();
         },
 
+        url: () => _url,
         needsReload: () => _wasConnected && getAddressApiUrl() !== _url,
         status: () => _status,
 

@@ -251,11 +251,12 @@
             "refused": "Refused: {url} is not an address of this computer (localhost or 127.0.0.1).",
             "connecting": "Connecting to the address API…",
             "unreachable": "The address API does not answer. Start it in address_integrator (yarn start:api). If it is started, the origin of this page is missing from its API_ALLOWED_ORIGINS.",
-            "reload": "Reload the page to use this address. The moved points not saved yet are lost then.",
+            "reload": "Reload the page to use this address. The moved points not saved yet are kept for the former one.",
             "show_layer": "Show the lots and points",
             "load_failed": "The data is not loaded: {error}",
             "no_lots": "Without cadastre in the database of the API, Shift+click does not place the points.",
             "move_annotation": "Move a property registry point",
+            "restore_annotation": "Put back the points moved before the page was loaded again",
             "separate": {
                 "title": "Separate from the registry",
                 "description": "Move this node and its property registry point one without the other.",
