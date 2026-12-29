@@ -1,6 +1,7 @@
 import { select as d3_select } from 'd3-selection';
 import type { MockInstance } from 'vitest';
 
+import { actionDeleteNode } from '../../../modules/actions';
 import { setAddressApiUrl } from '../../../modules/core/address_api';
 import type { RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
@@ -14,6 +15,7 @@ import {
     answerTiles,
     connectedAddressValidation,
     FAKE_LOC,
+    fakeAddress,
     fakeLot,
     fakeOsmConnection,
     fakeProjection,
@@ -110,7 +112,7 @@ describe('svg/address_validation', () => {
         expect(all('path.registry-to-align')[0].getAttribute('stroke')).toBe('#FFC400');
         expect(circles('registry-aligned')).toBe(0);
         expect(textsOf('registry-count')).toEqual([['3']]);
-        expect(textsOf('registry-labels')).toEqual([['12 Rue A']]);
+        expect(textsOf('registry-labels')).toEqual([['12 Rue A · PR RQA']]);
     });
 
     describe('line between a unit and its door', () => {
@@ -189,12 +191,12 @@ describe('svg/address_validation', () => {
         const around = Array.from({ length: 200 }, (_, i) => fakeUnit({
             id: `a${i}`,
             loc: metersFrom(FAKE_LOC, (i % 20) - 10, Math.floor(i / 20) - 5.3),
-            addresses: ['14 Rue A']
+            addresses: [fakeAddress('14 Rue A')]
         }));
         await drawContent({ units: [...around, fakeUnit({ id: 'z' })] });
         const texts = textsOf('registry-labels');
         expect(texts.length).toBeLessThan(201);
-        expect(texts).toContainEqual(expect.arrayContaining(['12 Rue A']));
+        expect(texts).toContainEqual(expect.arrayContaining(['12 Rue A · PR RQA']));
     });
 
     it('writes the owners at the center of their lot', async () => {
@@ -216,12 +218,31 @@ describe('svg/address_validation', () => {
     });
 
     it('writes the RQA addresses of a place under it', async () => {
-        await drawContent({ rqaPoints: ['14 Rue A', '12 Rue A', '100 Rue A'].map((text) => fakeRqaPoint({ ids: [text], text })) });
-        expect(textsOf('rqa-labels')).toEqual([['12 Rue A', '14 Rue A', '100 Rue A']]);
+        await drawContent({ rqaPoints: ['14 Rue A', '12 Rue A', '100 Rue A'].map((text) => fakeRqaPoint({ ids: [text], address: fakeAddress(text) })) });
+        expect(textsOf('rqa-labels')).toEqual([['12 Rue A · PR RQA', '14 Rue A · PR RQA', '100 Rue A · PR RQA']]);
+    });
+
+    it('writes the RQA addresses which are not already the ones of the units at their point', async () => {
+        await drawContent({
+            units: [fakeUnit({ levelsAreaM2: null, buildingValue: null, landAreaM2: null })],
+            rqaPoints: ['12 Rue A', '14 Rue A'].map((text) => fakeRqaPoint({ ids: [text], address: fakeAddress(text) }))
+        });
+        expect(textsOf('rqa-labels')).toEqual([['14 Rue A · PR RQA']]);
+    });
+
+    it('writes OSM with the addresses which are there, as edited', async () => {
+        const door = new osmNode({ id: 'n1', loc: metersFrom(FAKE_LOC, 5, 5), tags: { 'addr:housenumber': '12', 'addr:street': 'Rue A' } });
+        context.history().merge([door]);
+        await drawContent({ units: [fakeUnit()], rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 0, -20) })] });
+        const addresses = () => [textsOf('registry-labels')[0][0], textsOf('rqa-labels')[0][0]];
+        expect(addresses()).toEqual(['12 Rue A · OSM PR RQA', '12 Rue A · OSM PR RQA']);
+        context.perform(actionDeleteNode('n1'), 'delete');
+        draw();
+        expect(addresses()).toEqual(['12 Rue A · PR RQA', '12 Rue A · PR RQA']);
     });
 
     it('has no text below zoom 18', async () => {
-        await drawContent({ lots: [fakeLot({ size: 40 })], units: ['a', 'b'].map((id) => fakeUnit({ id })), rqaPoints: [fakeRqaPoint()] });
+        await drawContent({ lots: [fakeLot({ size: 40 })], units: ['a', 'b'].map((id) => fakeUnit({ id })), rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 0, 15) })] });
         expect(all('text').map((text) => text.getAttribute('class')).sort())
             .toEqual(['registry-count', 'registry-labels', 'registry-owners', 'rqa-labels']);
         zoom.mockReturnValue(17.9);

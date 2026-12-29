@@ -1,9 +1,11 @@
 import { checkWarning } from '../behavior/address_points';
+import { addressSourcesAround } from '../behavior/address_sources';
 import { placeDoor } from '../behavior/registry_links';
 import { warningsLeft } from '../behavior/registry_warnings';
 import { localizer, t } from '../core/localizer';
 import type { PlacedUnit } from '../core/registry_lots';
-import type { Warning } from '../core/registry_types';
+import type { RegistryAddress, Warning } from '../core/registry_types';
+import { geoExtent } from '../geo';
 import { modeBrowse } from '../modes/browse';
 import { services } from '../services';
 import type { RegistryItem } from '../services/address_validation';
@@ -13,7 +15,7 @@ import { svgIcon } from '../svg/icon';
 /** Largest number of units shown, e.g. for a tower of condominiums (chosen by us) */
 const MAX_UNITS = 50;
 
-const addressesText = ({ addresses }: PlacedUnit) => addresses.join(', ');
+const sortedAddresses = ({ addresses }: PlacedUnit) => [...addresses].sort((a, b) => byNumber.compare(a.text, b.text));
 
 /** What is known of a unit: the key of a title and a value each time
  * @param isLinked Whether it has an OSM door */
@@ -96,17 +98,27 @@ export function uiAddressEditor(context: iD.Context) {
 
     function renderUnits(body: any, item: RegistryItem) {
         const isLinked = placeDoor(context, item.units) !== undefined;
-        const units = [...item.units].sort((a, b) => byNumber.compare(addressesText(a), addressesText(b)));
+        const firstText = (unit: PlacedUnit) => sortedAddresses(unit)[0]?.text ?? '';
+        const units = [...item.units].sort((a, b) => byNumber.compare(firstText(a), firstText(b)));
         const sections = body.selectAll('.registry-unit')
             .data(units.slice(0, MAX_UNITS), ({ id }: PlacedUnit) => id)
             .join((enter: any) => {
                 const div = enter.append('div').attr('class', 'registry-unit');
-                div.append('h3');
+                div.append('div').attr('class', 'registry-addresses');
                 div.append('table').append('tbody');
                 return div;
             })
             .order();
-        sections.select('h3').text((unit: PlacedUnit) => addressesText(unit) || t('address_validation.unit.no_address'));
+        const sourcesOf = addressSourcesAround(context, new geoExtent(item.loc));
+        const addresses = sections.select('.registry-addresses').selectAll('h3')
+            .data((unit: PlacedUnit) => (unit.addresses.length ? sortedAddresses(unit) : [null]))
+            .join('h3')
+            .text((address: RegistryAddress | null) => address?.text ?? t('address_validation.unit.no_address'));
+        addresses.selectAll('.registry-sources')
+            .data((address: RegistryAddress | null) => (address ? [sourcesOf(address).join(' ')] : []).filter((sources) => sources))
+            .join('span')
+            .attr('class', 'registry-sources')
+            .text((sources: string) => sources);
         const rows = sections.select('tbody').selectAll('tr')
             .data((unit: PlacedUnit) => rowsOf(unit, isLinked), ([key]: [string]) => key)
             .join((enter: any) => {

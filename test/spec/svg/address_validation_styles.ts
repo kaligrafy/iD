@@ -1,7 +1,7 @@
 import { ownersLabel, placeLabels, rqaColor, unitColor } from '../../../modules/svg/address_validation_styles';
 import type { PlacedUnit } from '../../../modules/core/registry_lots';
-import type { Lot, RegistryUnit } from '../../../modules/core/registry_types';
-import { FAKE_LOC, fakeLot, fakeUnit } from '../../fake_address_api';
+import type { Lot, RegistryAddress, RegistryUnit } from '../../../modules/core/registry_types';
+import { FAKE_LOC, fakeAddress, fakeLot, fakeUnit } from '../../fake_address_api';
 
 const placed = (properties: Partial<RegistryUnit> = {}): PlacedUnit => ({ ...fakeUnit(properties), loc: FAKE_LOC });
 
@@ -26,18 +26,19 @@ describe('svg/address_validation_styles', () => {
     });
 
     describe('placeLabels', () => {
-        const texts = (units: PlacedUnit[]) => placeLabels(units).map(({ text }) => text);
+        const sourcesOf = ({ sources }: RegistryAddress) => sources;
+        const texts = (units: PlacedUnit[]) => placeLabels(units, sourcesOf).map(({ text }) => text);
 
         it.each<{ description: string; unit: Partial<RegistryUnit>; expected: [text: string, color: string][] }>([
             {
                 description: 'ordinary house',
                 unit: { levelsAreaM2: 121, builtYear: 1970, landAreaM2: 500.4 },
-                expected: [['12 Rue A', '#ffffff'], ['120 m² 1970', '#c0ffc6'], ['500 m²', '#c59e9e']]
+                expected: [['12 Rue A · PR RQA', '#ffffff'], ['120 m² 1970', '#c0ffc6'], ['500 m²', '#c59e9e']]
             },
             {
                 description: 'apartment building with rooms and shops',
                 unit: {
-                    addresses: ['12 Rue A', '14 Rue A'],
+                    addresses: [fakeAddress('12 Rue A'), fakeAddress('14 Rue A', { sources: ['PR'] })],
                     flats: 6,
                     rentalRooms: 3,
                     otherSpaces: 2,
@@ -48,8 +49,8 @@ describe('svg/address_validation_styles', () => {
                     approximate: true
                 },
                 expected: [
-                    ['12 Rue A', '#ffffff'],
-                    ['14 Rue A', '#ffffff'],
+                    ['12 Rue A · PR RQA', '#ffffff'],
+                    ['14 Rue A · PR', '#ffffff'],
                     ['Maison pour retraités | 1541', '#fae1ff'],
                     ['6+3', '#75c6ff'],
                     ['2', '#ffe641'],
@@ -62,12 +63,12 @@ describe('svg/address_validation_styles', () => {
             {
                 description: 'rooms without flat',
                 unit: { flats: null, rentalRooms: 8, landAreaM2: null },
-                expected: [['12 Rue A', '#ffffff'], ['0+8', '#75c6ff'], ['120 m² 1970', '#c0ffc6']]
+                expected: [['12 Rue A · PR RQA', '#ffffff'], ['0+8', '#75c6ff'], ['120 m² 1970', '#c0ffc6']]
             },
             {
                 description: 'without the area of its levels: the value of its building',
                 unit: { levelsAreaM2: null, landAreaM2: null },
-                expected: [['12 Rue A', '#ffffff'], ['250000 $', '#c0ffc6']]
+                expected: [['12 Rue A · PR RQA', '#ffffff'], ['250000 $', '#c0ffc6']]
             },
             {
                 description: 'without anything known',
@@ -84,19 +85,19 @@ describe('svg/address_validation_styles', () => {
                 expected: []
             }
         ])('$description', ({ unit, expected }) => {
-            expect(placeLabels([placed(unit)]).map(({ text, color }) => [text, color])).toEqual(expected);
+            expect(placeLabels([placed(unit)], sourcesOf).map(({ text, color }) => [text, color])).toEqual(expected);
         });
 
         it('several units: their addresses only, once each, by civic number', () => {
-            const units = ['100 Rue A', '12 Rue A', '12 Rue A'].map((address) => placed({ addresses: [address] }));
-            expect(texts(units)).toEqual(['12 Rue A', '100 Rue A']);
+            const units = ['100 Rue A', '12 Rue A', '12 Rue A'].map((address) => placed({ addresses: [fakeAddress(address)] }));
+            expect(texts(units)).toEqual(['12 Rue A · PR RQA', '100 Rue A · PR RQA']);
         });
 
         it.each([
             { count: 5, expected: ['1 Rue A', '2 Rue A', '3 Rue A', '4 Rue A', '5 Rue A'] },
             { count: 1172, expected: ['1 Rue A', '2 Rue A', '3 Rue A', '4 Rue A', '5 Rue A', '+1167'] }
         ])('$count units with as many addresses', ({ count, expected }) => {
-            expect(texts(Array.from({ length: count }, (_, i) => placed({ addresses: [`${i + 1} Rue A`] })))).toEqual(expected);
+            expect(texts(Array.from({ length: count }, (_, i) => placed({ addresses: [fakeAddress(`${i + 1} Rue A`, { sources: [] })] })))).toEqual(expected);
         });
     });
 

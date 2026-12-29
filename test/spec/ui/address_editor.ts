@@ -13,6 +13,7 @@ import {
     answerTiles,
     connectedAddressValidation,
     FAKE_LOC,
+    fakeAddress,
     fakeLot,
     fakeOsmConnection,
     fakeSector,
@@ -67,7 +68,7 @@ describe('ui/address_editor', () => {
     it('shows a unit, and all the owners of its lot', async () => {
         const owners = ['Proprio A', '<b>Proprio B</b>', 'Proprio C', 'Proprio D'];
         const unit = fakeUnit({
-            addresses: ['12 Rue A', '14 Rue A'],
+            addresses: [fakeAddress('Rue B', { civics: [], sources: [] }), fakeAddress('12 Rue A', { sources: ['PR', 'RQA', 'DGEQ'] }), fakeAddress('14 RUE A', { sources: [] })],
             useCode: 1541,
             useDescription: 'Maison pour retraités',
             flats: 6,
@@ -84,7 +85,8 @@ describe('ui/address_editor', () => {
         expect(texts('.registry-lot-owners li')).toEqual(owners);
         expect(texts('.registry-lot-owners h3')).toEqual(['Owners of the lot (2025)']);
         expect(all('b')).toEqual([]);
-        expect(texts('.registry-unit h3')).toEqual(['12 Rue A, 14 Rue A']);
+        expect(texts('.registry-unit h3')).toEqual(['12 Rue APR RQA DGEQ', '14 RUE A', 'Rue B']);
+        expect(texts('.registry-sources')).toEqual(['PR RQA DGEQ']);
         expect(rows('.registry-unit')).toEqual([
             [title('position'), `${title('to_align')}, ${title('approximate')}`],
             [title('use'), 'Maison pour retraités (1541)'],
@@ -115,6 +117,13 @@ describe('ui/address_editor', () => {
         expect(all('.registry-lot-owners')).toEqual([]);
         expect(texts('.registry-unit h3')).toEqual([title('no_address')]);
         expect(rows('.registry-unit')).toEqual([[title('position'), title('to_align')]]);
+    });
+
+    it('says that an address is in OSM', async () => {
+        const tags = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        context.history().merge([new osmNode({ id: 'n1', loc: metersFrom(FAKE_LOC, 5, 0), tags })]);
+        await show([fakeUnit()]);
+        expect(texts('.registry-sources')).toEqual(['OSM PR RQA']);
     });
 
     it.each<{ description: string; tags?: Tags; separated?: boolean; expected: string[] }>([
@@ -172,7 +181,7 @@ describe('ui/address_editor', () => {
         { count: 50, shown: 50, others: [] },
         { count: 53, shown: 50, others: ['+3'] }
     ])('shows $shown units of $count at the same place, by civic number', async ({ count, shown, others }) => {
-        await show(Array.from({ length: count }, (_, i) => fakeUnit({ id: `u${i}`, addresses: [`${count - i} Rue A`] })));
+        await show(Array.from({ length: count }, (_, i) => fakeUnit({ id: `u${i}`, addresses: [fakeAddress(`${count - i} Rue A`, { sources: [] })] })));
         expect(texts('.registry-unit h3')).toEqual(Array.from({ length: shown }, (_, i) => `${i + 1} Rue A`));
         expect(texts('.registry-other-units')).toEqual(others);
     });
@@ -201,7 +210,7 @@ describe('ui/address_editor', () => {
             const sidebar: any = uiSidebar(app);
             container.call(sidebar);
             sidebar.hover([item]);
-            expect(texts('.registry-unit h3')).toEqual(['12 Rue A']);
+            expect(texts('.registry-unit h3')).toEqual(['12 Rue APR RQA']);
         });
 
         it('is the panel of the selected unit, and follows it', async () => {
