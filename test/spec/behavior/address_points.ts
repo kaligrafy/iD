@@ -1,10 +1,12 @@
 import { actionAddEntity } from '../../../modules/actions/add_entity';
 import { behaviorAddressPoints, isAligning } from '../../../modules/behavior/address_points';
 import { t } from '../../../modules/core/localizer';
-import type { RegistryTile } from '../../../modules/core/registry_types';
+import { linkedPlace } from '../../../modules/behavior/registry_links';
+import { isSamePoint } from '../../../modules/core/registry_doors';
+import type { RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { modeAddPoint, modeSelect } from '../../../modules/modes';
-import { osmNode, type OsmEntity } from '../../../modules/osm';
+import { osmNode, osmWay, type OsmEntity } from '../../../modules/osm';
 import { uiZoom } from '../../../modules/ui/zoom';
 import { uiToolSave } from '../../../modules/ui/tools/save';
 import { utilDetect } from '../../../modules/util/detect';
@@ -196,6 +198,105 @@ describe('behavior/address_points', () => {
             drag('mouseup', [-30, 30]);
             expect(map.context.selectedIDs()).toEqual([node.id]);
             expect(map.positions()).toEqual(before);
+        });
+    });
+
+    describe('Shift+click in the lot of a unit with a door', () => {
+        const DOOR = metersFrom(FAKE_LOC, 6, 0);
+        const BESIDE_DOOR = metersFrom(DOOR, 0, 1);
+        const CLICK = metersFrom(FAKE_LOC, -6, 4);
+        const ADDRESS = { 'addr:housenumber': '12' };
+
+        async function startWithDoor(properties: Partial<RegistryUnit> = {}, isOnBuilding = false) {
+            await start({
+                lots: [fakeLot()],
+                units: [fakeUnit({ id: 'a', ...properties })],
+                rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, -5, -5) })]
+            });
+            map.addNode(DOOR, ADDRESS, 'n1');
+            if (isOnBuilding) {
+                map.context.history().merge([new osmWay({ id: 'w1', nodes: ['n1', 'n1'], tags: { building: 'yes' } })]);
+            }
+        }
+
+        /** Where the unit, its RQA point and its door are */
+        const locations = () => [map.positions().a.loc, map.rqaPositions()['rqa-1'], map.nodeLoc('n1')];
+
+        it.each<{
+            description: string;
+            properties?: Partial<RegistryUnit>;
+            isOnBuilding?: boolean;
+            click: Vec2;
+            isOnDoor?: boolean;
+            expected: { unit: Vec2; door: Vec2 };
+            separated?: string[];
+        }>([
+            { description: 'the door with it', click: CLICK, expected: { unit: CLICK, door: CLICK } },
+            {
+                description: 'the door with it, even a little farther',
+                click: BESIDE_DOOR,
+                expected: { unit: BESIDE_DOOR, door: BESIDE_DOOR }
+            },
+            {
+                description: 'it on the clicked door, which does not move',
+                click: BESIDE_DOOR,
+                isOnDoor: true,
+                expected: { unit: DOOR, door: DOOR }
+            },
+            {
+                description: 'it on the door of a building, which does not move',
+                isOnBuilding: true,
+                click: CLICK,
+                expected: { unit: DOOR, door: DOOR }
+            },
+            {
+                description: 'a separated unit without the door',
+                properties: { separated: true },
+                click: CLICK,
+                expected: { unit: CLICK, door: DOOR },
+                separated: ['a']
+            },
+            {
+                description: 'a separated unit on the door, linked again',
+                properties: { separated: true },
+                click: DOOR,
+                isOnDoor: true,
+                expected: { unit: DOOR, door: DOOR }
+            }
+        ])('places $description, as one step', async (
+            { properties, isOnBuilding, click, isOnDoor, expected, separated = [] }
+        ) => {
+            await startWithDoor(properties, isOnBuilding);
+            const before = locations();
+            shiftClick(click, isOnDoor ? { on: map.nodeTarget('n1') } : {});
+            const after = [clicked(expected.unit), clicked(expected.unit), clicked(expected.door)];
+            expect(locations()).toEqual(after);
+            expect(map.separatedIds()).toEqual(separated);
+            expect(map.context.history().hasChanges()).toBe(expected.door !== DOOR);
+            expect(map.socket.requests).toEqual([]);
+
+            map.context.undo();
+            expect(locations()).toEqual(before);
+            expect(map.separatedIds()).toEqual(properties?.separated ? ['a'] : []);
+            expect(map.context.history().undoAnnotation()).toBeUndefined();
+            map.context.redo();
+            expect(locations()).toEqual(after);
+        });
+
+        it('puts the unit at exactly the point of the door, which stays its door', async () => {
+            await startWithDoor();
+            shiftClick(CLICK);
+            expect(isSamePoint(map.nodeLoc('n1'), map.positions().a.loc)).toBe(true);
+            const { door } = linkedPlace(map.context, map.service.getError('a')!.units);
+            expect(door!.id).toBe('n1');
+        });
+
+        it('makes no step when everything is already there', async () => {
+            await startWithDoor();
+            shiftClick(BESIDE_DOOR, { on: map.nodeTarget('n1') });
+            shiftClick(DOOR, { on: map.nodeTarget('n1') });
+            map.context.undo();
+            expect(map.context.history().undoAnnotation()).toBeUndefined();
         });
     });
 

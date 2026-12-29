@@ -7254,8 +7254,8 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     opacity: 0.5;
 }
 
-/* While drawing or moving something else, the units would hide what is under them */
-.ideditor:not(.mode-browse):not(.mode-select):not(.mode-select-error):not(.mode-select-note):not(.mode-select-data) .layer-touch.registry-units .target {
+/* While drawing or moving something else, the units and RQA points would hide what is under them */
+.ideditor:not(.mode-browse):not(.mode-select):not(.mode-select-error):not(.mode-select-note):not(.mode-select-data) :is(.layer-touch.registry-units, .layer-touch.rqa-points) .target {
     pointer-events: none;
 }
 /* Address validation (fork): the colors and sizes are in svg/address_validation_styles.ts */

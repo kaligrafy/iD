@@ -3,7 +3,7 @@ import { unionBy } from 'es-toolkit';
 import { civicOf, isDoor, isSamePoint, sharedCivic } from '../core/registry_doors';
 import { lotExtent, shapeContains, type LinkedPlace, type PlacedUnit } from '../core/registry_lots';
 import type { Lot } from '../core/registry_types';
-import { geoExtent } from '../geo';
+import { geoChooseEdge, geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import type { osmNode, OsmEntity } from '../osm';
 import { services } from '../services';
@@ -13,6 +13,11 @@ import { services } from '../services';
 
 /** Margin to search the points at a location, in metres: more than the last decimal of the coordinates of OSM */
 const SAME_POINT_MARGIN_M = 0.1;
+
+/** Data of an element of iD taking the mouse: empty, or the OSM node or way there with the ends of its segment */
+export interface TouchTarget {
+    properties?: { target?: boolean; entity?: OsmEntity; nodes?: osmNode[] };
+}
 
 const isNode = (entity: OsmEntity): entity is osmNode => entity.type === 'node';
 
@@ -67,6 +72,21 @@ export function placesOfDoor(context: iD.Context, node: OsmEntity): LinkedPlace[
         .filter((units) => units.length)
         .map((units) => linkedPlace(context, units))
         .filter(({ door }) => door?.id === node.id);
+}
+
+/** Door on which iD says the mouse is */
+export function doorUnder(context: iD.Context, { properties }: TouchTarget): osmNode | undefined {
+    const entity = properties?.target ? properties.entity : undefined;
+    return entity && isNode(entity) && isDoor(context.graph(), entity) ? entity : undefined;
+}
+
+/** Where a point dragged on this target goes, as an OSM node does in iD (`doMove` of `modes/drag_node.js`): to the node or
+ * the way under the mouse */
+export function snappedLoc(context: iD.Context, { properties }: TouchTarget): Vec2 | undefined {
+    if (!properties?.target) return undefined;
+    const { entity, nodes } = properties;
+    if (entity && isNode(entity)) return entity.loc;
+    return nodes && geoChooseEdge(nodes, context.map().mouse(), context.projection)?.loc;
 }
 
 /** Whether a door can be moved alone: on a building, it would deform it */

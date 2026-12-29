@@ -1,12 +1,18 @@
 import { select as d3_select } from 'd3-selection';
 import { throttle } from 'es-toolkit';
 
+import { actionMoveNode } from '../actions/move_node';
+import type { Action } from '../core/history';
 import { t } from '../core/localizer';
 import type { coreGraph } from '../core/graph';
+import { roundedLoc } from '../core/registry_doors';
+import type { LinkedPlace } from '../core/registry_lots';
 import type { LinkedMoves } from '../core/registry_moves';
 import type { Vec2 } from '../geo/vector';
+import type { osmNode } from '../osm';
 import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
+import { doorUnder, isMovable, linkedPlace, type TouchTarget } from './registry_links';
 
 /** Modes in which the gestures apply: nothing is drawn, moved nor saved */
 const ALIGNING_MODES = new Set(['browse', 'select', 'select-data', 'select-error', 'select-note']);
@@ -59,26 +65,43 @@ export function keepMoves(context: iD.Context, moves: LinkedMoves) {
     _movesByGraph.set(context.graph(), moves);
 }
 
-/** Move units and RQA points as one step of the edits of iD. Without move, there is no step. */
-export function performMoves(context: iD.Context, moves: LinkedMoves) {
-    if (!moves.units.length && !moves.rqaPoints.length) return;
-    // Another graph with the same data: nothing to send to OSM, and a key for the moves
-    context.perform((graph) => graph.update(), t('address_validation.move_annotation'));
+/** Move units and RQA points as one step of the edits of iD. Without move nor action, there is no step.
+ * @param action Edit of the OSM data made by the same step */
+export function performMoves(context: iD.Context, moves: LinkedMoves, action?: Action) {
+    if (!action && !moves.units.length && !moves.rqaPoints.length) return;
+    // Without action, another graph with the same data: nothing to send to OSM, and a key for the moves
+    context.perform(action ?? ((graph) => graph.update()), t('address_validation.move_annotation'));
     keepMoves(context, moves);
 }
 
 /**
+ * Place units with what follows them, as one step of the edits of iD: on a door, to which they are then linked, or else at
+ * a location with their own door. A door on a building does not move, which would deform it: they go to it.
+ */
+export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, door?: osmNode) {
+    const service = services.addressValidation;
+    const own = place.door;
+    const target = door ?? (own && !isMovable(context, own) ? own : undefined);
+    if (target) {
+        performMoves(context, service.movesTo(place, target.loc, { door: target, separated: false }));
+        return;
+    }
+    // In a function: iD would animate the move of a node alone, with several steps
+    const action: Action | undefined = own && ((graph) => actionMoveNode(own.id, roundedLoc(loc))(graph));
+    performMoves(context, service.movesTo(place, loc, { door: own }), action);
+}
+
+/**
  * Place the units of the lot under a click, or tell why they are not.
+ * @param target What iD has under the mouse
  * @returns false when the click is for iD: the gestures do not apply, or there is no cadastre
  */
-export function shiftClickLot(context: iD.Context, loc: Vec2): boolean {
+export function shiftClickLot(context: iD.Context, loc: Vec2, target: TouchTarget | undefined): boolean {
     const service = services.addressValidation;
     if (!isAligning(context) || service.hasLots() === false) return false;
     const click = service.lotClick(loc);
-    if ('units' in click) {
-        const { units } = click;
-        performMoves(context, service.movesTo({ units, rqaPoints: service.rqaPointsOf(units) }, loc));
-    } else showMessage(context, t(`address_validation.click.${click.blocker}`));
+    if ('units' in click) placeUnits(context, linkedPlace(context, click.units), loc, doorUnder(context, target ?? {}));
+    else showMessage(context, t(`address_validation.click.${click.blocker}`));
     return true;
 }
 
