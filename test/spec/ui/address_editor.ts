@@ -127,7 +127,7 @@ describe('ui/address_editor', () => {
             owners: ['Proprio B']
         })]);
         const { units } = api.service.getError('unit-1')!;
-        api.service.replay(api.service.movesTo(units, metersFrom(FAKE_LOC, 40, 0)), 'to');
+        api.service.replay(api.service.movesTo({ units, rqaPoints: [] }, metersFrom(FAKE_LOC, 40, 0)), 'to');
         editor.error(api.service.getError('unit-1')!);
         expect(rows('.registry-unit')[0]).toEqual([title('position'), title('aligned')]);
         expect(texts('.registry-lot-owners li')).toEqual(['Proprio B']);
@@ -156,7 +156,7 @@ describe('ui/address_editor', () => {
             const mode: any = modeSelectError(app, id, 'addressValidation');
             mode.enter();
             expect(rows('.registry-unit')[0]).toEqual([title('position'), title('to_align')]);
-            api.service.replay(api.service.movesTo(units, FAKE_LOC), 'to');
+            api.service.replay(api.service.movesTo({ units, rqaPoints: [] }, FAKE_LOC), 'to');
             await vi.waitFor(() => expect(rows('.registry-unit')[0]).toEqual([title('position'), title('aligned')]));
             mode.exit();
         });

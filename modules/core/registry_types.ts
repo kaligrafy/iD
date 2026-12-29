@@ -23,6 +23,8 @@ export interface RegistryUnit {
     lat: number;
     /** Whether its point is on its door, null when it was never checked */
     aligned: boolean | null;
+    /** Whether it was separated by hand from its OSM door */
+    separated: boolean;
     /** Whether its original point is approximate */
     approximate: boolean;
     flats: number | null;
@@ -38,17 +40,38 @@ export interface RegistryUnit {
     buildingValue: number | null;
     useCode: number | null;
     useDescription: string | null;
+    /** The one of an apartment starts with its number: `407 575 Rue A` */
     addresses: string[];
+    /** Civic number of its addresses with its suffix, e.g. `12A`, null without one, or when they have several */
+    civic: string | null;
+}
+
+/** What was at the point of an RQA address when it was placed there by hand */
+export interface RqaLink {
+    /** Property registry unit it follows */
+    unitId: string;
+    /** Number of their lot */
+    lot: string;
+    /** Door, null without one in OSM, or when its node was not sent to OSM yet */
+    osmNodeId: number | null;
 }
 
 /** Current RQA addresses with the same point, civic number and street name */
 export interface RqaPoint {
+    /** `identifiant_unique_adresse` of the addresses, sorted */
+    ids: string[];
     lon: number;
     lat: number;
+    /** Civic number with its suffix, e.g. `12A` */
+    civic: string | null;
     /** Civic number, its suffix and street name */
     text: string;
     /** Most frequent category, e.g. `RESI` */
     category: string | null;
+    /** Numbers of the lots the RQA gives to the addresses: their point can be in another lot */
+    declaredLots: string[];
+    /** For a point placed by hand, null at the point of the RQA */
+    link: RqaLink | null;
 }
 
 /** Answer of `propertyRegistry.tile` */

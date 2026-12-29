@@ -31,7 +31,7 @@ describe('core/registry_sector', () => {
     afterEach(() => { setAddressApiUrl(''); });
 
     /** Put a unit at a location: it is then loaded, with this alignment */
-    const place = (id: string, loc: Vec2, aligned: boolean | null = true) => { positions.set(id, { loc, aligned }); };
+    const place = (id: string, loc: Vec2, aligned: boolean | null = true) => { positions.set(id, { loc, aligned, separated: false }); };
     /** Ids of the next units */
     const advance = (times: number) => Array.from({ length: times }, () => sector.advance()?.id);
 

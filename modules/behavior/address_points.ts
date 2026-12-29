@@ -3,7 +3,7 @@ import { throttle } from 'es-toolkit';
 
 import { t } from '../core/localizer';
 import type { coreGraph } from '../core/graph';
-import type { UnitMove } from '../core/registry_moves';
+import type { LinkedMoves } from '../core/registry_moves';
 import type { Vec2 } from '../geo/vector';
 import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
@@ -20,8 +20,8 @@ const [NEXT_UNIT_ZOOM, KEPT_ZOOM] = [19, 18.6];
 /** Time between two checks of the sector while the map moves, in milliseconds (chosen by us) */
 const SECTOR_DELAY_MS = 300;
 
-/** Moves of the units made by a step of the edits of iD, by the graph of this step */
-const _movesByGraph = new WeakMap<coreGraph, UnitMove[]>();
+/** Moves made by a step of the edits of iD, by the graph of this step */
+const _movesByGraph = new WeakMap<coreGraph, LinkedMoves>();
 
 /** Last sector waited for before going to its next unit: `+` typed again meanwhile goes to one unit, not several */
 const _loadingByContext = new WeakMap<iD.Context, Promise<void>>();
@@ -43,15 +43,16 @@ export function isAligning(context: iD.Context): boolean {
         && context.map().editableDataEnabled();
 }
 
-/** Put units where they were after (`to`) or before (`from`) these moves, and draw them at once */
-export function showMoves(context: iD.Context, moves: UnitMove[], side: 'from' | 'to') {
+/** Put units and RQA points where they were after (`to`) or before (`from`) these moves, and draw them at once */
+export function showMoves(context: iD.Context, moves: LinkedMoves, side: 'from' | 'to') {
     services.addressValidation.replay(moves, side);
     context.layers().layer('address-validation').redraw();
 }
 
-/** Move units as one step of the edits of iD, undone and redone with them. Without move, there is no step. */
-export function performUnitMoves(context: iD.Context, moves: UnitMove[]) {
-    if (!moves.length) return;
+/** Move units and RQA points as one step of the edits of iD, undone and redone with them. Without move, there is no
+ * step. */
+export function performMoves(context: iD.Context, moves: LinkedMoves) {
+    if (!moves.units.length && !moves.rqaPoints.length) return;
     showMoves(context, moves, 'to');
     // Another graph with the same data: nothing to send to OSM, and a key for the moves
     context.perform((graph) => graph.update(), t('address_validation.move_annotation'));
@@ -66,8 +67,10 @@ export function shiftClickLot(context: iD.Context, loc: Vec2): boolean {
     const service = services.addressValidation;
     if (!isAligning(context) || service.hasLots() === false) return false;
     const click = service.lotClick(loc);
-    if ('units' in click) performUnitMoves(context, service.movesTo(click.units, loc));
-    else showMessage(context, t(`address_validation.click.${click.blocker}`));
+    if ('units' in click) {
+        const { units } = click;
+        performMoves(context, service.movesTo({ units, rqaPoints: service.rqaPointsOf(units) }, loc));
+    } else showMessage(context, t(`address_validation.click.${click.blocker}`));
     return true;
 }
 

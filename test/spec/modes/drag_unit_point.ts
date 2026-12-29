@@ -1,7 +1,7 @@
-import { behaviorAddressPoints, performUnitMoves } from '../../../modules/behavior/address_points';
+import { behaviorAddressPoints, performMoves } from '../../../modules/behavior/address_points';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
 describe('modes/drag_unit_point', () => {
     /** Place of units to the east of the center, which has one */
@@ -10,7 +10,9 @@ describe('modes/drag_unit_point', () => {
 
     beforeEach(async () => {
         map = await addressMap({
-            units: [fakeUnit({ id: 'a' }), ...['b', 'c', 'd'].map((id) => fakeUnit({ id, loc: EAST, aligned: false }))]
+            lots: [fakeLot()],
+            units: [fakeUnit({ id: 'a' }), ...['b', 'c', 'd'].map((id) => fakeUnit({ id, loc: EAST, aligned: false }))],
+            rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, -5, 0) })]
         });
         behaviorAddressPoints(map.context)();
     });
@@ -57,6 +59,16 @@ describe('modes/drag_unit_point', () => {
         expect(map.context.history().undoAnnotation()).toBeUndefined();
     });
 
+    it('moves the RQA point with its unit, and puts it back with it', () => {
+        const before = map.rqaPositions();
+        drag('a', FAKE_LOC, [[10, 0], [40, 30]], {
+            whileDragging: () => { expect(map.rqaPositions()).toEqual({ 'rqa-1': at(FAKE_LOC, [40, 30]) }); }
+        });
+        expect(map.rqaPositions()).toEqual({ 'rqa-1': at(FAKE_LOC, [40, 30]) });
+        map.context.undo();
+        expect(map.rqaPositions()).toEqual(before);
+    });
+
     it('only selects when the mouse moves as little as for a click', () => {
         const before = map.positions();
         drag('a', FAKE_LOC, [[2, 0], [3, 0]]);
@@ -71,7 +83,7 @@ describe('modes/drag_unit_point', () => {
         const before = map.positions();
         const place = metersFrom(FAKE_LOC, 0, 10);
         const { service, context } = map;
-        performUnitMoves(context, service.movesTo([service.getError(moved)!.units[0]], place));
+        performMoves(context, service.movesTo({ units: [service.getError(moved)!.units[0]], rqaPoints: [] }, place));
         const after = map.positions();
         const dragged = () => map.positions().a.loc as Vec2;
 

@@ -1,13 +1,22 @@
 import { geoPointInPolygon, geoPolygonIntersectsPolygon, geoSphericalDistance, type geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
-import type { UnitPosition } from './registry_moves';
-import type { Lot, RegistryUnit } from './registry_types';
+import type { RqaPosition, UnitPosition } from './registry_moves';
+import type { Lot, RegistryUnit, RqaPoint } from './registry_types';
 
 /** Largest distance between units at the same place, in metres (chosen by us) */
 const STACKED_DISTANCE_M = 1;
 
 /** Unit where it is now, moved or not */
-export type PlacedUnit = Omit<RegistryUnit, 'lon' | 'lat' | 'aligned'> & UnitPosition;
+export type PlacedUnit = Omit<RegistryUnit, 'lon' | 'lat' | keyof UnitPosition> & UnitPosition;
+
+/** RQA point where it is now, moved or not, whose id is the first of the ones of its addresses */
+export type PlacedRqaPoint = Omit<RqaPoint, 'lon' | 'lat' | keyof RqaPosition> & RqaPosition & { id: string };
+
+/** Units at the same place and what follows them, as they are before a gesture */
+export interface LinkedPlace {
+    units: PlacedUnit[];
+    rqaPoints: PlacedRqaPoint[];
+}
 
 /** Units to place with a click in a lot, or why none is: the lots or the units there are not loaded yet, the click is
  * in no lot, the lot has no unit, or its units are not all at the same place */

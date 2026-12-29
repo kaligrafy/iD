@@ -9,7 +9,7 @@ import { uiZoom } from '../../../modules/ui/zoom';
 import { uiToolSave } from '../../../modules/ui/tools/save';
 import { utilDetect } from '../../../modules/util/detect';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeLot, fakeSector, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, metersFrom } from '../../fake_address_api';
 
 /** Lots of 20 m: with a unit in the center of the map, three units at the same place to the east, units at two places to
  * the north, and none to the west */
@@ -85,6 +85,17 @@ describe('behavior/address_points', () => {
             expect(map.service.pendingCount()).toBe(ids.length);
             expect(map.socket.requests).toEqual([]);
             expect(map.message()).toBe('');
+        });
+
+        it('places the RQA point of the lot with the unit, undone with it', async () => {
+            await start({ ...CONTENT, rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, -5, 0) })] });
+            const before = map.rqaPositions();
+            const loc = metersFrom(FAKE_LOC, 6, 4);
+            shiftClick(loc);
+            expect(map.rqaPositions()).toEqual({ 'rqa-1': clicked(loc) });
+            map.context.undo();
+            expect(map.rqaPositions()).toEqual(before);
+            expect(map.context.history().undoAnnotation()).toBeUndefined();
         });
 
         it('shows the unit at its place at once', async () => {
@@ -256,7 +267,7 @@ describe('behavior/address_points', () => {
             await map.service.save();
             expect(map.socket.requests).toEqual([{
                 event: 'propertyRegistry.savePoints',
-                arg: { points: [{ ids: ['a'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: false }] }
+                arg: { points: [{ ids: ['a'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: false, separated: false }], rqaPoints: [] }
             }]);
         });
 
@@ -297,7 +308,7 @@ describe('behavior/address_points', () => {
             const enter = vi.spyOn(map.context, 'enter').mockImplementation(() => {});
             vi.spyOn(map.service, 'status').mockReturnValue('off');
             // The service tells that it changed
-            map.service.replay([], 'to');
+            map.service.replay({ units: [], rqaPoints: [] }, 'to');
             press('S', { shiftKey: true });
             expect(enter).not.toHaveBeenCalled();
             expect(savedIds()).toEqual([]);
@@ -363,7 +374,7 @@ describe('behavior/address_points', () => {
             await vi.waitFor(() => expect(map.center()).toEqual(at(EAST)));
             // Aligned meanwhile
             shiftClick(NORTH);
-            map.service.replay(map.service.movesTo([{ id: 'e' } as any], NORTH), 'to');
+            map.service.replay(map.service.movesTo({ units: map.service.getError('e')!.units, rqaPoints: [] }, NORTH), 'to');
             type('+');
             await vi.waitFor(() => expect(map.center()).toEqual(at(FAR)));
         });
