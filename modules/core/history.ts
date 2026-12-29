@@ -750,6 +750,12 @@ export class coreHistory extends EventDispatcher<EventMap> {
         }
 
 
+        /** Whether the edits of this tab are the ones kept for the next page: only one tab at a time */
+        locked() {
+            return this._lock.locked();
+        }
+
+
         save() {
             if (this._lock.locked() &&
                 // don't overwrite existing, unresolved changes

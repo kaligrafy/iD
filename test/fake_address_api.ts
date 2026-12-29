@@ -231,8 +231,8 @@ export function answerTiles(
  * Service of the address validation connected to a fake API, whose address is then in the preferences: to remove after
  * the test.
  */
-export function connectedAddressValidation() {
-    setAddressApiUrl('localhost:3001');
+export function connectedAddressValidation(url = 'localhost:3001') {
+    setAddressApiUrl(url);
     const { calls, connect } = fakeConnect();
     const service = createAddressValidation(createAddressApi(connect));
     service.init();

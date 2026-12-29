@@ -29,6 +29,12 @@ export interface LinkedMoves {
     rqaPoints: Move<RqaPosition>[];
 }
 
+/** Pending points kept from one page to the next one, with all the ids of each RQA point */
+export interface KeptMoves {
+    units: Move<UnitPosition>[];
+    rqaPoints: (Move<RqaPosition> & { ids: string[] })[];
+}
+
 /** Save of the pending points. Until its answer, and after when it never comes, nobody knows what is saved for them:
  * they stay pending, even put back where they were. */
 export interface PointsSave<P> {
@@ -49,6 +55,8 @@ export interface RegistryMoves<P> {
     replay(moves: Move<P>[], side: 'from' | 'to'): void;
     /** Points which are not where they are saved, or may not be, with their position */
     pending(): Map<string, P>;
+    /** Moves of the pending points, from where they are saved */
+    pendingMoves(): Move<P>[];
     /** Start to save the pending points. One save at a time. */
     startSave(): PointsSave<P>;
 }
@@ -82,6 +90,7 @@ export function createRegistryMoves<P extends UnitPosition | RqaPosition>(): Reg
         },
 
         pending: () => new Map(_pending),
+        pendingMoves: () => [..._pending].map(([id, to]) => ({ id, from: _saved.get(id)!, to })),
 
         startSave() {
             const sent = new Map(_pending);
