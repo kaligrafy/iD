@@ -263,6 +263,12 @@
                 "no_unit": "This lot has no property registry point.",
                 "several_places": "The points of this lot are at several places: drag them one by one."
             },
+            "sector": "Sector",
+            "sector_done": "All the points of {sector} are aligned.",
+            "no_sector": "No municipality of Quebec here.",
+            "remaining": "{count} to align",
+            "save_points": "Save the points ({count})",
+            "save_points_title": "Save in the property registry only, nothing is sent to OSM ({shortcut})",
             "panel_title": "Property registry",
             "owners": "Owners of the lot ({year})",
             "unit": {

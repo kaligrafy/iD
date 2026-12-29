@@ -263,6 +263,12 @@
                 "no_unit": "Ce lot n’a aucun point du rôle foncier.",
                 "several_places": "Les points de ce lot sont à plusieurs endroits: les glisser un par un."
             },
+            "sector": "Secteur",
+            "sector_done": "Tous les points de {sector} sont alignés.",
+            "no_sector": "Aucune municipalité du Québec ici.",
+            "remaining": "{count} à aligner",
+            "save_points": "Enregistrer les points ({count})",
+            "save_points_title": "Enregistrer dans le rôle foncier seulement, rien n’est envoyé à OSM ({shortcut})",
             "panel_title": "Rôle foncier",
             "owners": "Proprios du lot ({year})",
             "unit": {

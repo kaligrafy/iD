@@ -1,0 +1,86 @@
+import { goToSector, isAligning, savePoints } from '../behavior/address_points';
+import { localizer, t } from '../core/localizer';
+import type { Sector } from '../core/registry_types';
+import { services } from '../services';
+import { uiCmd } from './cmd';
+
+/**
+ * Bar of the property registry over the map (fork), there when its units can be placed: the active sector, how many
+ * units are left to align there, and the button saving the moved ones.
+ * @param context The iD application context
+ * @returns A function appending the bar to a selection
+ */
+export function uiAddressBar(context: iD.Context) {
+    let _container: any;
+    let _isShown = false;
+
+    // Not hidden while a unit is dragged: the mode is back right after
+    const isToShow = () => isAligning(context) || (_isShown && context.mode()?.id === 'drag-unit-point');
+
+    function renderSector(bar: any, sector: Sector | null) {
+        const names = sector ? [sector.name, ...sector.others].sort((a, b) => a.localeCompare(b, 'fr')) : [];
+        bar.selectAll('span.address-bar-sector')
+            .data(names.length === 1 ? names : [])
+            .join((enter: any) => enter.insert('span', ':first-child').attr('class', 'address-bar-sector'))
+            .text((name: string) => name);
+        const select = bar.selectAll('select.address-bar-sector')
+            .data(names.length > 1 ? [names] : [])
+            .join((enter: any) => (
+                enter.insert('select', ':first-child')
+                    .attr('class', 'address-bar-sector')
+                    .attr('aria-label', t('address_validation.sector'))
+                    .on('change', function(this: HTMLSelectElement) {
+                        // For the shortcuts, not taken while a field has the focus
+                        this.blur();
+                        // Drawn again after: the sector stays the same when the chosen one is not loaded
+                        goToSector(context, this.value).then(render);
+                    })
+            ));
+        select.selectAll('option')
+            .data(names)
+            .join('option')
+            .attr('value', (name: string) => name)
+            .text((name: string) => name);
+        select.property('value', sector?.name);
+    }
+
+    function render() {
+        _isShown = isToShow();
+        const service = services.addressValidation;
+        const bar = _container.selectAll('.address-bar')
+            .data(_isShown ? [0] : [])
+            .join((enter: any) => {
+                const div = enter.append('div').attr('class', 'address-bar fillD2');
+                div.append('span').attr('class', 'address-bar-remaining');
+                div.append('button')
+                    .attr('class', 'address-bar-save')
+                    .attr('title', t('address_validation.save_points_title', { shortcut: uiCmd('⌘⇧S') }))
+                    .on('click', () => { savePoints(context); });
+                return div;
+            });
+        if (!_isShown) return;
+
+        const sector = service.sector.current();
+        renderSector(bar, sector);
+        bar.select('.address-bar-remaining').text(sector ? t('address_validation.remaining', {
+            count: service.sector.remaining().toLocaleString(localizer.localeCode())
+        }) : '');
+        const pending = service.pendingCount();
+        bar.select('.address-bar-save')
+            .property('disabled', !pending || service.isSaving())
+            .text(t('address_validation.save_points', { count: pending }));
+    }
+
+    function renderIfToggled() {
+        if (isToShow() !== _isShown) render();
+    }
+
+    return (selection: any) => {
+        if (!services.addressValidation) return;
+        _container = selection;
+        render();
+        services.addressValidation.onChange(render);
+        context.on('enter.address-bar', renderIfToggled);
+        context.map().on('drawn.address-bar', renderIfToggled);
+    };
+}

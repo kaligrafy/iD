@@ -51,7 +51,7 @@ describe('modes/drag_unit_point', () => {
         expect(map.context.selectedErrorID()).toBe('b');
         expect(selectedRings()).toBe(1);
         expect(map.service.pendingCount()).toBe(3);
-        expect(map.socket.requests).toEqual([]);
+        expect(map.socket.requests.map(({ event }) => event)).not.toContain('propertyRegistry.savePoints');
         map.context.undo();
         expect(map.positions()).toEqual(before);
         expect(map.context.history().undoAnnotation()).toBeUndefined();

@@ -1,5 +1,5 @@
 import { createAddressApi, setAddressApiUrl, type ApiSocket } from '../modules/core/address_api';
-import type { Lot, RegistryTile, RegistryUnit } from '../modules/core/registry_types';
+import type { Lot, RegistryTile, RegistryUnit, Sector } from '../modules/core/registry_types';
 import { geoExtent, geoMetersToLat, geoMetersToLon, geoRawMercator, geoZoomToScale } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
 import { createAddressValidation } from '../modules/services/address_validation';
@@ -160,12 +160,26 @@ function tileOf(content: Partial<RegistryTile>, [west, south, east, north]: numb
     };
 }
 
-/** Make the API answer the tiles with this content, and `null` to its other events */
-export function answerTiles(socket: FakeSocket, content: Partial<RegistryTile>) {
-    socket.answer = (event, arg) => ({
-        status: 'ok',
-        result: event === 'propertyRegistry.tile' ? tileOf(content, (arg as { bounds: number[] }).bounds) : null
-    });
+/** Sector whose area is a square of 5 km around `FAKE_LOC` or this location, with these properties replaced */
+export function fakeSector({ loc = FAKE_LOC, ...properties }: Partial<Sector> & { loc?: Vec2 } = {}): Sector {
+    return {
+        municipalityCode: 65005,
+        name: 'Secteur A',
+        others: [],
+        area: [[rectangleRing(loc, 5000, 5000)]],
+        units: [],
+        ...properties
+    };
+}
+
+/** Make the API answer the tiles with this content, the sectors with this one, and `null` to its other events */
+export function answerTiles(socket: FakeSocket, content: Partial<RegistryTile>, sector: Sector | null = null) {
+    const results: Record<string, (arg: any) => unknown> = {
+        'propertyRegistry.tile': ({ bounds }) => tileOf(content, bounds),
+        'propertyRegistry.sectorAt': () => sector,
+        'propertyRegistry.sector': () => sector
+    };
+    socket.answer = (event, arg) => ({ status: 'ok', result: results[event]?.(arg) ?? null });
 }
 
 /**

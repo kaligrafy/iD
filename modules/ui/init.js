@@ -16,6 +16,7 @@ import { utilDetect } from '../util/detect';
 import { utilGetDimensions } from '../util/dimensions';
 
 import { uiAccount } from './account';
+import { uiAddressBar } from './address_bar';
 import { uiAttribution } from './attribution';
 import { uiContributors } from './contributors';
 import { uiEditMenu } from './edit_menu';
@@ -257,6 +258,9 @@ export function uiInit(context) {
 
         overMap
             .call(uiLensLegend());
+
+        overMap
+            .call(uiAddressBar(context));
 
         overMap
             .append('div')
