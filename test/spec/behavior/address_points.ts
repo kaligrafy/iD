@@ -5,10 +5,11 @@ import type { RegistryTile } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { modeAddPoint, modeSelect } from '../../../modules/modes';
 import { osmNode, type OsmEntity } from '../../../modules/osm';
+import { uiZoom } from '../../../modules/ui/zoom';
 import { uiToolSave } from '../../../modules/ui/tools/save';
 import { utilDetect } from '../../../modules/util/detect';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeLot, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeLot, fakeSector, fakeUnit, metersFrom } from '../../fake_address_api';
 
 /** Lots of 20 m: with a unit in the center of the map, three units at the same place to the east, units at two places to
  * the north, and none to the west */
@@ -25,14 +26,31 @@ const CONTENT: Partial<RegistryTile> = {
     ]
 };
 
+/** To the north of the units of the map */
+const FAR = metersFrom(FAKE_LOC, 0, 1500);
+const SECTOR = fakeSector({ units: [['a', ...FAKE_LOC], ['b', ...EAST], ['e', ...NORTH], ['g', ...FAR]] });
+
+type KeyCase = {
+    description: string;
+    key: string;
+    options?: KeyboardEventInit;
+    /** Gives where the key is typed, the page by default */
+    prepare?: () => EventTarget | void;
+    next: boolean;
+    zoom: boolean;
+};
+
 type GestureCase = { description: string; content?: Partial<RegistryTile>; prepare?: () => void };
 
 describe('behavior/address_points', () => {
     let map: Awaited<ReturnType<typeof addressMap>>;
 
-    async function start(content: Partial<RegistryTile> = CONTENT) {
-        map = await addressMap(content);
+    async function start(content: Partial<RegistryTile> = CONTENT, sector = SECTOR) {
+        map = await addressMap(content, sector);
         behaviorAddressPoints(map.context)();
+        // Without waiting for the behavior to do it
+        await map.service.sector.follow(FAKE_LOC);
+        map.socket.requests = [];
         return map.positions();
     }
 
@@ -320,6 +338,176 @@ describe('behavior/address_points', () => {
             expect(results).toEqual([error ? 'error' : 'success']);
             expect(savedIds()).toEqual(expected);
         });
+    });
+
+    describe('+', () => {
+        /** Key without modifier, on an element or else on the page */
+        const type = (key: string, options: KeyboardEventInit = {}, on: EventTarget = document.body) => {
+            on.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
+        };
+        const at = (loc: Vec2) => loc.map((degrees) => expect.closeTo(degrees, 6));
+        const events = () => map.socket.requests.map(({ event }) => event);
+
+        async function startWithZoom(...content: Parameters<typeof start>) {
+            const before = await start(...content);
+            map.container.append('div').call(uiZoom(map.context));
+            return before;
+        }
+
+        it('goes to the next unit to align, to the north', async () => {
+            await startWithZoom();
+            type('+');
+            await vi.waitFor(() => expect(map.service.sector.upcoming()!.id).toBe('b'));
+            expect(map.center()).toEqual(at(FAKE_LOC));
+            type('+');
+            await vi.waitFor(() => expect(map.center()).toEqual(at(EAST)));
+            // Aligned meanwhile
+            shiftClick(NORTH);
+            map.service.replay(map.service.movesTo([{ id: 'e' } as any], NORTH), 'to');
+            type('+');
+            await vi.waitFor(() => expect(map.center()).toEqual(at(FAR)));
+        });
+
+        it('saves the points without waiting for it, and loads the place after', async () => {
+            await startWithZoom();
+            shiftClick(FAKE_LOC);
+            const { answer } = map.socket;
+            map.socket.answer = (event, arg) => (
+                event === 'propertyRegistry.savePoints' ? new Promise(() => {}) : answer(event, arg)
+            );
+            type('+');
+            await vi.waitFor(() => expect(map.center()).toEqual(at(EAST)));
+            expect(map.service.isSaving()).toBe(true);
+            type('+');
+            await vi.waitFor(() => expect(map.center()).toEqual(at(NORTH)));
+            // The place of the unit after, too far to be loaded with the map
+            const isLoaded = map.socket.requests.some(({ event, arg }) => {
+                if (event !== 'propertyRegistry.tile') return false;
+                const [west, south, east, north] = (arg as { bounds: number[] }).bounds;
+                return FAR[0] >= west && FAR[0] < east && FAR[1] >= south && FAR[1] < north;
+            });
+            expect(isLoaded).toBe(true);
+            expect(events()).toContain('propertyRegistry.savePoints');
+        });
+
+        it('goes on when the save fails, the points staying pending', async () => {
+            await startWithZoom();
+            shiftClick(FAKE_LOC);
+            const { answer } = map.socket;
+            map.socket.answer = (event, arg) => (
+                event === 'propertyRegistry.savePoints' ? { status: 'error', error: 'read only' } : answer(event, arg)
+            );
+            type('+');
+            await vi.waitFor(() => expect(map.message()).toBe(t('address_validation.save_failed', { error: 'read only' })));
+            expect(map.center()).toEqual(at(EAST));
+            expect(map.service.pendingCount()).toBe(1);
+        });
+
+        it('stays there and tells when the sector is done', async () => {
+            await startWithZoom(CONTENT, fakeSector({ units: [['a', ...FAKE_LOC]] }));
+            shiftClick(metersFrom(FAKE_LOC, 5, 5));
+            const center = map.center();
+            type('+');
+            await vi.waitFor(() => expect(map.message()).toBe(t('address_validation.sector_done', { sector: 'Secteur A' })));
+            expect(map.center()).toEqual(center);
+        });
+
+        it('goes to the first unit when it is typed several times before the sector is loaded', async () => {
+            await startWithZoom();
+            const elsewhere = metersFrom(FAKE_LOC, 10000, 0);
+            const places = [elsewhere, metersFrom(elsewhere, 0, 20), metersFrom(elsewhere, 0, 40)];
+            const answer = Promise.withResolvers();
+            map.socket.answer = () => answer.promise;
+            map.context.map().centerZoom(metersFrom(elsewhere, 0, 100), 19);
+            for (let i = 0; i < 3; i++) type('+');
+            const sector = fakeSector({ loc: elsewhere, units: places.map((loc, i) => [`f${i}`, ...loc]) });
+            answer.resolve({ status: 'ok', result: sector });
+            await vi.waitFor(() => expect(map.center()).toEqual(at(places[0])));
+            await new Promise((resolve) => { window.setTimeout(resolve, 50); });
+            expect(map.center()).toEqual(at(places[0]));
+        });
+
+        it('tells when the sector cannot be loaded', async () => {
+            await startWithZoom();
+            map.socket.answer = () => ({ status: 'error', error: 'down' });
+            const elsewhere = metersFrom(FAKE_LOC, 10000, 0);
+            map.context.map().centerZoom(elsewhere, 19);
+            type('+');
+            await vi.waitFor(() => expect(map.message()).toBe(t('address_validation.load_failed', { error: 'down' })));
+            expect(map.center()).toEqual(at(elsewhere));
+        });
+
+        it.each([
+            { zoom: 17, expected: 19 },
+            { zoom: 18.5, expected: 19 },
+            { zoom: 18.6, expected: 18.6 },
+            { zoom: 20, expected: 20 }
+        ])('goes from zoom $zoom to $expected', async ({ zoom, expected }) => {
+            await startWithZoom();
+            map.context.map().centerZoom(EAST, zoom);
+            type('+');
+            await vi.waitFor(() => expect(map.center()).toEqual(at(FAKE_LOC)));
+            expect(map.context.map().zoom()).toBeCloseTo(expected, 6);
+        });
+
+        it.each<KeyCase>([
+            { description: 'the key of the numeric pad', key: '+', next: true, zoom: false },
+            { description: 'the key of the top row', key: '+', options: { shiftKey: true }, next: true, zoom: false },
+            { description: '=', key: '=', next: false, zoom: true },
+            {
+                description: 'the key of the numeric pad with the layer hidden',
+                key: '+',
+                prepare: () => { map.context.layers().layer('address-validation').enabled(false); },
+                next: false,
+                zoom: true
+            },
+            {
+                description: 'the key of the top row with OSM elements selected, which scales them in iD',
+                key: '+',
+                options: { shiftKey: true },
+                prepare: () => { map.context.enter(modeSelect(map.context, [addNode().id]) as any); },
+                next: false,
+                zoom: false
+            },
+            {
+                description: 'a text field',
+                key: '+',
+                prepare: () => map.container.append('input').node(),
+                next: false,
+                zoom: false
+            }
+        ])('with $description: next unit $next, zoom $zoom', async ({ key, options, prepare, next, zoom }) => {
+            await startWithZoom();
+            map.context.map().center(EAST);
+            const zoomIn = vi.spyOn(map.context.map(), 'zoomIn').mockReturnValue(undefined as any);
+            type(key, options, prepare?.() || undefined);
+            await new Promise((resolve) => { window.setTimeout(resolve, 50); });
+            expect(map.center()).toEqual(at(next ? FAKE_LOC : EAST));
+            expect(zoomIn).toHaveBeenCalledTimes(zoom ? 1 : 0);
+        });
+    });
+
+    it('loads the sector of the map once it is moved out of the current one, one at a time', async () => {
+        await start();
+        const requests = () => map.socket.requests.filter(({ event }) => event === 'propertyRegistry.sectorAt');
+        const moveTo = async (east: number) => {
+            const loc = metersFrom(FAKE_LOC, east, 0);
+            map.context.map().center(loc).pan([0, 0]);
+            // The sector is checked 300 ms after the map moves
+            await new Promise((resolve) => { window.setTimeout(resolve, 350); });
+            return loc;
+        };
+        await moveTo(1000);
+        expect(requests()).toEqual([]);
+
+        const { promise, resolve } = Promise.withResolvers();
+        map.socket.answer = () => promise;
+        const elsewhere = await moveTo(10000);
+        await moveTo(10010);
+        expect(requests()).toHaveLength(1);
+        resolve({ status: 'ok', result: fakeSector({ name: 'Secteur B', loc: elsewhere }) });
+        await vi.waitFor(() => expect(map.service.sector.current()!.name).toBe('Secteur B'));
+        expect(requests()).toHaveLength(1);
     });
 
     it.each([

@@ -2,6 +2,7 @@ import {
     select as d3_select
 } from 'd3-selection';
 
+import { nextUnitWithKey } from '../behavior/address_points';
 import { t, localizer } from '../core/localizer';
 import { svgIcon } from '../svg/icon';
 import { uiCmd } from './cmd';
@@ -101,7 +102,10 @@ export function uiZoom(context) {
         });
 
         utilKeybinding.plusKeys.forEach(function(key) {
-            context.keybinding().on([key], zoomIn);
+            context.keybinding().on([key], function(d3_event) {
+                // `+` goes to the next property registry unit to align (fork)
+                if (!nextUnitWithKey(context, d3_event)) zoomIn(d3_event);
+            });
             context.keybinding().on([uiCmd('⌥' + key)], zoomInFurther);
         });
 

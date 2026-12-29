@@ -2,27 +2,27 @@ import { select as d3_select } from 'd3-selection';
 
 import { setAddressApiUrl } from '../modules/core/address_api';
 import { localizer } from '../modules/core/localizer';
-import type { RegistryTile } from '../modules/core/registry_types';
+import type { RegistryTile, Sector } from '../modules/core/registry_types';
 import { geoExtent } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
 import { modeBrowse } from '../modules/modes/browse';
 import { registerCustomStrings } from '../modules/presets/custom_strings';
 import { services } from '../modules/services';
-import { answerTiles, connectedAddressValidation, FAKE_LOC } from './fake_address_api';
+import { answerTiles, connectedAddressValidation, FAKE_LOC, fakeSector } from './fake_address_api';
 
 /** Size of the map, in pixels */
 const SIZE = 600;
 
 /**
- * Map of iD at zoom 19 around `FAKE_LOC`, in browse mode, with a fake address API having this content. `remove` it after
- * the test.
+ * Map of iD at zoom 19 around `FAKE_LOC`, in browse mode, with a fake address API having this content and sector.
+ * `remove` it after the test.
  */
-export async function addressMap(content: Partial<RegistryTile>) {
+export async function addressMap(content: Partial<RegistryTile>, sector: Sector | null = fakeSector()) {
     registerCustomStrings(localizer);
     // Not in jsdom, called to draw the housenumbers
     (SVGElement.prototype as any).getComputedTextLength = () => 10;
     const api = connectedAddressValidation();
-    answerTiles(api.socket, content);
+    answerTiles(api.socket, content, sector);
     services.addressValidation = api.service;
 
     const container: any = d3_select(document.body).append('div');
@@ -59,6 +59,9 @@ export async function addressMap(content: Partial<RegistryTile>) {
         context,
         container,
         mouse,
+        /** Make the API answer with another content and sector */
+        answer: (...data: [Partial<RegistryTile>, Sector]) => answerTiles(api.socket, ...data),
+        center: (): Vec2 => map.center(),
         click(loc: Vec2, options: MouseOptions = {}) {
             mouse('mousedown', loc, { buttons: 1, ...options });
             mouse('mouseup', loc, options);
@@ -73,6 +76,9 @@ export async function addressMap(content: Partial<RegistryTile>) {
         /** Text shown at the bottom of the map, empty when there is none */
         message: () => container.select('.flash-text').empty() ? '' : container.select('.flash-text').text(),
         remove() {
+            vi.restoreAllMocks();
+            // What this map still has to do later is not for the service of the next test
+            context.layers().layer('address-validation').enabled(false);
             context.mode()?.exit();
             d3_select(document).on('.main', null);
             d3_select(window).on('.address-points', null);
@@ -81,7 +87,6 @@ export async function addressMap(content: Partial<RegistryTile>) {
             setAddressApiUrl('');
             delete (services as Partial<typeof services>).addressValidation;
             delete (SVGElement.prototype as any).getComputedTextLength;
-            vi.restoreAllMocks();
         }
     };
 }
