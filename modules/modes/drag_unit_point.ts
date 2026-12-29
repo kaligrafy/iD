@@ -1,5 +1,6 @@
 import { placeUnits, showMoves } from '../behavior/address_points';
 import { behaviorDrag } from '../behavior/drag';
+import { CLICK_TOLERANCE_PX, mouseOnMap } from '../behavior/dragged_point';
 import { behaviorEdit } from '../behavior/edit';
 import { doorUnder, isMovable, linkedPlace, snappedLoc, type TouchTarget } from '../behavior/registry_links';
 import type { LinkedPlace } from '../core/registry_lots';
@@ -12,10 +13,6 @@ import type { RegistryItem } from '../services/address_validation';
 import { modeBrowse } from './browse';
 import { modeDragNode } from './drag_node';
 import { modeSelectError } from './select_error';
-
-/** Movement up to which the mouse clicks instead of dragging, in pixels: the tolerance of `behaviorSelect`. A unit
- * dragged is then on its door for good: it is not to be moved by selecting it. */
-const CLICK_TOLERANCE_PX = 4;
 
 /** Time between two moves of the map while the mouse is on its edge, in milliseconds, as in the other drag modes */
 const NUDGE_MS = 50;
@@ -42,6 +39,8 @@ export function modeDragUnitPoint(context: any) {
     let _draggedDoor: osmNode | undefined;
     /** What is dragged, where it was before */
     let _place: LinkedPlace | undefined;
+    /** Where the mouse is, which drags it by its center */
+    let _mouse: ReturnType<typeof mouseOnMap>;
     /** Where it is dragged */
     let _loc: Vec2 = [0, 0];
     /** What is under the mouse, empty with Alt: as in iD, nothing then takes what is dragged */
@@ -58,6 +57,7 @@ export function modeDragUnitPoint(context: any) {
         // With Shift, it is the lasso
         _item = d3_event.shiftKey ? undefined : item;
         _draggedDoor = undefined;
+        _mouse = mouseOnMap(context);
     }
 
     function moveTo(loc: Vec2) {
@@ -68,20 +68,23 @@ export function modeDragUnitPoint(context: any) {
         showMoves(context, _moves, 'to');
     }
 
-    function move(this: unknown, d3_event: PointerEvent, _: RegistryItem, point: Vec2) {
+    function move(this: unknown, d3_event: PointerEvent, _: RegistryItem, movedPoint: Vec2) {
         if (!_item) return;
         if (!_draggedDoor && context.mode() !== mode) {
-            if (geoVecLength(point, context.projection(_item.loc)) <= CLICK_TOLERANCE_PX) return;
+            // A unit dragged is on its door for good: it is not to be moved by selecting it
+            if (geoVecLength(movedPoint, context.projection(_item.loc)) <= CLICK_TOLERANCE_PX) return;
             _place = linkedPlace(context, _item.units);
             const { door } = _place;
             if (door && isMovable(context, door)) {
                 _draggedDoor = door;
                 _nodeDrag.on('start').call(this, d3_event, door);
             } else {
+                _loc = _item.loc;
                 context.enter(mode);
                 context.selectedErrorID(_item.id);
             }
         }
+        const point = _mouse(d3_event);
         if (_draggedDoor) {
             _nodeDrag.on('move').call(this, d3_event, _draggedDoor, point);
             return;
@@ -133,6 +136,9 @@ export function modeDragUnitPoint(context: any) {
         context.uninstall(edit);
         context.history().on('undone.drag-unit-point redone.drag-unit-point', null);
     };
+
+    /** Where the units are dragged */
+    mode.loc = () => _loc;
 
     mode.behavior = (behaviorDrag() as any)
         .selector('.layer-touch.registry-units .target, .layer-touch.rqa-points .target')

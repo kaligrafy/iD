@@ -2,6 +2,7 @@ import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } 
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
 import { addressSourcesAround, isAmong, type SourcesOf } from '../behavior/address_sources';
+import { draggedLoc } from '../behavior/dragged_point';
 import { doorsIn, placeDoor } from '../behavior/registry_links';
 import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
 import { isSamePoint, roundedLoc } from '../core/registry_doors';
@@ -18,6 +19,7 @@ import {
     addressLabels,
     COUNT,
     DOOR_LINK,
+    DRAGGED_POINT,
     GONE_LOT,
     INNER_RADIUS,
     LOT,
@@ -126,9 +128,10 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     let _service: typeof services.addressValidation | undefined;
     /** Whether the data changed since the last drawing */
     let _isStale = false;
-    /** Element of the layer, and the OSM data as edited at the last drawing */
+    /** Element of the layer, with the OSM data as edited and what was dragged at the last drawing */
     let _layer: d3.Selection<SVGGElement> | undefined;
     let _drawnGraph: ReturnType<typeof context.graph> | undefined;
+    let _isDragging = false;
     let _rings = placeRings(0);
     /** OSM addresses with a ring */
     let _ringIds = new Set<string>();
@@ -415,9 +418,24 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         _ringIds = new Set(nodes.map(({ id }) => id));
     }
 
-    /** Follow what iD does without drawing the layers: the edits of OSM, and the markers to hide under the rings */
+    function drawDraggedPoint(layer: d3.Selection<SVGGElement>, loc: Vec2 | undefined) {
+        layer.selectAll<SVGCircleElement, { loc: Vec2 }>('circle.dragged-point')
+            .data(loc ? [{ loc }] : [])
+            .join('circle')
+            .attr('class', 'dragged-point')
+            .attr('r', DRAGGED_POINT.radius)
+            .attr('fill', DRAGGED_POINT.fill)
+            .attr('stroke', DRAGGED_POINT.stroke)
+            .attr('stroke-width', DRAGGED_POINT.strokeWidth)
+            .attr('stroke-opacity', DRAGGED_POINT.strokeOpacity)
+            .attr('transform', svgPointTransform(projection));
+    }
+
+    /** Follow what iD does without drawing the layers: the edits of OSM, the start and the end of a drag, and the markers
+     * to hide under the rings */
     function followOsm() {
-        if (_layer && context.graph() !== _drawnGraph) drawAddressValidation(_layer);
+        const isDrawn = context.graph() === _drawnGraph && Boolean(draggedLoc(context)) === _isDragging;
+        if (_layer && !isDrawn) drawAddressValidation(_layer);
         const osm = context.surface().selectAll('.layer-osm');
         osm.selectAll<SVGGElement, osmNode>('g.point').classed('under-ring', (node) => _ringIds.has(node.id) && isAddressPoint(node.tags));
         osm.selectAll<SVGTextElement, { entity: osmNode }>('.pointlabel, .pointlabel-halo')
@@ -476,9 +494,14 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     function drawAddressValidation(selection: d3.Selection<SVGGElement>) {
         const service = getService();
         _isStale = false;
-        if (!_layer) context.map().on('drawn.address-validation', followOsm);
+        if (!_layer) {
+            context.map().on('drawn.address-validation', followOsm);
+            context.on('enter.address-validation', followOsm);
+        }
+        const dragged = draggedLoc(context);
         _layer = selection;
         _drawnGraph = context.graph();
+        _isDragging = Boolean(dragged);
         const isShown = _isEnabled && service && service.status() !== 'off' && context.map().editableDataEnabled();
         if (!isShown) {
             selection.selectAll('*').remove();
@@ -490,25 +513,31 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
 
         _rings = placeRings(pixelsPerMeter());
         const extent = viewExtent();
+        const isLeft = ({ loc }: { loc: Vec2 }) => !dragged || !isSamePoint(loc, dragged);
         const isDetailed = context.map().zoom() >= MIN_DETAIL_ZOOM;
         const lots = service.lots(extent);
-        const units = placesOf(service.units(extent), ({ loc }) => loc);
-        const rqa = placesOf(service.rqaPoints(extent), ({ loc }) => loc);
-        const osm = doorsIn(context, extent).filter(({ tags }) => tags['addr:housenumber']);
+        const places = placesOf(service.units(extent), ({ loc }) => loc);
+        const units = places.filter(isLeft);
+        const rqa = placesOf(service.rqaPoints(extent), ({ loc }) => loc).filter(isLeft);
+        const osm = doorsIn(context, extent).filter(({ tags }) => tags['addr:housenumber']).filter(isLeft);
         const ringed = new Set([...units, ...osm].map(({ loc }) => keyOf(loc)));
-        const stacks = isDetailed ? units.filter(({ members }) => members.length > 1) : [];
+        /** Whether the texts and the links are there: they would hide where a point is dragged */
+        const isWritten = isDetailed && !dragged;
+        const stacks = isWritten ? units.filter(({ members }) => members.length > 1) : [];
 
         drawOsmAddresses(selection, osm);
         drawPaths(selection, 'registry-shapes', [
             ...lotPaths(lots),
             ...toCheckPaths(extent),
-            ...(isDetailed ? [...doorPaths(units), ...warningPaths(extent)] : []),
+            ...(isWritten ? [...doorPaths(units), ...warningPaths(extent)] : []),
             ...rqaPaths(rqa.filter(({ loc }) => !ringed.has(keyOf(loc)))),
             ...unitPaths(units)
         ]);
         drawPaths(selection, 'registry-counts', countPaths(stacks));
-        drawTexts(selection, [...(isDetailed ? texts(lots, units, rqa, osm) : []), ...stacks.map(countText)]);
-        drawTargets(isDetailed ? units : []);
+        drawTexts(selection, [...(isWritten ? texts(lots, units, rqa, osm) : []), ...stacks.map(countText)]);
+        drawDraggedPoint(selection, dragged);
+        // The dragged ones too: their target takes the events of the mouse
+        drawTargets(isDetailed ? places : []);
     }
 
     function enabled(): boolean;

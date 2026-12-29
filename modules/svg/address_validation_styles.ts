@@ -47,6 +47,8 @@ export const DOOR_LINK = { stroke: '#ffffff', strokeWidth: 2, opacity: 0.8 };
 /** Line between an address to check and its unit */
 export const WARNING_LINK = { stroke: '#ff8c00', strokeWidth: 3, dash: '3,4' };
 export const RQA_POINT = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opacity: 0.5 };
+/** Where a point is while it is dragged: the center of the cursor (`insert-waypoint.svg`), elsewhere once snapped */
+export const DRAGGED_POINT = { radius: 2, fill: '#ff0000', stroke: '#ffffff', strokeWidth: 1, strokeOpacity: 0.5 };
 /** Disc under the number of units at the same place */
 export const COUNT = { radius: 8, fill: '#000000' };
 
