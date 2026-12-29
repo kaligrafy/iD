@@ -1,5 +1,5 @@
 import type { Vec2 } from '../geo/vector';
-import { osmIsInterestingTag, type osmNode } from '../osm';
+import { osmIsInterestingTag, type OsmEntity, type osmNode } from '../osm';
 import type { coreGraph } from './graph';
 
 /** Doors of OSM, and civic numbers of OSM and of the property registry, to link its units with their door (fork) */
@@ -45,6 +45,11 @@ export function isSamePoint(a: Vec2, b: Vec2): boolean {
     return roundedLoc(a).join() === roundedLoc(b).join();
 }
 
+/** Whether an OSM element is on an address interpolation line, whose ends are not on the doors */
+export function isInterpolationEnd(graph: coreGraph, entity: OsmEntity): boolean {
+    return graph.parentWays(entity).some((way) => way.tags['addr:interpolation']);
+}
+
 /** Whether a node is a door: an entrance, or an address with nothing else, which is not a shop or another point of
  * interest, nor the end of an address interpolation line */
 export function isDoor(graph: coreGraph, node: osmNode): boolean {
@@ -53,5 +58,5 @@ export function isDoor(graph: coreGraph, node: osmNode): boolean {
     const isAddress = () => Boolean(tags['addr:housenumber'])
         && Object.keys(tags).every((key) => ADDRESS_NOTE_KEYS.test(key) || !osmIsInterestingTag(key));
     return (isEntrance ? !POI_KEYS.some((key) => tags[key]) : isAddress())
-        && !graph.parentWays(node).some((way) => way.tags['addr:interpolation']);
+        && !isInterpolationEnd(graph, node);
 }

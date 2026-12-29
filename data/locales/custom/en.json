@@ -256,6 +256,9 @@
             "load_failed": "The data is not loaded: {error}",
             "no_lots": "Without cadastre in the database of the API, Shift+click does not place the points.",
             "move_annotation": "Move a property registry point",
+            "add_address_annotation": "Move a property registry point and add its address to OSM",
+            "address_not_added": "{address} is not added to OSM: its street is not combined, or its postal code or its city is to choose in address_integrator.",
+            "address_api_outdated": "{address} is not added to OSM: the address API is older than this version of iD. Restart it (yarn start:api), then reload iD.",
             "restore_annotation": "Put back the points moved before the page was loaded again",
             "separate": {
                 "title": "Separate from the registry",

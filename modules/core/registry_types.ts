@@ -83,6 +83,9 @@ export interface RqaPoint {
     declaredLots: string[];
     /** For a point placed by hand, null at the point of the RQA */
     link: RqaLink | null;
+    /** Tags of its address when it is added to OSM, null when they are not all known: its street is not a combined one, or
+     * its postal code or its city is to choose. Undefined with an API older than this module. */
+    osmTags?: Record<string, string> | null;
 }
 
 /** Answer of `propertyRegistry.tile` */

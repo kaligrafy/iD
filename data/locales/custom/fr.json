@@ -256,6 +256,9 @@
             "load_failed": "Les données ne sont pas chargées: {error}",
             "no_lots": "Sans cadastre dans la base de l’API, Maj+clic ne place pas les points.",
             "move_annotation": "Déplacer un point du rôle foncier",
+            "add_address_annotation": "Déplacer un point du rôle foncier et ajouter son adresse dans OSM",
+            "address_not_added": "{address} n’est pas ajoutée dans OSM: sa rue n’est pas combinée, ou son code postal ou sa ville est à choisir dans address_integrator.",
+            "address_api_outdated": "{address} n’est pas ajoutée dans OSM: l’API d’adresses est plus ancienne que cette version d’iD. Il faut la relancer (yarn start:api), puis recharger iD.",
             "restore_annotation": "Remettre les points déplacés avant le rechargement",
             "separate": {
                 "title": "Séparer du rôle foncier",
