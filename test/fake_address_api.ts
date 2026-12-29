@@ -1,6 +1,6 @@
 import { createAddressApi, setAddressApiUrl, type ApiSocket } from '../modules/core/address_api';
 import type { Lot, RegistryTile, RegistryUnit } from '../modules/core/registry_types';
-import { geoExtent, geoMetersToLat, geoMetersToLon } from '../modules/geo';
+import { geoExtent, geoMetersToLat, geoMetersToLon, geoRawMercator, geoZoomToScale } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
 import { createAddressValidation } from '../modules/services/address_validation';
 
@@ -96,6 +96,13 @@ export function rectangleRing(center: Vec2, width: number, height: number): Vec2
     const [west, south] = metersFrom(center, -width / 2, -height / 2);
     const [east, north] = metersFrom(center, width / 2, height / 2);
     return [[west, south], [east, south], [east, north], [west, north], [west, south]];
+}
+
+/** Projection of a map of 600 by 600 pixels centered on a location */
+export function fakeProjection(loc: Vec2, zoom: number) {
+    const projection = geoRawMercator().scale(geoZoomToScale(zoom)).translate([0, 0]);
+    const [x, y] = projection(loc);
+    return projection.translate([300 - x, 300 - y]).clipExtent([[0, 0], [600, 600]]);
 }
 
 /** Center of the made up lot and unit of the tests */
