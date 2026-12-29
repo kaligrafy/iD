@@ -1,57 +1,70 @@
-import type { Vec2 } from '../geo/vector';
+import { isEqual } from 'es-toolkit';
 
-/** Point of a unit of the property registry, and whether it is on its door, null when it was never checked */
+import type { Vec2 } from '../geo/vector';
+import type { RqaLink } from './registry_types';
+
+/** Point of a unit of the property registry, whether it is on its door, null when it was never checked, and whether it
+ * was separated by hand from its OSM door */
 export interface UnitPosition {
     loc: Vec2;
     aligned: boolean | null;
+    separated: boolean;
 }
 
-export interface UnitMove {
+/** Point of RQA addresses, with what it follows once it was placed by hand, null where the RQA has it */
+export interface RqaPosition {
+    loc: Vec2;
+    link: RqaLink | null;
+}
+
+export interface Move<P> {
     id: string;
-    from: UnitPosition;
-    to: UnitPosition;
+    from: P;
+    to: P;
 }
 
-/** Save of the pending units. Until its answer, and after when it never comes, nobody knows what is saved for them:
+/** Moves made by one gesture */
+export interface LinkedMoves {
+    units: Move<UnitPosition>[];
+    rqaPoints: Move<RqaPosition>[];
+}
+
+/** Save of the pending points. Until its answer, and after when it never comes, nobody knows what is saved for them:
  * they stay pending, even put back where they were. */
-export interface UnitsSave {
+export interface PointsSave<P> {
     /** Positions to save */
-    sent: Map<string, UnitPosition>;
-    /** They are saved. A unit moved again since stays pending. */
+    sent: Map<string, P>;
+    /** They are saved. A point moved again since stays pending. */
     accept(): void;
     /** None of them is saved */
     refuse(): void;
 }
 
-export interface RegistryMoves {
-    /** Position of a unit as the API sends it: a moved unit stays where it was moved */
-    load(id: string, position: UnitPosition): void;
-    /** Where a unit is now, moved or not, undefined when it is not loaded */
-    position(id: string): UnitPosition | undefined;
-    /** Put the units where they were after (`to`) or before (`from`) these moves */
-    replay(moves: UnitMove[], side: 'from' | 'to'): void;
-    /** Units which are not where they are saved, or may not be, with their position */
-    pending(): Map<string, UnitPosition>;
-    /** Start to save the pending units. One save at a time. */
-    startSave(): UnitsSave;
+export interface RegistryMoves<P> {
+    /** Position of a point as the API sends it: a moved point stays where it was moved */
+    load(id: string, position: P): void;
+    /** Where a point is now, moved or not, undefined when it is not loaded */
+    position(id: string): P | undefined;
+    /** Put the points where they were after (`to`) or before (`from`) these moves */
+    replay(moves: Move<P>[], side: 'from' | 'to'): void;
+    /** Points which are not where they are saved, or may not be, with their position */
+    pending(): Map<string, P>;
+    /** Start to save the pending points. One save at a time. */
+    startSave(): PointsSave<P>;
 }
 
-const isSame = (a: UnitPosition, b: UnitPosition) => (
-    a.loc[0] === b.loc[0] && a.loc[1] === b.loc[1] && a.aligned === b.aligned
-);
-
-/** Positions of the units of the property registry: saved, and moved but not saved yet */
-export function createRegistryMoves(): RegistryMoves {
-    const _saved = new Map<string, UnitPosition>();
-    const _pending = new Map<string, UnitPosition>();
-    /** Units sent without answer: `_saved` can be wrong */
+/** Positions of the units of the property registry, or of the RQA points: saved, and moved but not saved yet */
+export function createRegistryMoves<P extends UnitPosition | RqaPosition>(): RegistryMoves<P> {
+    const _saved = new Map<string, P>();
+    const _pending = new Map<string, P>();
+    /** Points sent without answer: `_saved` can be wrong */
     const _uncertain = new Set<string>();
 
     const positionOf = (id: string) => _pending.get(id) ?? _saved.get(id);
 
-    function place(id: string, position: UnitPosition) {
+    function place(id: string, position: P) {
         const saved = _saved.get(id);
-        if (saved && isSame(saved, position) && !_uncertain.has(id)) _pending.delete(id);
+        if (isEqual(saved, position) && !_uncertain.has(id)) _pending.delete(id);
         else _pending.set(id, position);
     }
 

@@ -1,15 +1,15 @@
-import { createRegistryMoves, type RegistryMoves, type UnitPosition } from '../../../modules/core/registry_moves';
+import { createRegistryMoves, type RegistryMoves, type RqaPosition, type UnitPosition } from '../../../modules/core/registry_moves';
 
-const ORIGINAL: UnitPosition = { loc: [-73.745, 45.535], aligned: null };
-const DOOR: UnitPosition = { loc: [-73.7451, 45.5351], aligned: true };
-const OTHER_DOOR: UnitPosition = { loc: [-73.7452, 45.5352], aligned: true };
+const ORIGINAL: UnitPosition = { loc: [-73.745, 45.535], aligned: null, separated: false };
+const DOOR: UnitPosition = { loc: [-73.7451, 45.5351], aligned: true, separated: false };
+const OTHER_DOOR: UnitPosition = { loc: [-73.7452, 45.5352], aligned: true, separated: false };
 
 describe('core/registry_moves', () => {
-    let moves: RegistryMoves;
+    let moves: RegistryMoves<UnitPosition>;
     const toDoor = { id: 'a', from: ORIGINAL, to: DOOR };
 
     beforeEach(() => {
-        moves = createRegistryMoves();
+        moves = createRegistryMoves<UnitPosition>();
         moves.load('a', ORIGINAL);
         moves.load('b', ORIGINAL);
     });
@@ -30,10 +30,24 @@ describe('core/registry_moves', () => {
         expect(pending()).toEqual([]);
     });
 
-    it('has a unit aligned without moving pending', () => {
-        const aligned = { ...ORIGINAL, aligned: true };
-        moves.replay([{ id: 'a', from: ORIGINAL, to: aligned }], 'to');
-        expect(pending()).toEqual([['a', aligned]]);
+    it.each([
+        { description: 'aligned', change: { aligned: true } },
+        { description: 'separated', change: { separated: true } }
+    ])('has a unit $description without moving pending', ({ change }) => {
+        const to = { ...ORIGINAL, ...change };
+        moves.replay([{ id: 'a', from: ORIGINAL, to }], 'to');
+        expect(pending()).toEqual([['a', to]]);
+    });
+
+    it('has an RQA point pending until it is back with the same link', () => {
+        const link = { unitId: 'a', lot: '1', osmNodeId: 1 };
+        const linked = (osmNodeId: number): RqaPosition => ({ loc: DOOR.loc, link: { ...link, osmNodeId } });
+        const rqaMoves = createRegistryMoves<RqaPosition>();
+        rqaMoves.load('r', linked(1));
+        rqaMoves.replay([{ id: 'r', from: linked(1), to: linked(2) }], 'to');
+        expect([...rqaMoves.pending()]).toEqual([['r', linked(2)]]);
+        rqaMoves.replay([{ id: 'r', from: linked(2), to: linked(1) }], 'to');
+        expect([...rqaMoves.pending()]).toEqual([]);
     });
 
     it('has an undone move pending again once it was saved, with the previous value', () => {

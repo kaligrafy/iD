@@ -73,6 +73,11 @@ export async function addressMap(content: Partial<RegistryTile>, sector: Sector 
             const units = api.service.units(new geoExtent([-180, -85], [180, 85]));
             return Object.fromEntries(units.map(({ id, loc, aligned }) => [id, { loc, aligned }]));
         },
+        /** Location of each RQA point, by id */
+        rqaPositions() {
+            const points = api.service.rqaPoints(new geoExtent([-180, -85], [180, 85]));
+            return Object.fromEntries(points.map(({ id, loc }) => [id, loc]));
+        },
         /** Text shown at the bottom of the map, empty when there is none */
         message: () => container.select('.flash-text').empty() ? '' : container.select('.flash-text').text(),
         remove() {

@@ -1,15 +1,16 @@
 import { setAddressApiUrl } from '../../../modules/core/address_api';
-import type { LotClick } from '../../../modules/core/registry_lots';
+import type { LotClick, PlacedUnit } from '../../../modules/core/registry_lots';
 import type { RegistryTile } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
 import type { Vec2 } from '../../../modules/geo/vector';
-import { QAItem } from '../../../modules/osm';
+import { osmNode, QAItem } from '../../../modules/osm';
 import {
     answerTiles,
     connectedAddressValidation,
     FAKE_LOC,
     fakeLot,
     fakeProjection,
+    fakeRqaPoint,
     fakeUnit,
     metersFrom
 } from '../../fake_address_api';
@@ -23,6 +24,9 @@ describe('services/address_validation', () => {
 
     const everywhere = new geoExtent([-180, -85], [180, 85]);
     const saves = () => socket.requests.filter(({ event }) => event === 'propertyRegistry.savePoints');
+
+    /** Units with the RQA points following them */
+    const placeOf = (units: PlacedUnit[]) => ({ units, rqaPoints: service.rqaPointsOf(units) });
 
     /** Load the tiles around `FAKE_LOC` with this content, then forget the requests */
     async function load(content: Partial<RegistryTile>) {
@@ -62,14 +66,16 @@ describe('services/address_validation', () => {
             await load({
                 lots: [fakeLot(), fakeLot({ number: '2', loc: far })],
                 units: [fakeUnit(), fakeUnit({ id: 'unit-2', loc: far })],
-                rqaPoints: [FAKE_LOC, far].map(([lon, lat]) => ({ lon, lat, text: '12 Rue A', category: 'RESI' }))
+                rqaPoints: [fakeRqaPoint(), fakeRqaPoint({ ids: ['rqa-2'], loc: far })]
             });
             const extent = new geoExtent(metersFrom(FAKE_LOC, -30, -30), metersFrom(FAKE_LOC, 30, 30));
             expect(service.lots(extent)).toEqual([fakeLot()]);
             expect(service.units(extent)).toEqual([
                 expect.objectContaining({ id: 'unit-1', loc: FAKE_LOC, aligned: null, addresses: ['12 Rue A'] })
             ]);
-            expect(service.rqaPoints(extent).map(({ lon }) => lon)).toEqual([FAKE_LOC[0]]);
+            expect(service.rqaPoints(extent)).toEqual([
+                expect.objectContaining({ id: 'rqa-1', loc: FAKE_LOC, link: null, text: '12 Rue A' })
+            ]);
             expect(service.formerYear()).toBe(2025);
         });
 
@@ -179,7 +185,7 @@ describe('services/address_validation', () => {
 
         it('in the lot a unit was moved out of', async () => {
             await load({ lots: [fakeLot()], units: [fakeUnit()] });
-            service.replay(service.movesTo(service.units(everywhere), outside), 'to');
+            service.replay(service.movesTo(placeOf(service.units(everywhere)), outside), 'to');
             expect(service.lotClick(FAKE_LOC)).toEqual({ blocker: 'no_unit' });
             expect(service.units(everywhere).map(({ loc }) => loc[0])).toEqual([expect.closeTo(outside[0], 7)]);
         });
@@ -194,11 +200,179 @@ describe('services/address_validation', () => {
         expect(item).toMatchObject({ id: 'c', service: 'addressValidation', loc: FAKE_LOC });
         expect(item.units.map(({ id }) => id)).toEqual(['a', 'c']);
 
-        service.replay(service.movesTo(item.units.slice(0, 1), door), 'to');
+        service.replay(service.movesTo(placeOf(item.units.slice(0, 1)), door), 'to');
         const { loc } = service.getError('a')!;
-        service.replay(service.movesTo(service.getError('b')!.units, loc), 'to');
+        service.replay(service.movesTo(placeOf(service.getError('b')!.units), loc), 'to');
         expect(service.getError('a')!.units.map(({ id }) => id)).toEqual(['a', 'b']);
         expect(service.getError('c')!.units.map(({ id }) => id)).toEqual(['c']);
+    });
+
+    describe('RQA points', () => {
+        /** Next to the lot of `FAKE_LOC` */
+        const NEXT = metersFrom(FAKE_LOC, 20, 0);
+        const LOTS = [fakeLot(), fakeLot({ number: '2', loc: NEXT })];
+        const beside = metersFrom(FAKE_LOC, 5, 0);
+        const link = { unitId: 'a', lot: '1', osmNodeId: null };
+        const [unit12, unit14] = [fakeUnit({ id: 'a' }), fakeUnit({ id: 'b', loc: NEXT, civic: '14' })];
+
+        it.each<{ description: string; content: Partial<RegistryTile>; of?: string; expected: string[] }>([
+            {
+                description: 'the one of the lot with its number, elsewhere in the lot',
+                content: { rqaPoints: [fakeRqaPoint({ loc: beside })] },
+                expected: ['rqa-1']
+            },
+            {
+                description: 'the one of several flats',
+                content: { units: [unit12, fakeUnit({ id: 'c' })], rqaPoints: [fakeRqaPoint()] },
+                expected: ['rqa-1']
+            },
+            {
+                description: 'two names of street at the same place',
+                content: { rqaPoints: [fakeRqaPoint(), fakeRqaPoint({ ids: ['rqa-2'], text: '12 Rue B' })] },
+                expected: ['rqa-1', 'rqa-2']
+            },
+            {
+                description: 'none with another number',
+                content: { rqaPoints: [fakeRqaPoint({ civic: '14' })] },
+                expected: []
+            },
+            {
+                description: 'none of two places in the lot',
+                content: { rqaPoints: [fakeRqaPoint(), fakeRqaPoint({ ids: ['rqa-2'], loc: beside })] },
+                expected: []
+            },
+            {
+                description: 'none with units at two places in the lot',
+                content: { units: [unit12, fakeUnit({ id: 'c', loc: beside })], rqaPoints: [fakeRqaPoint()] },
+                expected: []
+            },
+            {
+                description: 'none for units with several numbers',
+                content: { units: [fakeUnit({ id: 'a', civic: null })], rqaPoints: [fakeRqaPoint()] },
+                expected: []
+            },
+            {
+                description: 'none out of the lots',
+                content: { lots: [LOTS[1]], rqaPoints: [fakeRqaPoint()] },
+                expected: []
+            },
+            {
+                description: 'none without cadastre',
+                content: { lots: undefined, rqaPoints: [fakeRqaPoint()] },
+                expected: []
+            },
+            {
+                description: 'the one declaring the lot, in the lot of another number',
+                content: { rqaPoints: [fakeRqaPoint({ civic: '14', declaredLots: ['2'] })] },
+                of: 'b',
+                expected: ['rqa-1']
+            },
+            {
+                description: 'its own one, with the one of another number in its lot',
+                content: {
+                    rqaPoints: [fakeRqaPoint({ loc: beside }), fakeRqaPoint({ ids: ['rqa-2'], civic: '14', declaredLots: ['2'] })]
+                },
+                expected: ['rqa-1']
+            },
+            {
+                description: 'none in the lot of another number which declares no lot',
+                content: { rqaPoints: [fakeRqaPoint({ civic: '14' })] },
+                of: 'b',
+                expected: []
+            },
+            {
+                description: 'none declaring the lot at more than 100 m',
+                content: { rqaPoints: [fakeRqaPoint({ civic: '14', loc: metersFrom(NEXT, 0, 101), declaredLots: ['2'] })] },
+                of: 'b',
+                expected: []
+            },
+            {
+                description: 'none declaring the lot, but in the one of another unit with its number',
+                content: { units: [fakeUnit({ id: 'a', civic: '14' }), unit14], rqaPoints: [fakeRqaPoint({ civic: '14', declaredLots: ['2'] })] },
+                of: 'b',
+                expected: []
+            },
+            {
+                description: 'the one placed with the unit, even out of its lot and with another one there',
+                content: { rqaPoints: [fakeRqaPoint({ loc: NEXT, link }), fakeRqaPoint({ ids: ['rqa-2'] })] },
+                expected: ['rqa-1']
+            },
+            {
+                description: 'none placed with another unit',
+                content: { rqaPoints: [fakeRqaPoint({ link: { ...link, unitId: 'other' } })] },
+                expected: []
+            }
+        ])('following units: $description', async ({ content, of = 'a', expected }) => {
+            await load({ lots: LOTS, units: [unit12, unit14], ...content });
+            const points = service.rqaPointsOf(service.getError(of)!.units);
+            expect(points.map(({ id }) => id).sort()).toEqual(expected);
+        });
+
+        it('following units: none before all of their lot is loaded', async () => {
+            answerTiles(socket, { lots: [fakeLot({ size: 3000 })], units: [fakeUnit()], rqaPoints: [fakeRqaPoint()] });
+            service.loadTilesAround(FAKE_LOC);
+            await vi.waitFor(() => expect(service.getError('unit-1')).toBeDefined());
+            expect(service.rqaPointsOf(service.getError('unit-1')!.units)).toEqual([]);
+        });
+
+        const door: Vec2 = [-73.7450001, 45.5350001];
+        const original = { loc: FAKE_LOC, link: null };
+
+        it.each([
+            { description: 'a door of OSM', id: 'n123' as const, osmNodeId: 123 },
+            { description: 'a door not sent to OSM yet', id: 'n-1' as const, osmNodeId: null },
+            { description: 'no door', id: undefined, osmNodeId: null }
+        ])('are moved and saved with their units and $description', async ({ id, osmNodeId }) => {
+            await load({
+                lots: LOTS,
+                units: [fakeUnit({ id: 'b' }), fakeUnit({ id: 'a' })],
+                rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'] })]
+            });
+            const moves = service.movesTo(placeOf(service.getError('b')!.units), door, {
+                separated: true,
+                door: id ? new osmNode({ id, loc: door }) : undefined
+            });
+            const moved = { loc: door, link: { unitId: 'a', lot: '1', osmNodeId } };
+            expect(moves.rqaPoints).toEqual([{ id: 'rqa-1', from: original, to: moved }]);
+            service.replay(moves, 'to');
+            expect(service.rqaPoints(everywhere)).toEqual([expect.objectContaining(moved)]);
+            expect(service.pendingCount()).toBe(3);
+
+            await service.save();
+            expect(saves()[0].arg).toEqual({
+                points: [{ ids: expect.arrayContaining(['a', 'b']), lon: door[0], lat: door[1], aligned: true, separated: true }],
+                rqaPoints: [{ ids: ['rqa-1', 'rqa-2'], moved: { lon: door[0], lat: door[1], link: moved.link } }]
+            });
+            expect(service.pendingCount()).toBe(0);
+
+            service.replay(moves, 'from');
+            await service.save();
+            expect(saves()[1].arg).toEqual({
+                points: [{ ids: expect.arrayContaining(['a', 'b']), lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: null, separated: false }],
+                rqaPoints: [{ ids: ['rqa-1', 'rqa-2'], moved: null }]
+            });
+        });
+
+        it('keep the lot they were placed from', async () => {
+            await load({ lots: LOTS, units: [unit12], rqaPoints: [fakeRqaPoint()] });
+            const move = (loc: Vec2) => {
+                service.replay(service.movesTo(placeOf(service.getError('a')!.units), loc), 'to');
+                return service.rqaPoints(everywhere)[0];
+            };
+            expect(move(NEXT)).toMatchObject({ link });
+            expect(move(door)).toMatchObject({ loc: door, link });
+        });
+
+        it('stay pending with their units when the save is refused', async () => {
+            await load({ lots: LOTS, units: [unit12], rqaPoints: [fakeRqaPoint()] });
+            const moves = service.movesTo(placeOf(service.units(everywhere)), door);
+            service.replay(moves, 'to');
+            socket.answer = () => ({ status: 'error', error: 'It is a copy' });
+            await expect(service.save()).rejects.toThrow('It is a copy');
+            expect(service.pendingCount()).toBe(2);
+            service.replay(moves, 'from');
+            expect(service.pendingCount()).toBe(0);
+        });
     });
 
     describe('moves', () => {
@@ -206,16 +380,35 @@ describe('services/address_validation', () => {
 
         it('are to a location rounded as in OSM, on the door', async () => {
             await load({ units: [fakeUnit({ aligned: false })] });
-            expect(service.movesTo(service.units(everywhere), [-73.745000149, 45.535000051])).toEqual([{
-                id: 'unit-1',
-                from: { loc: FAKE_LOC, aligned: false },
-                to: { loc: [-73.7450001, 45.5350001], aligned: true }
-            }]);
+            expect(service.movesTo(placeOf(service.units(everywhere)), [-73.745000149, 45.535000051])).toEqual({
+                units: [{
+                    id: 'unit-1',
+                    from: { loc: FAKE_LOC, aligned: false, separated: false },
+                    to: { loc: [-73.7450001, 45.5350001], aligned: true, separated: false }
+                }],
+                rqaPoints: []
+            });
+        });
+
+        it('keep whether the unit is separated from its door, unless told', async () => {
+            await load({ units: [fakeUnit({ separated: true })] });
+            const place = placeOf(service.units(everywhere));
+            expect(service.movesTo(place, door).units[0].to.separated).toBe(true);
+            expect(service.movesTo(place, door, { separated: false }).units[0].to.separated).toBe(false);
+        });
+
+        it('are only those still in place after another change', async () => {
+            await load({ lots: [fakeLot()], units: [fakeUnit()], rqaPoints: [fakeRqaPoint()] });
+            const moves = service.movesTo(placeOf(service.units(everywhere)), door);
+            service.replay(moves, 'to');
+            expect(service.inPlace(moves)).toEqual(moves);
+            service.replay({ units: moves.units, rqaPoints: [] }, 'from');
+            expect(service.inPlace(moves)).toEqual({ units: [], rqaPoints: moves.rqaPoints });
         });
 
         it('leave out a unit already there on its door', async () => {
             await load({ units: [fakeUnit({ id: 'a', aligned: true }), fakeUnit({ id: 'b' })] });
-            expect(service.movesTo(service.units(everywhere), FAKE_LOC).map(({ id }) => id)).toEqual(['b']);
+            expect(service.movesTo(placeOf(service.units(everywhere)), FAKE_LOC).units.map(({ id }) => id)).toEqual(['b']);
         });
 
         it('are saved by place, and pending until then', async () => {
@@ -226,8 +419,8 @@ describe('services/address_validation', () => {
                 ]
             });
             const units = service.units(everywhere);
-            service.replay(service.movesTo(units.filter(({ id }) => id !== 'd'), door), 'to');
-            service.replay(service.movesTo(units.filter(({ id }) => id === 'd'), FAKE_LOC), 'to');
+            service.replay(service.movesTo(placeOf(units.filter(({ id }) => id !== 'd')), door), 'to');
+            service.replay(service.movesTo(placeOf(units.filter(({ id }) => id === 'd')), FAKE_LOC), 'to');
             expect(service.pendingCount()).toBe(4);
             expect(socket.requests).toEqual([]);
 
@@ -238,16 +431,17 @@ describe('services/address_validation', () => {
             expect(saves()).toHaveLength(1);
             expect(saves()[0].arg).toEqual({
                 points: [
-                    { ids: expect.toSatisfy((ids: string[]) => ids.sort().join() === 'a,b,c'), lon: door[0], lat: door[1], aligned: true },
-                    { ids: ['d'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: true }
-                ]
+                    { ids: expect.toSatisfy((ids: string[]) => ids.sort().join() === 'a,b,c'), lon: door[0], lat: door[1], aligned: true, separated: false },
+                    { ids: ['d'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: true, separated: false }
+                ],
+                rqaPoints: []
             });
             expect(service.pendingCount()).toBe(0);
         });
 
         it('stay pending when they are refused, for the next save', async () => {
             await load({ units: [fakeUnit()] });
-            service.replay(service.movesTo(service.units(everywhere), door), 'to');
+            service.replay(service.movesTo(placeOf(service.units(everywhere)), door), 'to');
             socket.answer = () => ({ status: 'error', error: 'It is a copy' });
             await expect(service.save()).rejects.toThrow('It is a copy');
             expect(service.pendingCount()).toBe(1);
@@ -263,7 +457,7 @@ describe('services/address_validation', () => {
 
         it('are sent again as they are now when the connection was lost before the answer', async () => {
             await load({ units: [fakeUnit()] });
-            const moves = service.movesTo(service.units(everywhere), door);
+            const moves = service.movesTo(placeOf(service.units(everywhere)), door);
             service.replay(moves, 'to');
             socket.answer = () => new Promise(() => {});
             const saving = service.save();
@@ -277,7 +471,8 @@ describe('services/address_validation', () => {
             socket.answer = () => ({ status: 'ok', result: null });
             await service.save();
             expect(saves()[1].arg).toEqual({
-                points: [{ ids: ['unit-1'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: null }]
+                points: [{ ids: ['unit-1'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: null, separated: false }],
+                rqaPoints: []
             });
             expect(service.pendingCount()).toBe(0);
         });
@@ -287,7 +482,7 @@ describe('services/address_validation', () => {
             { description: 'not sent, without connection', prepare: () => { socket.lose(); } }
         ])('are no longer pending when they are undone after a save $description', async ({ prepare }) => {
             await load({ units: [fakeUnit()] });
-            const moves = service.movesTo(service.units(everywhere), door);
+            const moves = service.movesTo(placeOf(service.units(everywhere)), door);
             service.replay(moves, 'to');
             prepare();
             await expect(service.save()).rejects.toThrow();
@@ -297,7 +492,7 @@ describe('services/address_validation', () => {
 
         it('are saved one request after the other, each one with what is left', async () => {
             await load({ units: [fakeUnit()] });
-            const move = (loc: Vec2) => service.replay(service.movesTo(service.units(everywhere), loc), 'to');
+            const move = (loc: Vec2) => service.replay(service.movesTo(placeOf(service.units(everywhere)), loc), 'to');
             const answers: PromiseWithResolvers<unknown>[] = [];
             socket.answer = () => {
                 const answer = Promise.withResolvers<unknown>();
@@ -329,7 +524,7 @@ describe('services/address_validation', () => {
         service.onChange(onChange);
         await load({ units: [fakeUnit()] });
         expect(onChange).toHaveBeenCalledTimes(9);
-        service.replay(service.movesTo(service.units(everywhere), metersFrom(FAKE_LOC, 5, 0)), 'to');
+        service.replay(service.movesTo(placeOf(service.units(everywhere)), metersFrom(FAKE_LOC, 5, 0)), 'to');
         expect(onChange).toHaveBeenCalledTimes(10);
         await service.save();
         // Start and end of the save

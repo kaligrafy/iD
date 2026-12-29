@@ -1,3 +1,4 @@
+import { isEqual, partition } from 'es-toolkit';
 import RBush, { type BBox } from 'rbush';
 
 import {
@@ -6,20 +7,29 @@ import {
     type AddressApi,
     type AddressApiStatus
 } from '../core/address_api';
+import { sharedCivic } from '../core/registry_doors';
 import {
     areStacked,
     lotIntersects,
     shapeContains,
+    type LinkedPlace,
     type LotClick,
+    type PlacedRqaPoint,
     type PlacedUnit
 } from '../core/registry_lots';
-import { createRegistryMoves, type UnitMove, type UnitPosition } from '../core/registry_moves';
+import {
+    createRegistryMoves,
+    type LinkedMoves,
+    type Move,
+    type RqaPosition,
+    type UnitPosition
+} from '../core/registry_moves';
 import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
-import type { Lot, RegistryTile, RqaPoint } from '../core/registry_types';
-import { geoExtent, geoRawMercator, geoZoomToScale } from '../geo';
+import type { Lot, RegistryTile } from '../core/registry_types';
+import { geoExtent, geoRawMercator, geoSphericalDistance, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
-import { QAItem } from '../osm';
+import { QAItem, type osmNode } from '../osm';
 import { utilTiler } from '../util';
 
 /** Zoom of the tiles asked to the API, the one of the tiles of the OSM data (`_tileZoom` in osm.js): about 400 m wide
@@ -30,6 +40,9 @@ const TILE_ZOOM = 16;
 /** Time before asking again for a tile in error, in milliseconds. Chosen by us: the map asks for its tiles each time it
  * is drawn. */
 const TILE_RETRY_MS = 10_000;
+
+/** Farthest RQA point from the units of the lot it declares, in metres, as in the warnings of the API (chosen by us) */
+const MAX_DECLARED_DISTANCE_M = 100;
 
 /** Decimals of the coordinates of OSM: a unit and an OSM node placed by the same click are at the same place */
 const COORDINATE_DECIMALS = 7;
@@ -58,7 +71,12 @@ export interface AddressValidation {
     lots(extent: geoExtent): Lot[];
     /** Units where they are now, moved or not */
     units(extent: geoExtent): PlacedUnit[];
-    rqaPoints(extent: geoExtent): RqaPoint[];
+    /** RQA points where they are now, moved or not */
+    rqaPoints(extent: geoExtent): PlacedRqaPoint[];
+    /** RQA points following these units of a place: the ones placed with them. Otherwise the ones of their lot, when it
+     * has units and RQA points at one place each, with the same civic number. An RQA point is of the lot where it is
+     * when a unit there has its number, or else of the one it declares. */
+    rqaPointsOf(units: PlacedUnit[]): PlacedRqaPoint[];
     /** Item of a unit with the others at its place, by id, undefined when it is not loaded. Its name is the one of the
      * other services of iD. */
     getError(id: string): RegistryItem | undefined;
@@ -67,14 +85,19 @@ export interface AddressValidation {
     /** Units placed by a click at this location. Without request, unless its lot is not all loaded: the missing tiles
      * are then asked for. */
     lotClick(loc: Vec2): LotClick;
-    /** Moves placing these units on their door at this location, not applied yet: none for a unit already there */
-    movesTo(units: PlacedUnit[], loc: Vec2): UnitMove[];
-    /** Put the units where they were after (`to`) or before (`from`) these moves, without saving them */
-    replay(moves: UnitMove[], side: 'from' | 'to'): void;
-    /** Number of units moved but not saved */
+    /** Moves placing units on their door at this location, with the RQA points following them, not applied yet: none for
+     * a point already there.
+     * @param options.separated Whether the units are separated from their OSM door, as they are by default
+     * @param options.door OSM node at this location */
+    movesTo(place: LinkedPlace, loc: Vec2, options?: { separated?: boolean; door?: osmNode }): LinkedMoves;
+    /** Put the points where they were after (`to`) or before (`from`) these moves, without saving them */
+    replay(moves: LinkedMoves, side: 'from' | 'to'): void;
+    /** Those of these moves whose point is still where it was moved */
+    inPlace(moves: LinkedMoves): LinkedMoves;
+    /** Number of units and RQA points moved but not saved */
     pendingCount(): number;
     isSaving(): boolean;
-    /** Save the moved units, after the save already started. Rejects, all of them staying pending, when the API refuses
+    /** Save the moved points, after the save already started. Rejects, all of them staying pending, when the API refuses
      * or does not answer. Without any, sends nothing. */
     save(): Promise<void>;
     /** Active sector and its units to align */
@@ -113,6 +136,11 @@ function tilesOf(projection: Projection, margin: number): Tile[] {
 
 const rounded = (degrees: number) => Number(degrees.toFixed(COORDINATE_DECIMALS));
 
+const changed = <P>(moves: Move<P>[]) => moves.filter(({ from, to }) => !isEqual(from, to));
+
+/** OSM id of a node, null without node, or before it is sent to OSM */
+const sentNodeId = (node: osmNode | undefined) => (node && !node.isNew() ? Number(node.osmId()) : null);
+
 /**
  * Lots of the cadastre, units of the property registry and RQA addresses of the map, given by the address API of this
  * computer and kept in memory only, with the units moved until they are saved. Without `reset`, unlike the other
@@ -126,9 +154,11 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _lotTree = new RBush<Boxed<Lot>>();
     const _units = new Map<string, PlacedUnit>();
     const _unitTree = new RBush<Boxed<PlacedUnit>>();
-    const _rqaTree = new RBush<Boxed<RqaPoint>>();
-    const _moves = createRegistryMoves();
-    const _sector = createRegistrySector(api, _moves.position);
+    const _rqaPoints = new Map<string, PlacedRqaPoint>();
+    const _rqaTree = new RBush<Boxed<PlacedRqaPoint>>();
+    const _unitMoves = createRegistryMoves<UnitPosition>();
+    const _rqaMoves = createRegistryMoves<RqaPosition>();
+    const _sector = createRegistrySector(api, _unitMoves.position);
     let _hasLots: boolean | null = null;
     let _formerYear: number | null = null;
     let _error: string | null = null;
@@ -137,7 +167,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     let _lastSave = Promise.resolve();
     const _handlers: (() => void)[] = [];
 
-    function changed() {
+    function tellChange() {
         for (const handler of _handlers) handler();
     }
 
@@ -149,17 +179,23 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             }
             _error = null;
         }
-        changed();
+        tellChange();
     }
 
-    /** Put a unit where it is now */
-    function placeUnit(id: string, unit: Omit<PlacedUnit, keyof UnitPosition>) {
-        const former = _units.get(id);
-        if (former) _unitTree.remove(pointBox(former, former.loc), (a, b) => a.data.id === b.data.id);
-        const placed = { ...unit, ..._moves.position(id)! };
-        _units.set(id, placed);
-        _unitTree.insert(pointBox(placed, placed.loc));
+    /** Put a point where it is now in the points of its kind and their tree */
+    function place<T extends { id: string; loc: Vec2 }>(points: Map<string, T>, tree: RBush<Boxed<T>>, point: T) {
+        const former = points.get(point.id);
+        if (former) tree.remove(pointBox(former, former.loc), (a, b) => a.data.id === b.data.id);
+        points.set(point.id, point);
+        tree.insert(pointBox(point, point.loc));
     }
+
+    const placeUnit = (unit: Omit<PlacedUnit, keyof UnitPosition>) => (
+        place(_units, _unitTree, { ...unit, ..._unitMoves.position(unit.id)! })
+    );
+    const placeRqaPoint = (point: Omit<PlacedRqaPoint, keyof RqaPosition>) => (
+        place(_rqaPoints, _rqaTree, { ...point, ..._rqaMoves.position(point.id)! })
+    );
 
     function addTile({ lots, formerYear, units, rqaPoints }: RegistryTile) {
         _hasLots = lots !== null;
@@ -168,11 +204,15 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         const newLots = (lots ?? []).filter(({ number }) => !_lots.has(number));
         for (const lot of newLots) _lots.set(lot.number, lot);
         _lotTree.load(newLots.map((lot) => boxed(lot, lotExtent(lot))));
-        for (const { lon, lat, aligned, ...unit } of units) {
-            _moves.load(unit.id, { loc: [lon, lat], aligned });
-            placeUnit(unit.id, unit);
+        for (const { lon, lat, aligned, separated, ...unit } of units) {
+            _unitMoves.load(unit.id, { loc: [lon, lat], aligned, separated });
+            placeUnit(unit);
         }
-        _rqaTree.load(rqaPoints.map((point) => pointBox(point, [point.lon, point.lat])));
+        for (const { lon, lat, link, ...point } of rqaPoints) {
+            const [id] = point.ids;
+            _rqaMoves.load(id, { loc: [lon, lat], link });
+            placeRqaPoint({ ...point, id });
+        }
     }
 
     async function loadTile({ id, extent }: Tile) {
@@ -185,7 +225,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             _tiles.set(id, { failedAt: Date.now() });
             _error = (error as Error).message;
         }
-        changed();
+        tellChange();
     }
 
     function requestTiles(tiles: Tile[]) {
@@ -197,7 +237,11 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         }
     }
 
-    const missingOf = (tiles: Tile[]) => tiles.filter(({ id }) => _tiles.get(id) !== 'loaded');
+    /** Tiles of a lot, or else of a location outside the lots, which are not loaded */
+    function missingTiles(loc: Vec2, lot: Lot | undefined): Tile[] {
+        return tilesOf(projectionOf(lot ? lotExtent(lot) : new geoExtent(loc)), 0)
+            .filter(({ id, extent }) => _tiles.get(id) !== 'loaded' && (!lot || lotIntersects(lot, extent)));
+    }
 
     const search = <T>(tree: RBush<Boxed<T>>, extent: geoExtent) => tree.search(extent.bbox()).map(({ data }) => data);
 
@@ -208,31 +252,63 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         return lots.sort((a, b) => a.area - b.area)[0]?.lot;
     }
 
+    const unitsOfLot = (lot: Lot) => search(_unitTree, lotExtent(lot)).filter(({ loc }) => shapeContains(lot.shape, loc));
+
+    function rqaPointsOf(units: PlacedUnit[]) {
+        const [{ loc }] = units;
+        const lot = lotAt(loc);
+        const extent = (lot ? lotExtent(lot) : new geoExtent(loc)).padByMeters(MAX_DECLARED_DISTANCE_M);
+        const [linked, others] = partition(search(_rqaTree, extent), ({ link }) => link !== null);
+        const own = linked.filter(({ link }) => units.some(({ id }) => id === link!.unitId));
+        if (own.length || !lot || missingTiles(loc, lot).length) return own;
+
+        const lotUnits = unitsOfLot(lot);
+        const civic = sharedCivic(lotUnits);
+        if (!civic || !areStacked(lotUnits)) return [];
+        const points = others.filter((point) => {
+            if (point.civic !== civic) return false;
+            const itsLot = lotAt(point.loc);
+            return itsLot?.number === lot.number || (
+                point.declaredLots.includes(lot.number)
+                && geoSphericalDistance(point.loc, loc) <= MAX_DECLARED_DISTANCE_M
+                && !(itsLot && unitsOfLot(itsLot).some((unit) => unit.civic === civic))
+            );
+        });
+        return points.every((point) => point.loc.join() === points[0].loc.join()) ? points : [];
+    }
+
     async function sendPending() {
-        const { sent, accept, refuse } = _moves.startSave();
-        if (!sent.size) return;
-        const points = new Map<string, { ids: string[]; lon: number; lat: number; aligned: boolean | null }>();
-        for (const [id, { loc: [lon, lat], aligned }] of sent) {
-            const key = [lon, lat, aligned].join();
+        const saves = [_unitMoves.startSave(), _rqaMoves.startSave()] as const;
+        const [{ sent: units }, { sent: rqaPoints }] = saves;
+        if (!units.size && !rqaPoints.size) return;
+        const points = new Map<string, { ids: string[]; lon: number; lat: number } & Omit<UnitPosition, 'loc'>>();
+        for (const [id, { loc: [lon, lat], aligned, separated }] of units) {
+            const key = [lon, lat, aligned, separated].join();
             const point = points.get(key);
             if (point) point.ids.push(id);
-            else points.set(key, { ids: [id], lon, lat, aligned });
+            else points.set(key, { ids: [id], lon, lat, aligned, separated });
         }
         const isConnected = api.status() === 'connected';
         try {
-            await api.request('propertyRegistry.savePoints', { points: [...points.values()] });
+            await api.request('propertyRegistry.savePoints', {
+                points: [...points.values()],
+                rqaPoints: [...rqaPoints].map(([id, { loc: [lon, lat], link }]) => ({
+                    ids: _rqaPoints.get(id)!.ids,
+                    moved: link && { lon, lat, link }
+                }))
+            });
         } catch (error) {
             // With the connection lost before the answer, they can be saved
-            if (!isConnected || !(error instanceof AddressApiUnreachable)) refuse();
+            if (!isConnected || !(error instanceof AddressApiUnreachable)) saves.forEach(({ refuse }) => refuse());
             throw error;
         }
-        accept();
+        saves.forEach(({ accept }) => accept());
     }
 
     return {
         init() {
             api.onStatus(onStatus);
-            _sector.onChange(changed);
+            _sector.onChange(tellChange);
             api.init();
         },
 
@@ -246,6 +322,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         lots: (extent) => search(_lotTree, extent),
         units: (extent) => search(_unitTree, extent),
         rqaPoints: (extent) => search(_rqaTree, extent),
+        rqaPointsOf,
 
         getError(id) {
             const unit = _units.get(id);
@@ -258,41 +335,58 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
 
         lotClick(loc) {
             const lot = lotAt(loc);
-            const extent = lot ? lotExtent(lot) : new geoExtent(loc);
-            const missing = missingOf(tilesOf(projectionOf(extent), 0))
-                .filter((tile) => !lot || lotIntersects(lot, tile.extent));
+            const missing = missingTiles(loc, lot);
             if (missing.length) {
                 requestTiles(missing);
                 return { blocker: 'not_loaded' };
             }
             if (!lot) return { blocker: 'outside_lots' };
-            const units = search(_unitTree, extent).filter((unit) => shapeContains(lot.shape, unit.loc));
+            const units = unitsOfLot(lot);
             if (!units.length) return { blocker: 'no_unit' };
             return areStacked(units) ? { units } : { blocker: 'several_places' };
         },
 
-        movesTo(units, loc) {
-            const to: UnitPosition = { loc: [rounded(loc[0]), rounded(loc[1])], aligned: true };
-            return units
-                .map(({ id }) => ({ id, from: _moves.position(id)!, to }))
-                .filter(({ from }) => !from.aligned || from.loc.join() !== to.loc.join());
+        movesTo({ units, rqaPoints }, [lon, lat], { separated, door } = {}) {
+            const loc: Vec2 = [rounded(lon), rounded(lat)];
+            const unitId = units.map(({ id }) => id).sort()[0];
+            const lot = lotAt(units[0].loc)?.number;
+            return {
+                units: changed(units.map(({ id, ...unit }) => ({
+                    id,
+                    from: { loc: unit.loc, aligned: unit.aligned, separated: unit.separated },
+                    to: { loc, aligned: true, separated: separated ?? unit.separated }
+                }))),
+                rqaPoints: changed(rqaPoints.map(({ id, link, ...point }) => ({
+                    id,
+                    from: { loc: point.loc, link },
+                    // Without link yet, it follows the units because of their lot: they have one
+                    to: { loc, link: { unitId, lot: link?.lot ?? lot!, osmNodeId: sentNodeId(door) } }
+                })))
+            };
         },
 
-        replay(moves, side) {
-            _moves.replay(moves, side);
-            for (const { id } of moves) placeUnit(id, _units.get(id)!);
-            changed();
+        replay({ units, rqaPoints }, side) {
+            _unitMoves.replay(units, side);
+            for (const { id } of units) placeUnit(_units.get(id)!);
+            _rqaMoves.replay(rqaPoints, side);
+            for (const { id } of rqaPoints) placeRqaPoint(_rqaPoints.get(id)!);
+            tellChange();
         },
 
-        pendingCount: () => _moves.pending().size,
+        inPlace: ({ units, rqaPoints }) => ({
+            units: units.filter(({ id, to }) => isEqual(_unitMoves.position(id), to)),
+            rqaPoints: rqaPoints.filter(({ id, to }) => isEqual(_rqaMoves.position(id), to))
+        }),
+
+        pendingCount: () => _unitMoves.pending().size + _rqaMoves.pending().size,
         isSaving: () => _savesInProgress > 0,
 
         save() {
             _savesInProgress++;
-            changed();
+            tellChange();
             const save = _lastSave.then(sendPending).finally(() => {
                 _savesInProgress--;
-                changed();
+                tellChange();
             });
             _lastSave = save.catch(() => {});
             return save;
