@@ -6,6 +6,7 @@ import type { RegistryTile, Sector } from '../modules/core/registry_types';
 import { geoExtent } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
 import { modeBrowse } from '../modules/modes/browse';
+import { osmNode, type NodeId } from '../modules/osm';
 import { registerCustomStrings } from '../modules/presets/custom_strings';
 import { services } from '../modules/services';
 import { answerTiles, connectedAddressValidation, FAKE_LOC, fakeSector } from './fake_address_api';
@@ -34,6 +35,11 @@ export async function addressMap(content: Partial<RegistryTile>, sector: Sector 
     const rect = { left: 0, top: 0, right: SIZE, bottom: SIZE, width: SIZE, height: SIZE, x: 0, y: 0 } as DOMRect;
     vi.spyOn(container.select('.main-map').node(), 'getBoundingClientRect').mockReturnValue(rect);
     map.dimensions([SIZE, SIZE]).centerZoom(FAKE_LOC, 19);
+    // All the OSM data is loaded: `addNode` gives it
+    const isDataLoaded = vi.fn((_: Vec2) => true);
+    vi.spyOn(context, 'connection').mockReturnValue(
+        { isDataLoaded, imageryBlocklists: () => [], tileZoom: () => 16 } as any
+    );
     context.enter(modeBrowse(context) as any);
     // The tiles are answered one after the other
     await vi.waitFor(() => expect(api.service.lotClick(FAKE_LOC)).not.toEqual({ blocker: 'not_loaded' }));
@@ -58,7 +64,14 @@ export async function addressMap(content: Partial<RegistryTile>, sector: Sector 
         ...api,
         context,
         container,
+        isDataLoaded,
         mouse,
+        /** Add a node to the OSM data, as if it was loaded */
+        addNode(loc: Vec2, tags: Tags, id?: NodeId) {
+            const node = new osmNode({ ...(id && { id }), loc, tags });
+            context.history().merge([node]);
+            return node;
+        },
         /** Make the API answer with another content and sector */
         answer: (...data: [Partial<RegistryTile>, Sector]) => answerTiles(api.socket, ...data),
         center: (): Vec2 => map.center(),
