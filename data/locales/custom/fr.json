@@ -244,6 +244,15 @@
         }
     },
     "general": {
+        "address_validation": {
+            "title": "Points du rôle foncier",
+            "api_url": "Adresse de l’API des adresses",
+            "api_url_description": "API d’address_integrator sur cet ordinateur (yarn start:api). Laisser vide pour ne pas l’utiliser.",
+            "refused": "Refusée: {url} n’est pas une adresse de cet ordinateur (localhost ou 127.0.0.1).",
+            "connecting": "Connexion à l’API des adresses…",
+            "unreachable": "L’API des adresses ne répond pas. La démarrer dans address_integrator (yarn start:api). Si elle est démarrée, l’origine de cette page manque dans son API_ALLOWED_ORIGINS.",
+            "reload": "Recharger la page pour utiliser cette adresse. Les points déplacés mais pas encore enregistrés sont alors perdus."
+        },
         "version_branch_banner": {
             "message": "Vous utilisez le nouvel éditeur v6. Le transfert des fonctionnalités depuis la v5 est encore incomplet et les raccourcis clavier seront modifiés. Vous pouvez revenir à la version précédente si nécessaire.",
             "open_v5": "Ouvrir l'éditeur v5",

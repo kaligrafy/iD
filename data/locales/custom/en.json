@@ -244,6 +244,15 @@
         }
     },
     "general": {
+        "address_validation": {
+            "title": "Property registry points",
+            "api_url": "Address of the address API",
+            "api_url_description": "API of address_integrator on this computer (yarn start:api). Leave empty not to use it.",
+            "refused": "Refused: {url} is not an address of this computer (localhost or 127.0.0.1).",
+            "connecting": "Connecting to the address API…",
+            "unreachable": "The address API does not answer. Start it in address_integrator (yarn start:api). If it is started, the origin of this page is missing from its API_ALLOWED_ORIGINS.",
+            "reload": "Reload the page to use this address. The moved points not saved yet are lost then."
+        },
         "version_branch_banner": {
             "message": "You are using the new v6 editor. The migration from v5 is still incomplete; keyboard shortcuts will change. You can return to the previous version if needed.",
             "open_v5": "Open v5 editor",
