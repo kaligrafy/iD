@@ -11,6 +11,7 @@ import { behaviorAddressPoints } from '../behavior/address_points';
 import { editMenuOperations } from '../operations/street_level';
 import { behaviorDraggedPoint } from '../behavior/dragged_point';
 import { behaviorFollowDoors } from '../behavior/follow_doors';
+import { behaviorPreciseCursor } from '../behavior/precise_cursor';
 import { behaviorPresetShortcuts } from '../behavior/preset_shortcuts';
 import { behaviorLensShortcuts } from '../behavior/lens_shortcuts';
 import { modeBrowse } from '../modes/browse';
@@ -399,6 +400,7 @@ export function uiInit(context) {
         d3_select(document).call(behaviorAddressPoints(context));
         d3_select(document).call(behaviorFollowDoors(context));
         d3_select(document).call(behaviorDraggedPoint(context));
+        d3_select(document).call(behaviorPreciseCursor(context));
 
         // Bind events
         window.onbeforeunload = function() {
