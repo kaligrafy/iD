@@ -12,6 +12,7 @@ import { services } from '../services';
 import { modeBrowse } from './browse';
 import { modeDragNode } from './drag_node';
 import { modeDragNote } from './drag_note';
+import { uiAddressEditor } from '../ui/address_editor';
 import { uiOsmoseEditor } from '../ui/osmose_editor';
 import { utilKeybinding } from '../util';
 
@@ -36,6 +37,9 @@ export function modeSelectError(context, selectedErrorID, selectedErrorService) 
                 context.ui().sidebar
                     .show(errorEditor.error(error));
             });
+            break;
+        case 'addressValidation':
+            errorEditor = uiAddressEditor(context);
             break;
     }
 
@@ -92,7 +96,10 @@ export function modeSelectError(context, selectedErrorID, selectedErrorService) 
 
         // class the error as selected, or return to browse mode if the error is gone
         function selectError(d3_event, drawn) {
-            if (!checkSelectedID()) return;
+            var error = checkSelectedID();
+            if (!error) return;
+            // The unit can have been moved
+            if (selectedErrorService === 'addressValidation') errorEditor.error(error);
 
             var selection = context.surface()
                 .selectAll('.itemId-' + selectedErrorID + '.' + selectedErrorService);

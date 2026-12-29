@@ -18,6 +18,7 @@ import type { Lot, RegistryTile, RqaPoint } from '../core/registry_types';
 import { geoExtent, geoRawMercator, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
+import { QAItem } from '../osm';
 import { utilTiler } from '../util';
 
 /** Zoom of the tiles asked to the API, the one of the tiles of the OSM data (`_tileZoom` in osm.js): about 400 m wide
@@ -31,6 +32,12 @@ const TILE_RETRY_MS = 10_000;
 
 /** Decimals of the coordinates of OSM: a unit and an OSM node placed by the same click are at the same place */
 const COORDINATE_DECIMALS = 7;
+
+/** Units with exactly the same location, selected in iD like the items of the QA services */
+export type RegistryItem = QAItem & { units: PlacedUnit[] };
+
+/** Name of the service in the items of iD */
+const SERVICE = 'addressValidation';
 
 export interface AddressValidation {
     init(): void;
@@ -51,6 +58,9 @@ export interface AddressValidation {
     /** Units where they are now, moved or not */
     units(extent: geoExtent): PlacedUnit[];
     rqaPoints(extent: geoExtent): RqaPoint[];
+    /** Item of a unit with the others at its place, by id, undefined when it is not loaded. Its name is the one of the
+     * other services of iD. */
+    getError(id: string): RegistryItem | undefined;
     /** Existing lot of a location, the smallest one when there are several */
     lotAt(loc: Vec2): Lot | undefined;
     /** Units placed by a click at this location. Without request, unless its lot is not all loaded: the missing tiles
@@ -231,6 +241,14 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         lots: (extent) => search(_lotTree, extent),
         units: (extent) => search(_unitTree, extent),
         rqaPoints: (extent) => search(_rqaTree, extent),
+
+        getError(id) {
+            const unit = _units.get(id);
+            if (!unit) return undefined;
+            const units = search(_unitTree, new geoExtent(unit.loc)).sort((a, b) => (a.id < b.id ? -1 : 1));
+            return new QAItem(unit.loc, { title: SERVICE }, '', id, { units } as any) as RegistryItem;
+        },
+
         lotAt,
 
         lotClick(loc) {

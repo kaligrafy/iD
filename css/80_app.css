@@ -7224,6 +7224,10 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     max-width: 260px;
 }
 
+/* While drawing or moving something else, the units would hide what is under them */
+.ideditor:not(.mode-browse):not(.mode-select):not(.mode-select-error):not(.mode-select-note):not(.mode-select-data) .layer-touch.registry-units .target {
+    pointer-events: none;
+}
 /* Address validation (fork): the colors and sizes are in svg/address_validation_styles.ts */
 .data-layer.address-validation {
     pointer-events: none;
@@ -7247,6 +7251,21 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 }
 .address-validation-container .address-api-refused {
     color: var(--error-text-color);
+}
+
+.address-editor {
+    padding: 20px;
+}
+.address-editor .registry-lot-owners,
+.address-editor .registry-unit {
+    margin-bottom: 20px;
+}
+.address-editor th,
+.address-editor td {
+    padding: 2px 10px 2px 0;
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
 }
 
 /* Completeness zones (fork) */

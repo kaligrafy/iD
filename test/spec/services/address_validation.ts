@@ -3,6 +3,7 @@ import type { LotClick } from '../../../modules/core/registry_lots';
 import type { RegistryTile } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
 import type { Vec2 } from '../../../modules/geo/vector';
+import { QAItem } from '../../../modules/osm';
 import {
     answerTiles,
     connectedAddressValidation,
@@ -182,6 +183,22 @@ describe('services/address_validation', () => {
             expect(service.lotClick(FAKE_LOC)).toEqual({ blocker: 'no_unit' });
             expect(service.units(everywhere).map(({ loc }) => loc[0])).toEqual([expect.closeTo(outside[0], 7)]);
         });
+    });
+
+    it('getError: a unit, moved or not, with the others at its place', async () => {
+        const door = metersFrom(FAKE_LOC, 5, 0);
+        await load({ units: [fakeUnit({ id: 'c' }), fakeUnit({ id: 'a' }), fakeUnit({ id: 'b', loc: door })] });
+        expect(service.getError('unknown')).toBeUndefined();
+        const item = service.getError('c')!;
+        expect(item).toBeInstanceOf(QAItem);
+        expect(item).toMatchObject({ id: 'c', service: 'addressValidation', loc: FAKE_LOC });
+        expect(item.units.map(({ id }) => id)).toEqual(['a', 'c']);
+
+        service.replay(service.movesTo(item.units.slice(0, 1), door), 'to');
+        const { loc } = service.getError('a')!;
+        service.replay(service.movesTo(service.getError('b')!.units, loc), 'to');
+        expect(service.getError('a')!.units.map(({ id }) => id)).toEqual(['a', 'b']);
+        expect(service.getError('c')!.units.map(({ id }) => id)).toEqual(['c']);
     });
 
     describe('moves', () => {
