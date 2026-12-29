@@ -87,6 +87,8 @@ export async function addressMap(
         target: (id: string) => context.surface().node()!.querySelector(`.registry-units .itemId-${id}`)!,
         /** What takes the clicks on the RQA point following the units of a place, by the first of their ids */
         rqaTarget: (id: string) => context.surface().node()!.querySelector(`.rqa-points .itemId-${id}`)!,
+        /** Draw everything again at once */
+        redraw: () => map.pan([0, 0]),
         /** What takes the clicks on an OSM node, drawn with the last edits */
         nodeTarget(id: NodeId) {
             map.pan([0, 0]);

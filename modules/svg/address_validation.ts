@@ -1,40 +1,41 @@
 import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } from 'd3-polygon';
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
-import { addressSourcesAround, type SourcesOf } from '../behavior/address_sources';
-import { placeDoor } from '../behavior/registry_links';
+import { addressSourcesAround, isAmong, type SourcesOf } from '../behavior/address_sources';
+import { doorsIn, placeDoor } from '../behavior/registry_links';
 import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
-import { isSamePoint } from '../core/registry_doors';
+import { isSamePoint, roundedLoc } from '../core/registry_doors';
 import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
-import type { Lot } from '../core/registry_types';
-import { geoExtent, geoVecLength } from '../geo';
+import type { Lot, RegistryAddress } from '../core/registry_types';
+import { geoExtent, geoMetersToLon, geoVecLength, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
+import type { osmNode } from '../osm';
 import { services } from '../services';
 import type { RegistryItem } from '../services/address_validation';
 import {
     addressLabels,
-    ALIGNED,
-    APPROXIMATE,
     COUNT,
     DOOR_LINK,
     GONE_LOT,
+    INNER_RADIUS,
     LOT,
     MIN_DETAIL_ZOOM,
     MIN_RECENT_YEAR,
     ownersLabel,
     placeLabels,
-    RECENT,
+    placeRings,
+    RINGS,
     RQA_POINT,
     rqaColor,
-    SELECTED,
-    TO_ALIGN,
-    TO_CHECK,
+    TEXT_MARGINS,
     unitColor,
-    WARNING_LINK
+    WARNING_LINK,
+    type RingName
 } from './address_validation_styles';
 import { svgPath, svgPointTransform } from './helpers';
+import { isAddressPoint } from './labels';
 import type { LayerDispatch } from './layers';
 import { LINE_HEIGHT, placeTexts, type Line, type PlacedText, type TextBlock, type TextPosition } from './text_placement';
 
@@ -42,15 +43,10 @@ import { LINE_HEIGHT, placeTexts, type Line, type PlacedText, type TextBlock, ty
  * come one after the other, and all of iD is drawn again each time */
 const REDRAW_DELAY_MS = 100;
 
-/** Margin around the view, in pixels: a circle whose center is a little outside is partly visible */
-const VIEW_MARGIN = 20;
-
-/** Distance between a unit and its texts, in pixels */
-const TEXT_OFFSET = 14;
-
-/** Radius of what takes the clicks on a unit, in pixels: larger than the dot of an aligned one, or of an RQA point */
-const TARGET_RADIUS = 12;
-const SMALL_TARGET_RADIUS = 7;
+/** Radius of what takes the clicks on a unit, in the middle of its ring, and on an RQA point, larger than its dot, in
+ * pixels */
+const TARGET_RADIUS = 15;
+const RQA_TARGET_RADIUS = 7;
 
 /** Largest distance between the center of a lot and its owners, in lines: they move away from the texts of its units */
 const MAX_OWNERS_SHIFT = 8;
@@ -82,6 +78,9 @@ function placesOf<T>(members: T[], locOf: (member: T) => Vec2): Place<T>[] {
     }
     return [...places.values()];
 }
+
+/** Key of a location, the same for two points at the same place */
+const keyOf = (loc: Vec2) => roundedLoc(loc).join();
 
 /** Whether nothing is left to do at a place */
 const isAligned = ({ members }: Place<PlacedUnit>) => members.every(({ aligned }) => aligned);
@@ -127,6 +126,12 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     let _service: typeof services.addressValidation | undefined;
     /** Whether the data changed since the last drawing */
     let _isStale = false;
+    /** Element of the layer, and the OSM data as edited at the last drawing */
+    let _layer: d3.Selection<SVGGElement> | undefined;
+    let _drawnGraph: ReturnType<typeof context.graph> | undefined;
+    let _rings = placeRings(0);
+    /** OSM addresses with a ring */
+    let _ringIds = new Set<string>();
     const redrawIfStale = throttle(() => {
         if (_isStale) dispatch.call('change');
     }, REDRAW_DELAY_MS, { edges: ['trailing'] });
@@ -144,13 +149,33 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         return _service;
     }
 
+    /** Center of the view, in pixels */
+    function viewCenter(): Vec2 {
+        const [[left, top], [right, bottom]] = projection.clipExtent();
+        return [(left + right) / 2, (top + bottom) / 2];
+    }
+
+    /** Extent of the view, with the points outside whose rings are partly inside */
     function viewExtent(): geoExtent {
         const [[left, top], [right, bottom]] = projection.clipExtent();
+        const margin = _rings.toCheck.outerRadius;
         return new geoExtent(
-            projection.invert([left - VIEW_MARGIN, bottom + VIEW_MARGIN]),
-            projection.invert([right + VIEW_MARGIN, top - VIEW_MARGIN])
+            projection.invert([left - margin, bottom + margin]),
+            projection.invert([right + margin, top - margin])
         );
     }
+
+    /** Scale of the rings: they no longer grow from their largest zoom */
+    function pixelsPerMeter(): number {
+        const [lon, lat] = projection.invert(viewCenter());
+        const pixels = projection([lon + geoMetersToLon(1, lat), lat])[0] - projection([lon, lat])[0];
+        return pixels * Math.min(1, geoZoomToScale(INNER_RADIUS.maxZoom) / projection.scale());
+    }
+
+    /** Path of a ring around points, in pixels */
+    const ringPath = (name: RingName, centers: Vec2[]) => (
+        { ...RINGS[name], d: circles(centers, _rings[name].radius), strokeWidth: _rings[name].strokeWidth }
+    );
 
     const centersOf = <T>(places: Place<T>[]) => places.map(({ loc }) => projection(loc));
 
@@ -164,6 +189,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         }));
     }
 
+    /** Dots of the RQA points */
     function rqaPaths(places: Place<PlacedRqaPoint>[]): StyledPath[] {
         return pathsByColor(places, ({ members }) => rqaColor(members[0].category), (group, fill) => ({
             className: 'rqa-point',
@@ -181,30 +207,25 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         return [
             {
                 className: 'registry-recent',
-                d: circles(having(({ builtYear }) => builtYear !== null && builtYear >= MIN_RECENT_YEAR), RECENT.radius),
-                ...RECENT
+                ...ringPath('recent', having(({ builtYear }) => builtYear !== null && builtYear >= MIN_RECENT_YEAR))
             },
             {
                 className: 'registry-approximate',
-                d: circles(having(({ approximate }) => approximate), APPROXIMATE.radius),
-                ...APPROXIMATE
+                ...ringPath('approximate', having(({ approximate }) => approximate))
             },
             {
                 className: 'registry-selected',
-                d: circles(having(({ id }) => id === selectedId), SELECTED.radius),
-                ...SELECTED
+                ...ringPath('selected', having(({ id }) => id === selectedId))
             },
-            ...pathsByColor(aligned, colorOf, (group, fill) => ({
+            ...pathsByColor(aligned, colorOf, (group, stroke) => ({
                 className: 'registry-aligned',
-                d: circles(centersOf(group), ALIGNED.radius),
-                fill,
-                ...ALIGNED
+                ...ringPath('aligned', centersOf(group)),
+                stroke
             })),
             ...pathsByColor(toAlign, colorOf, (group, stroke) => ({
                 className: 'registry-to-align',
-                d: circles(centersOf(group), TO_ALIGN.radius),
-                stroke,
-                strokeWidth: TO_ALIGN.strokeWidth
+                ...ringPath('toAlign', centersOf(group)),
+                stroke
             }))
         ];
     }
@@ -232,7 +253,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             const loc = warnedLoc(context, warning);
             return loc && extent.contains(loc) ? [projection(loc)] : [];
         });
-        return [{ className: 'registry-to-check', d: circles(centers, TO_CHECK.radius), ...TO_CHECK }];
+        return [{ className: 'registry-to-check', ...ringPath('toCheck', centers) }];
     }
 
     function countPaths(places: Place<PlacedUnit>[]): StyledPath[] {
@@ -250,21 +271,42 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
     }
 
-    function unitText({ loc, members }: Place<PlacedUnit>, sourcesOf: SourcesOf): TextBlock {
-        const [x, y] = projection(loc);
-        const lines = placeLabels(members, sourcesOf);
+    /** Positions of lines around the rings of a point, whose last one is this one */
+    function positionsAround([x, y]: Vec2, lines: Line[], ring: RingName): TextPosition[] {
         const top = centeredTop(y, lines);
-        return {
-            id: `unit-${loc}`,
-            className: 'registry-labels',
-            lines,
-            positions: [
-                { x: x + TEXT_OFFSET, top, anchor: 'start' },
-                { x: x - TEXT_OFFSET, top, anchor: 'end' },
-                { x, top: y + TEXT_OFFSET, anchor: 'middle' },
-                { x, top: y - TEXT_OFFSET - lines.length * LINE_HEIGHT, anchor: 'middle' }
-            ]
-        };
+        const near = _rings[ring].outerRadius + TEXT_MARGINS.near;
+        const beside = (offset: number): TextPosition[] => [
+            { x: x + offset, top, anchor: 'start' },
+            { x: x - offset, top, anchor: 'end' }
+        ];
+        return [
+            ...beside(near),
+            { x, top: y + near, anchor: 'middle' },
+            { x, top: y - near - lines.length * LINE_HEIGHT, anchor: 'middle' },
+            ...beside(_rings[ring].outerRadius + TEXT_MARGINS.far)
+        ];
+    }
+
+    /** Address of OSM nodes, whose marker is hidden */
+    const osmLines = (nodes: osmNode[]) => addressLabels(nodes.map(({ tags }) => ({
+        text: [tags['addr:housenumber'], tags['addr:street'] ?? tags['addr:place']].filter((part) => part).join(' '),
+        street: null,
+        civics: [],
+        sources: ['OSM']
+    })), ({ sources }) => sources);
+
+    /** Texts of units, after the address of OSM when it is another one */
+    function unitText(place: Place<PlacedUnit>, sourcesOf: SourcesOf, others: osmNode[]): TextBlock {
+        const { loc, members } = place;
+        const lines = [...osmLines(others), ...placeLabels(members, sourcesOf)];
+        const positions = positionsAround(projection(loc), lines, isAligned(place) ? 'aligned' : 'toAlign');
+        return { id: `unit-${loc}`, className: 'registry-labels', lines, positions };
+    }
+
+    function osmText(node: osmNode): TextBlock {
+        const lines = osmLines([node]);
+        const positions = positionsAround(projection(node.loc), lines, 'osmAddress');
+        return { id: `osm-${node.id}`, className: 'osm-labels', lines, positions };
     }
 
     /** Owners of a lot at its center, or else over or under it, inside the lot */
@@ -292,7 +334,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const others = members.map(({ address }) => address).filter(({ text }) => !written.includes(text));
         const lines = addressLabels(others, sourcesOf);
         // Farther when the ring of a unit is there
-        const tops = [y + RQA_POINT.radius, y + TEXT_OFFSET, y - RQA_POINT.radius - lines.length * LINE_HEIGHT];
+        const tops = [y + RQA_POINT.radius, y + _rings.toAlign.outerRadius + TEXT_MARGINS.near, y - RQA_POINT.radius - lines.length * LINE_HEIGHT];
         return {
             id: `rqa-${loc}`,
             className: 'rqa-labels',
@@ -301,23 +343,34 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
     }
 
-    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[]): PlacedText[] {
+    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[], osm: osmNode[]): PlacedText[] {
         const sourcesOf = addressSourcesAround(context, viewExtent());
         const unitsAt = new Map(units.map(({ loc, members }) => [loc.join(), members]));
-        const unitTextOf = (place: Place<PlacedUnit>) => unitText(place, sourcesOf);
+        const addressesAt = groupBy([
+            ...units.flatMap(({ members }) => members.map(({ loc, addresses }) => ({ loc, addresses }))),
+            ...rqa.flatMap(({ members }) => members.map(({ loc, address }) => ({ loc, addresses: [address] })))
+        ], ({ loc }) => keyOf(loc));
+        const writtenAt = (loc: Vec2): RegistryAddress[] => (addressesAt[keyOf(loc)] ?? []).flatMap(({ addresses }) => addresses);
+        const unitKeys = new Set(units.map(({ loc }) => keyOf(loc)));
+        const [osmOnUnits, osmAlone] = partition(osm.filter(({ loc, tags }) => !isAmong(tags, writtenAt(loc))), ({ loc }) => unitKeys.has(keyOf(loc)));
+        const unitTextOf = (place: Place<PlacedUnit>) => (
+            unitText(place, sourcesOf, osmOnUnits.filter(({ loc }) => isSamePoint(loc, place.loc)))
+        );
         const [aligned, toAlign] = partition(units, isAligned);
         // The unit where the map is centered is the one being aligned: its texts are always written
-        const [[left, top], [right, bottom]] = projection.clipExtent();
-        const center: Vec2 = [(left + right) / 2, (top + bottom) / 2];
+        const center = viewCenter();
         const centered = minBy(toAlign, ({ loc }) => geoVecLength(projection(loc), center));
-        const marks = (places: Place<PlacedUnit>[], radius: number) => centersOf(places).map(([x, y]) => (
-            { minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius }
-        ));
-        const obstacles = [...marks(toAlign, TO_ALIGN.radius), ...marks(aligned, ALIGNED.radius)];
+        const marks = (points: { loc: Vec2 }[], ring: RingName) => {
+            const size = _rings[ring].outerRadius;
+            return points.map(({ loc }) => projection(loc))
+                .map(([x, y]) => ({ minX: x - size, minY: y - size, maxX: x + size, maxY: y + size }));
+        };
+        const obstacles = [...marks(toAlign, 'toAlign'), ...marks(aligned, 'aligned'), ...marks(osm, 'osmAddress')];
         const blocks = [
             ...(centered ? [{ ...unitTextOf(centered), isRequired: true }] : []),
             ...toAlign.filter((place) => place !== centered).map(unitTextOf),
             ...aligned.map(unitTextOf),
+            ...osmAlone.map(osmText),
             ...lots.map(ownersText),
             ...rqa.map((place) => rqaText(place, unitsAt.get(place.loc.join()) ?? [], sourcesOf))
         ];
@@ -339,6 +392,36 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             .attr('stroke-width', ({ strokeWidth }) => strokeWidth ?? null)
             .attr('stroke-dasharray', ({ dash }) => dash ?? null)
             .attr('opacity', ({ opacity }) => opacity ?? null);
+    }
+
+    /** Rings of the OSM addresses, one element for each: iD marks the elements with the id of the node under the mouse,
+     * the selected ones and the highlighted ones (80_app.css) */
+    function drawOsmAddresses(layer: d3.Selection<SVGGElement>, nodes: osmNode[]) {
+        const group = layer.selectAll<SVGGElement, string>('g.osm-addresses')
+            .data(['osm-addresses'])
+            .join('g')
+            .attr('class', 'osm-addresses');
+        const selectedIds = context.selectedIDs();
+        group.selectAll<SVGCircleElement, osmNode>('circle')
+            .data(nodes, ({ id }) => id)
+            .join((enter) => enter.append('circle').attr('class', ({ id }) => `osm-address ${id}`))
+            .classed('selected', ({ id }) => selectedIds.includes(id))
+            .attr('r', _rings.osmAddress.radius)
+            .attr('fill', 'none')
+            .attr('stroke', RINGS.osmAddress.stroke)
+            .attr('stroke-width', _rings.osmAddress.strokeWidth)
+            .attr('opacity', RINGS.osmAddress.opacity)
+            .attr('transform', svgPointTransform(projection));
+        _ringIds = new Set(nodes.map(({ id }) => id));
+    }
+
+    /** Follow what iD does without drawing the layers: the edits of OSM, and the markers to hide under the rings */
+    function followOsm() {
+        if (_layer && context.graph() !== _drawnGraph) drawAddressValidation(_layer);
+        const osm = context.surface().selectAll('.layer-osm');
+        osm.selectAll<SVGGElement, osmNode>('g.point').classed('under-ring', (node) => _ringIds.has(node.id) && isAddressPoint(node.tags));
+        osm.selectAll<SVGTextElement, { entity: osmNode }>('.pointlabel, .pointlabel-halo')
+            .classed('under-ring', ({ entity }) => _ringIds.has(entity.id));
     }
 
     function drawTexts(layer: d3.Selection<SVGGElement>, blocks: PlacedText[]) {
@@ -381,44 +464,50 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const color = context.getDebug('target') ? 'pink' : 'nocolor';
         // Where `behaviorDrag` looks for what it drags
         for (const item of items) Object.assign(item, { properties: { entity: item } });
-        const isSmall = ({ units }: RegistryItem) => name === 'rqa-points' || units.every(({ aligned }) => aligned);
         surface.selectAll<SVGGElement, unknown>(`.data-layer.touch .layer-touch.${name}`)
             .selectAll<SVGCircleElement, RegistryItem>('circle')
             .data(items, ({ id }) => id)
             .join('circle')
             .attr('class', ({ id, service }) => `qaItem ${service} target ${color} itemId-${id}`)
-            .attr('r', (item) => (isSmall(item) ? SMALL_TARGET_RADIUS : TARGET_RADIUS))
+            .attr('r', name === 'rqa-points' ? RQA_TARGET_RADIUS : TARGET_RADIUS)
             .attr('transform', svgPointTransform(projection));
     }
 
     function drawAddressValidation(selection: d3.Selection<SVGGElement>) {
         const service = getService();
         _isStale = false;
+        if (!_layer) context.map().on('drawn.address-validation', followOsm);
+        _layer = selection;
+        _drawnGraph = context.graph();
         const isShown = _isEnabled && service && service.status() !== 'off' && context.map().editableDataEnabled();
         if (!isShown) {
             selection.selectAll('*').remove();
+            _ringIds = new Set();
             drawTargets([]);
             return;
         }
         service.loadTiles(projection);
 
+        _rings = placeRings(pixelsPerMeter());
         const extent = viewExtent();
+        const isDetailed = context.map().zoom() >= MIN_DETAIL_ZOOM;
         const lots = service.lots(extent);
         const units = placesOf(service.units(extent), ({ loc }) => loc);
         const rqa = placesOf(service.rqaPoints(extent), ({ loc }) => loc);
-        const isDetailed = context.map().zoom() >= MIN_DETAIL_ZOOM;
+        const osm = doorsIn(context, extent).filter(({ tags }) => tags['addr:housenumber']);
+        const ringed = new Set([...units, ...osm].map(({ loc }) => keyOf(loc)));
         const stacks = isDetailed ? units.filter(({ members }) => members.length > 1) : [];
 
-        const links = isDetailed ? [...doorPaths(units), ...warningPaths(extent)] : [];
+        drawOsmAddresses(selection, osm);
         drawPaths(selection, 'registry-shapes', [
             ...lotPaths(lots),
             ...toCheckPaths(extent),
-            ...links,
-            ...rqaPaths(rqa),
+            ...(isDetailed ? [...doorPaths(units), ...warningPaths(extent)] : []),
+            ...rqaPaths(rqa.filter(({ loc }) => !ringed.has(keyOf(loc)))),
             ...unitPaths(units)
         ]);
         drawPaths(selection, 'registry-counts', countPaths(stacks));
-        drawTexts(selection, [...(isDetailed ? texts(lots, units, rqa) : []), ...stacks.map(countText)]);
+        drawTexts(selection, [...(isDetailed ? texts(lots, units, rqa, osm) : []), ...stacks.map(countText)]);
         drawTargets(isDetailed ? units : []);
     }
 
