@@ -1,0 +1,164 @@
+import { select as d3_select } from 'd3-selection';
+
+import { setAddressApiUrl } from '../../../modules/core/address_api';
+import { localizer, t } from '../../../modules/core/localizer';
+import type { Lot, RegistryUnit } from '../../../modules/core/registry_types';
+import { modeSelectError } from '../../../modules/modes/select_error';
+import { registerCustomStrings } from '../../../modules/presets/custom_strings';
+import { services } from '../../../modules/services';
+import { uiAddressEditor } from '../../../modules/ui/address_editor';
+import { uiSidebar } from '../../../modules/ui/sidebar';
+import {
+    answerTiles,
+    connectedAddressValidation,
+    FAKE_LOC,
+    fakeLot,
+    fakeUnit,
+    metersFrom
+} from '../../fake_address_api';
+
+describe('ui/address_editor', () => {
+    let api: ReturnType<typeof connectedAddressValidation>;
+    let container: d3.Selection<HTMLElement>;
+    const context: any = { enter: vi.fn() };
+
+    beforeAll(() => { registerCustomStrings(localizer); });
+
+    beforeEach(() => {
+        api = connectedAddressValidation();
+        services.addressValidation = api.service;
+        container = d3_select(document.body).append('div') as any;
+    });
+
+    afterEach(() => {
+        container.remove();
+        setAddressApiUrl('');
+        delete (services as Partial<typeof services>).addressValidation;
+    });
+
+    /** Load units, then give the item of the first one */
+    async function load(units: RegistryUnit[], lots: Lot[] | null = [fakeLot()]) {
+        answerTiles(api.socket, { units, lots });
+        api.service.loadTilesAround(FAKE_LOC);
+        await vi.waitFor(() => expect(api.service.lotClick(FAKE_LOC)).not.toEqual({ blocker: 'not_loaded' }));
+        return api.service.getError(units[0].id)!;
+    }
+
+    async function show(units: RegistryUnit[], lots?: Lot[] | null) {
+        const item = await load(units, lots);
+        const editor = uiAddressEditor(context).error(item);
+        container.call(editor as any);
+        return editor;
+    }
+
+    const all = (selector: string) => [...container.node()!.querySelectorAll<HTMLElement>(selector)];
+    const texts = (selector: string) => all(selector).map((node) => node.textContent);
+    /** Rows of an element: their title, without the group of the translations, and their value */
+    const rows = (parent: string) => all(`${parent} tr`)
+        .map((row) => [row.querySelector('th')!.textContent, row.querySelector('td')!.textContent]);
+    const title = (key: string) => t(`address_validation.unit.${key}`);
+
+    it('shows a unit, and all the owners of its lot', async () => {
+        const owners = ['Proprio A', '<b>Proprio B</b>', 'Proprio C', 'Proprio D'];
+        const unit = fakeUnit({
+            addresses: ['12 Rue A', '14 Rue A'],
+            useCode: 1541,
+            useDescription: 'Maison pour retraités',
+            flats: 6,
+            rentalRooms: 3,
+            otherSpaces: 2,
+            levels: 3,
+            builtYear: 1990,
+            levelsAreaM2: 1234.4,
+            landAreaM2: 5000,
+            buildingValue: 1250000,
+            approximate: true
+        });
+        await show([unit], [fakeLot({ owners })]);
+        expect(texts('.registry-lot-owners li')).toEqual(owners);
+        expect(texts('.registry-lot-owners h3')).toEqual(['Owners of the lot (2025)']);
+        expect(all('b')).toEqual([]);
+        expect(texts('.registry-unit h3')).toEqual(['12 Rue A, 14 Rue A']);
+        expect(rows('.registry-unit')).toEqual([
+            [title('position'), `${title('to_align')}, ${title('approximate')}`],
+            [title('use'), 'Maison pour retraités (1541)'],
+            [title('flats'), '6'],
+            [title('rental_rooms'), '3'],
+            [title('other_spaces'), '2'],
+            [title('levels'), '3'],
+            [title('built_year'), '1990'],
+            [title('levels_area'), '1,234 m²'],
+            [title('land_area'), '5,000 m²'],
+            [title('building_value'), '1,250,000 $']
+        ]);
+        expect(texts('button:not(.close)')).toEqual([]);
+    });
+
+    it('has no row for a missing value, nor owners without cadastre', async () => {
+        await show([fakeUnit({
+            addresses: [],
+            useCode: null,
+            useDescription: null,
+            flats: null,
+            levels: null,
+            builtYear: null,
+            levelsAreaM2: null,
+            landAreaM2: null,
+            buildingValue: null
+        })], null);
+        expect(all('.registry-lot-owners')).toEqual([]);
+        expect(texts('.registry-unit h3')).toEqual([title('no_address')]);
+        expect(rows('.registry-unit')).toEqual([[title('position'), title('to_align')]]);
+    });
+
+    it.each([
+        { count: 50, shown: 50, others: [] },
+        { count: 53, shown: 50, others: ['+3'] }
+    ])('shows $shown units of $count at the same place, by civic number', async ({ count, shown, others }) => {
+        await show(Array.from({ length: count }, (_, i) => fakeUnit({ id: `u${i}`, addresses: [`${count - i} Rue A`] })));
+        expect(texts('.registry-unit h3')).toEqual(Array.from({ length: shown }, (_, i) => `${i + 1} Rue A`));
+        expect(texts('.registry-other-units')).toEqual(others);
+    });
+
+    it('follows the unit once moved', async () => {
+        const editor = await show([fakeUnit()], [fakeLot(), fakeLot({
+            number: '2',
+            loc: metersFrom(FAKE_LOC, 40, 0),
+            owners: ['Proprio B']
+        })]);
+        const { units } = api.service.getError('unit-1')!;
+        api.service.replay(api.service.movesTo(units, metersFrom(FAKE_LOC, 40, 0)), 'to');
+        editor.error(api.service.getError('unit-1')!);
+        expect(rows('.registry-unit')[0]).toEqual([title('position'), title('aligned')]);
+        expect(texts('.registry-lot-owners li')).toEqual(['Proprio B']);
+    });
+
+    describe('in iD', () => {
+        let app: any;
+
+        beforeEach(() => { app = iD.coreContext().assetPath('../dist/').init(); });
+
+        it('is the panel of a hovered unit', async () => {
+            const item = await load([fakeUnit()]);
+            vi.spyOn(app, 'container').mockReturnValue(container);
+            const sidebar: any = uiSidebar(app);
+            container.call(sidebar);
+            sidebar.hover([item]);
+            expect(texts('.registry-unit h3')).toEqual(['12 Rue A']);
+        });
+
+        it('is the panel of the selected unit, and follows it', async () => {
+            const { id, units } = await load([fakeUnit()]);
+            container.call(app.map());
+            app.map().centerZoom(FAKE_LOC, 18);
+            app.ui().sidebar.show = (panel: any) => { container.append('div').call(panel); };
+            app.selectedErrorID(id);
+            const mode: any = modeSelectError(app, id, 'addressValidation');
+            mode.enter();
+            expect(rows('.registry-unit')[0]).toEqual([title('position'), title('to_align')]);
+            api.service.replay(api.service.movesTo(units, FAKE_LOC), 'to');
+            await vi.waitFor(() => expect(rows('.registry-unit')[0]).toEqual([title('position'), title('aligned')]));
+            mode.exit();
+        });
+    });
+});

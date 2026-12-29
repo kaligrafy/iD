@@ -254,7 +254,25 @@
             "reload": "Reload the page to use this address. The moved points not saved yet are lost then.",
             "show_layer": "Show the lots and points",
             "load_failed": "The data is not loaded: {error}",
-            "no_lots": "Without cadastre in the database of the API, Shift+click does not place the points."
+            "no_lots": "Without cadastre in the database of the API, Shift+click does not place the points.",
+            "panel_title": "Property registry",
+            "owners": "Owners of the lot ({year})",
+            "unit": {
+                "no_address": "Without address",
+                "position": "Point",
+                "aligned": "on its door",
+                "to_align": "to align",
+                "approximate": "approximate in the registry",
+                "use": "Use",
+                "flats": "Flats",
+                "rental_rooms": "Rental rooms",
+                "other_spaces": "Other spaces",
+                "levels": "Levels",
+                "built_year": "Built",
+                "levels_area": "Area of the levels",
+                "land_area": "Area of the land",
+                "building_value": "Value of the building"
+            }
         },
         "version_branch_banner": {
             "message": "You are using the new v6 editor. The migration from v5 is still incomplete; keyboard shortcuts will change. You can return to the previous version if needed.",
