@@ -7,6 +7,7 @@ import { prefs } from '../core/preferences';
 import { t, localizer } from '../core/localizer';
 import { presetManager } from '../presets';
 import { behaviorHash } from '../behavior';
+import { behaviorAddressPoints } from '../behavior/address_points';
 import { behaviorPresetShortcuts } from '../behavior/preset_shortcuts';
 import { behaviorLensShortcuts } from '../behavior/lens_shortcuts';
 import { modeBrowse } from '../modes/browse';
@@ -386,6 +387,9 @@ export function uiInit(context) {
         // Setup lens shortcuts behavior (⌥+letter activates an imported lens)
         ui.lensShortcuts = behaviorLensShortcuts(context);
         d3_select(document).call(ui.lensShortcuts);
+
+        // Setup the undo, save and warning of the moved property registry units (fork)
+        d3_select(document).call(behaviorAddressPoints(context));
 
         // Bind events
         window.onbeforeunload = function() {

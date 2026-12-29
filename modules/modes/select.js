@@ -19,6 +19,7 @@ import { geoExtent, geoChooseEdge, geoMetersToLat, geoMetersToLon } from '../geo
 import { modeBrowse } from './browse';
 import { modeDragNode } from './drag_node';
 import { modeDragNote } from './drag_note';
+import { modeDragUnitPoint } from './drag_unit_point';
 import { osmNode, osmWay } from '../osm';
 import * as Operations from '../operations/index';
 import { uiCmd } from '../ui/cmd';
@@ -256,7 +257,8 @@ export function modeSelect(context, selectedIDs) {
                 _selectBehavior,
                 behaviorLasso(context),
                 _modeDragNode.behavior,
-                modeDragNote(context).behavior
+                modeDragNote(context).behavior,
+                modeDragUnitPoint(context).behavior
             ];
         }
         _behaviors.forEach(context.install);
