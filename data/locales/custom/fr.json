@@ -335,7 +335,7 @@
             },
             "custom_street_level_imagery": {
                 "header": "Imagerie au sol personnalisée",
-                "instructions": "Saisissez un gabarit d'URL vers un visualiseur d'imagerie au sol externe. Utilisez les jetons {lat} et {lon}, remplacés par les coordonnées du nœud sélectionné. Le jeton {zoom} est facultatif et est remplacé par le niveau de zoom de la carte.",
+                "instructions": "Saisissez un gabarit d'URL vers un visualiseur d'imagerie au sol externe. Utilisez les jetons {lat} et {lon}, remplacés par les coordonnées du nœud sélectionné. Le jeton {zoom} est facultatif et est remplacé par le niveau de zoom de la carte. Le jeton {heading}, facultatif aussi, est remplacé par la direction où regarder, en degrés dans le sens horaire à partir du nord.",
                 "name": {
                     "label": "Nom",
                     "placeholder": "Nom du fournisseur"
@@ -577,6 +577,13 @@
             "replace": "Remplacer"
         },
         "operations": {
+            "street_level": {
+                "description": "Tracez ensuite sur la carte la direction du regard. Avec le bouton droit, une ligne ouvre tout de suite l’imagerie cochée.",
+                "description_no_heading": "L’ouvrir ici: ses liens n’ont pas de direction.",
+                "draw": "{name}: tracez une ligne sur la carte, de l’endroit d’où regarder vers ce qu’il faut voir. Échap pour annuler.",
+                "no_heading": "{name}: ses liens n’ont pas de direction. Choisissez une autre imagerie avec un clic droit, ou ajoutez {heading} à l’URL personnalisée.",
+                "blocked": "Le navigateur a bloqué le nouvel onglet: autorisez les pop-ups de ce site."
+            },
             "disconnect_roads": {
                 "title": "Séparer des routes",
                 "description": {

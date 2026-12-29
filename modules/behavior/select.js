@@ -9,6 +9,7 @@ import { modeSelectError } from '../modes/select_error';
 import { OsmAbstractEntity, osmNote, QAItem } from '../osm';
 import { utilFastMouse } from '../util/util';
 import { shiftClickLot } from './address_points';
+import { behaviorTraceHeading } from './trace_heading';
 
 
 export function behaviorSelect(context) {
@@ -20,6 +21,8 @@ export function behaviorSelect(context) {
     var _lastInteractionType = null;
     // the id of the down pointer that's enabling multiselection while down
     var _multiselectionPointerId = null;
+    // takes the right clicks: without movement, they open the menu
+    var _traceHeading = behaviorTraceHeading(context, contextmenu);
 
     // use pointer events on supported platforms; fallback to mouse events
     var _pointerPrefix = 'PointerEvent' in window ? 'pointer' : 'mouse';
@@ -420,7 +423,7 @@ export function behaviorSelect(context) {
 
         selection
             .on(_pointerPrefix + 'down.select', pointerdown)
-            .on('contextmenu.select', contextmenu);
+            .call(_traceHeading);
 
         /*if (d3_event && d3_event.shiftKey) {
             context.surface()
@@ -442,7 +445,7 @@ export function behaviorSelect(context) {
 
         selection
             .on(_pointerPrefix + 'down.select', null)
-            .on('contextmenu.select', null);
+            .call(_traceHeading.off);
 
         context.surface()
             .classed('behavior-multiselect', false);

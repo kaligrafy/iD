@@ -86,6 +86,9 @@ export function uiEditMenu(context) {
 
         renderButtons(_menu, topOps, showLabels, true);
 
+        // The names shown beside some icons make the menu wider
+        if (!showLabels && topOps.some(op => op.hasLabel)) _menuWidth = _menu.node().offsetWidth;
+
         updatePosition();
 
         var initialScale = context.projection.scale();
@@ -104,6 +107,8 @@ export function uiEditMenu(context) {
 
         // Render operation buttons into `container`. `withLabels` adds text
         // labels; `isMainMenu` adds tooltips and the submenu hover handling.
+        // Operations flagged `hasLabel` always have theirs, and a line separates
+        // the operations of different `group`s.
         function renderButtons(container, ops, withLabels, isMainMenu) {
 
             var height = withLabels ? 32 : 34;
@@ -117,6 +122,7 @@ export function uiEditMenu(context) {
             var buttonsEnter = buttons.enter()
                 .append('button')
                 .attr('class', function (d) { return 'edit-menu-item edit-menu-item-' + d.id; })
+                .classed('edit-menu-group-start', (d, i) => i > 0 && d.group !== ops[i - 1].group)
                 .style('height', height + 'px')
                 .on('click', click)
                 // don't listen for `mouseup` because we only care about non-mouse pointer types
@@ -179,13 +185,13 @@ export function uiEditMenu(context) {
                     .call(svgIcon(d.icon && d.icon() || '#iD-operation-' + d.id, 'operation'));
             });
 
-            if (withLabels) {
-                buttonsEnter.append('span')
-                    .attr('class', 'label')
-                    .each(function(d) {
-                        d3_select(this).call(d.title);
-                    });
-            }
+            buttonsEnter
+                .filter(d => withLabels || d.hasLabel)
+                .append('span')
+                .attr('class', 'label')
+                .each(function(d) {
+                    d3_select(this).call(d.title);
+                });
 
             // update
             buttonsEnter

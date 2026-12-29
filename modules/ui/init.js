@@ -8,6 +8,7 @@ import { t, localizer } from '../core/localizer';
 import { presetManager } from '../presets';
 import { behaviorHash } from '../behavior';
 import { behaviorAddressPoints } from '../behavior/address_points';
+import { editMenuOperations } from '../operations/street_level';
 import { behaviorDraggedPoint } from '../behavior/dragged_point';
 import { behaviorFollowDoors } from '../behavior/follow_doors';
 import { behaviorPresetShortcuts } from '../behavior/preset_shortcuts';
@@ -687,8 +688,8 @@ export function uiInit(context) {
         // remove any displayed menu
         ui.closeEditMenu();
 
-        if (!operations && context.mode().operations) operations = context.mode().operations();
-        if (!operations || !operations.length) return;
+        if (!operations) operations = editMenuOperations(context);
+        if (!operations.length) return;
 
         // disable menu if in wide selection, for example
         if (!context.map().editableDataEnabled()) return;

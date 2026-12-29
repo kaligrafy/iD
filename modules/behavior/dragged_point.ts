@@ -21,7 +21,7 @@ export function draggedLoc(context: iD.Context): Vec2 | undefined {
 }
 
 /** Function giving where the mouse is on the map, in pixels, as in the events of `behaviorDrag` */
-export function mouseOnMap(context: iD.Context): (d3_event: PointerEvent) => Vec2 {
+export function mouseOnMap(context: iD.Context): (d3_event: MouseEvent) => Vec2 {
     const mouse = utilFastMouse(context.container().select('.main-map').node() as HTMLElement);
     return (d3_event) => {
         const [x, y] = mouse(d3_event);
