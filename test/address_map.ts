@@ -81,11 +81,23 @@ export async function addressMap(content: Partial<RegistryTile>, sector: Sector 
         },
         /** What takes the clicks on the units of a place, by the first of their ids */
         target: (id: string) => context.surface().node()!.querySelector(`.registry-units .itemId-${id}`)!,
+        /** What takes the clicks on an OSM node, drawn with the last edits */
+        nodeTarget(id: NodeId) {
+            map.pan([0, 0]);
+            return context.surface().node()!.querySelector(`.layer-touch.points .target.${id}`)!;
+        },
         /** Location and alignment of each unit, by id */
         positions() {
             const units = api.service.units(new geoExtent([-180, -85], [180, 85]));
             return Object.fromEntries(units.map(({ id, loc, aligned }) => [id, { loc, aligned }]));
         },
+        /** Ids of the units separated from their OSM door */
+        separatedIds: () => api.service.units(new geoExtent([-180, -85], [180, 85]))
+            .filter(({ separated }) => separated)
+            .map(({ id }) => id)
+            .sort(),
+        /** Location of an OSM node */
+        nodeLoc: (id: NodeId): Vec2 => context.entity(id).loc,
         /** Location of each RQA point, by id */
         rqaPositions() {
             const points = api.service.rqaPoints(new geoExtent([-180, -85], [180, 85]));

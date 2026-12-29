@@ -34,13 +34,17 @@ function showMessage(context: any, text: string) {
         .label(text)();
 }
 
-/** Whether the gestures on the units apply: they are shown, with the OSM data, and nothing is drawn, moved nor saved */
-export function isAligning(context: iD.Context): boolean {
+/** Whether the units are shown, with the OSM data */
+export function areUnitsShown(context: iD.Context): boolean {
     const service = services.addressValidation;
     return Boolean(service) && service.status() !== 'off'
-        && ALIGNING_MODES.has(context.mode()?.id ?? '')
         && context.layers().layer('address-validation').enabled()
         && context.map().editableDataEnabled();
+}
+
+/** Whether the gestures on the units apply: they are shown, and nothing is drawn, moved nor saved */
+export function isAligning(context: iD.Context): boolean {
+    return ALIGNING_MODES.has(context.mode()?.id ?? '') && areUnitsShown(context);
 }
 
 /** Put units and RQA points where they were after (`to`) or before (`from`) these moves, and draw them at once */
@@ -49,14 +53,18 @@ export function showMoves(context: iD.Context, moves: LinkedMoves, side: 'from' 
     context.layers().layer('address-validation').redraw();
 }
 
-/** Move units and RQA points as one step of the edits of iD, undone and redone with them. Without move, there is no
- * step. */
+/** Show these moves, made by the current step of the edits of iD: they are undone and redone with it */
+export function keepMoves(context: iD.Context, moves: LinkedMoves) {
+    showMoves(context, moves, 'to');
+    _movesByGraph.set(context.graph(), moves);
+}
+
+/** Move units and RQA points as one step of the edits of iD. Without move, there is no step. */
 export function performMoves(context: iD.Context, moves: LinkedMoves) {
     if (!moves.units.length && !moves.rqaPoints.length) return;
-    showMoves(context, moves, 'to');
     // Another graph with the same data: nothing to send to OSM, and a key for the moves
     context.perform((graph) => graph.update(), t('address_validation.move_annotation'));
-    _movesByGraph.set(context.graph(), moves);
+    keepMoves(context, moves);
 }
 
 /**
