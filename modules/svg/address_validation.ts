@@ -1,6 +1,7 @@
 import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } from 'd3-polygon';
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
+import { addressSourcesAround, type SourcesOf } from '../behavior/address_sources';
 import { placeDoor } from '../behavior/registry_links';
 import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
 import { isSamePoint } from '../core/registry_doors';
@@ -249,9 +250,9 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
     }
 
-    function unitText({ loc, members }: Place<PlacedUnit>): TextBlock {
+    function unitText({ loc, members }: Place<PlacedUnit>, sourcesOf: SourcesOf): TextBlock {
         const [x, y] = projection(loc);
-        const lines = placeLabels(members);
+        const lines = placeLabels(members, sourcesOf);
         const top = centeredTop(y, lines);
         return {
             id: `unit-${loc}`,
@@ -284,9 +285,12 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
     }
 
-    function rqaText({ loc, members }: Place<PlacedRqaPoint>): TextBlock {
+    /** Addresses of RQA points, besides the ones of the units there, with the same texts */
+    function rqaText({ loc, members }: Place<PlacedRqaPoint>, units: PlacedUnit[], sourcesOf: SourcesOf): TextBlock {
         const [x, y] = projection(loc);
-        const lines = addressLabels(members.map(({ text }) => text));
+        const written = units.flatMap(({ addresses }) => addresses).map(({ text }) => text);
+        const others = members.map(({ address }) => address).filter(({ text }) => !written.includes(text));
+        const lines = addressLabels(others, sourcesOf);
         // Farther when the ring of a unit is there
         const tops = [y + RQA_POINT.radius, y + TEXT_OFFSET, y - RQA_POINT.radius - lines.length * LINE_HEIGHT];
         return {
@@ -298,6 +302,9 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     }
 
     function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[]): PlacedText[] {
+        const sourcesOf = addressSourcesAround(context, viewExtent());
+        const unitsAt = new Map(units.map(({ loc, members }) => [loc.join(), members]));
+        const unitTextOf = (place: Place<PlacedUnit>) => unitText(place, sourcesOf);
         const [aligned, toAlign] = partition(units, isAligned);
         // The unit where the map is centered is the one being aligned: its texts are always written
         const [[left, top], [right, bottom]] = projection.clipExtent();
@@ -308,11 +315,11 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         ));
         const obstacles = [...marks(toAlign, TO_ALIGN.radius), ...marks(aligned, ALIGNED.radius)];
         const blocks = [
-            ...(centered ? [{ ...unitText(centered), isRequired: true }] : []),
-            ...toAlign.filter((place) => place !== centered).map(unitText),
-            ...aligned.map(unitText),
+            ...(centered ? [{ ...unitTextOf(centered), isRequired: true }] : []),
+            ...toAlign.filter((place) => place !== centered).map(unitTextOf),
+            ...aligned.map(unitTextOf),
             ...lots.map(ownersText),
-            ...rqa.map(rqaText)
+            ...rqa.map((place) => rqaText(place, unitsAt.get(place.loc.join()) ?? [], sourcesOf))
         ];
         return placeTexts(blocks, obstacles);
     }

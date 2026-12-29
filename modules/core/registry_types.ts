@@ -15,6 +15,19 @@ export interface Lot {
     state: 'current' | 'new' | 'gone';
 }
 
+/** Address of a unit or of an RQA point */
+export interface RegistryAddress {
+    /** The one of an apartment starts with its number: `407 575 Rue A` */
+    text: string;
+    /** Corrected name of its street, null when it is not a combined street: `text` then has the one of its source */
+    street: string | null;
+    /** Civic number with its suffix, e.g. `12A`, the first and last ones of a range, none without number */
+    civics: string[];
+    /** Sources with this address besides OSM: `PR` (property registry), `RQA`, `DGEQ`. None when its street is not a
+     * combined one. */
+    sources: string[];
+}
+
 /** Property registry unit */
 export interface RegistryUnit {
     /** `id_provinc` */
@@ -40,8 +53,7 @@ export interface RegistryUnit {
     buildingValue: number | null;
     useCode: number | null;
     useDescription: string | null;
-    /** The one of an apartment starts with its number: `407 575 Rue A` */
-    addresses: string[];
+    addresses: RegistryAddress[];
     /** Civic number of its addresses with its suffix, e.g. `12A`, null without one, or when they have several */
     civic: string | null;
 }
@@ -64,8 +76,7 @@ export interface RqaPoint {
     lat: number;
     /** Civic number with its suffix, e.g. `12A` */
     civic: string | null;
-    /** Civic number, its suffix and street name */
-    text: string;
+    address: RegistryAddress;
     /** Most frequent category, e.g. `RESI` */
     category: string | null;
     /** Numbers of the lots the RQA gives to the addresses: their point can be in another lot */
