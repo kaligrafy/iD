@@ -1,4 +1,7 @@
 import { createAddressApi, setAddressApiUrl, type ApiSocket } from '../modules/core/address_api';
+import type { Lot, RegistryTile, RegistryUnit } from '../modules/core/registry_types';
+import { geoExtent, geoMetersToLat, geoMetersToLon } from '../modules/geo';
+import type { Vec2 } from '../modules/geo/vector';
 import { createAddressValidation } from '../modules/services/address_validation';
 
 /**
@@ -15,6 +18,8 @@ export class FakeSocket implements ApiSocket {
     /** Acknowledgement of a request: a promise not resolved is a request without answer yet */
     answer: (event: string, arg: unknown) => unknown = () => ({ status: 'ok', result: null });
     private handlers = new Map<string, Set<(...args: unknown[]) => void>>();
+    /** Reject the requests without answer yet, as Socket.IO does after `disconnect` */
+    private dropRequests = () => {};
 
     on(event: string, handler: (...args: unknown[]) => void) {
         this.handlers.set(event, (this.handlers.get(event) ?? new Set()).add(handler));
@@ -30,7 +35,14 @@ export class FakeSocket implements ApiSocket {
             return new Promise(() => {});
         }
         this.requests.push({ event, arg });
-        return Promise.resolve(this.answer(event, arg));
+        const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+        const { dropRequests } = this;
+        this.dropRequests = () => {
+            dropRequests();
+            reject(new Error('socket has been disconnected'));
+        };
+        Promise.resolve(this.answer(event, arg)).then(resolve);
+        return promise;
     }
 
     disconnect() {
@@ -55,6 +67,7 @@ export class FakeSocket implements ApiSocket {
     lose() {
         this.connected = false;
         this.fire('disconnect');
+        this.dropRequests();
     }
 
     private fire(event: string) {
@@ -71,6 +84,81 @@ export function fakeConnect() {
         return socket;
     };
     return { calls, connect };
+}
+
+/** Location at these distances, in metres, to the east and to the north of another one */
+export function metersFrom([lon, lat]: Vec2, east: number, north: number): Vec2 {
+    return [lon + geoMetersToLon(east, lat), lat + geoMetersToLat(north)];
+}
+
+/** Closed ring of a rectangle, whose width and height are in metres, from its south-west corner */
+export function rectangleRing(center: Vec2, width: number, height: number): Vec2[] {
+    const [west, south] = metersFrom(center, -width / 2, -height / 2);
+    const [east, north] = metersFrom(center, width / 2, height / 2);
+    return [[west, south], [east, south], [east, north], [west, north], [west, south]];
+}
+
+/** Center of the made up lot and unit of the tests */
+export const FAKE_LOC: Vec2 = [-73.745, 45.535];
+
+/** Unit of the property registry on `FAKE_LOC` or at this location, not aligned, with these properties replaced */
+export function fakeUnit({ loc = FAKE_LOC, ...properties }: Partial<RegistryUnit> & { loc?: Vec2 } = {}): RegistryUnit {
+    return {
+        id: 'unit-1',
+        lon: loc[0],
+        lat: loc[1],
+        aligned: null,
+        approximate: false,
+        flats: 1,
+        rentalRooms: null,
+        otherSpaces: null,
+        levels: 1,
+        builtYear: 1970,
+        levelsAreaM2: 120,
+        landAreaM2: 500,
+        buildingValue: 250000,
+        useCode: 1000,
+        useDescription: 'Logement',
+        addresses: ['12 Rue A'],
+        ...properties
+    };
+}
+
+/** Square lot of 20 m around `FAKE_LOC` or this location, with these properties replaced */
+export function fakeLot(
+    { loc = FAKE_LOC, size = 20, ...properties }: Partial<Lot> & { loc?: Vec2; size?: number } = {}
+): Lot {
+    return {
+        number: '1',
+        shape: [[rectangleRing(loc, size, size)]],
+        owners: ['Proprio A'],
+        state: 'current',
+        ...properties
+    };
+}
+
+/** Answer of the API for the tile with these bounds, in a property registry with this content */
+function tileOf(content: Partial<RegistryTile>, [west, south, east, north]: number[]): RegistryTile {
+    const contains = ({ lon, lat }: { lon: number; lat: number }) => (
+        lon >= west && lon < east && lat >= south && lat < north
+    );
+    const tile = new geoExtent([west, south], [east, north]);
+    return {
+        lots: content.lots?.filter(({ shape }) => (
+            shape.flat(2).reduce((extent, loc) => extent.extend(loc), new geoExtent()).intersects(tile)
+        )) ?? null,
+        formerYear: 2025,
+        units: content.units?.filter(contains) ?? [],
+        rqaPoints: content.rqaPoints?.filter(contains) ?? []
+    };
+}
+
+/** Make the API answer the tiles with this content, and `null` to its other events */
+export function answerTiles(socket: FakeSocket, content: Partial<RegistryTile>) {
+    socket.answer = (event, arg) => ({
+        status: 'ok',
+        result: event === 'propertyRegistry.tile' ? tileOf(content, (arg as { bounds: number[] }).bounds) : null
+    });
 }
 
 /**
