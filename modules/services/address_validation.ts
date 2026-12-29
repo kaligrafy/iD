@@ -80,6 +80,9 @@ export interface AddressValidation {
      * has units and RQA points at one place each, with the same civic number. An RQA point is of the lot where it is
      * when a unit there has its number, or else of the one it declares. */
     rqaPointsOf(units: PlacedUnit[]): PlacedRqaPoint[];
+    /** Whether an RQA point tells nothing more than the units of its lot: it is the only one there, and they have its address
+     * with the RQA among its sources */
+    isRepeated(point: PlacedRqaPoint): boolean;
     /** Item of a unit with the others at its place, by id, undefined when it is not loaded. Its name is the one of the
      * other services of iD. */
     getError(id: string): RegistryItem | undefined;
@@ -281,7 +284,10 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         return lots.sort((a, b) => a.area - b.area)[0]?.lot;
     }
 
-    const unitsOfLot = (lot: Lot) => search(_unitTree, lotExtent(lot)).filter(({ loc }) => shapeContains(lot.shape, loc));
+    const inLot = <T extends { loc: Vec2 }>(tree: RBush<Boxed<T>>, lot: Lot) => (
+        search(tree, lotExtent(lot)).filter(({ loc }) => shapeContains(lot.shape, loc))
+    );
+    const unitsOfLot = (lot: Lot) => inLot(_unitTree, lot);
 
     function lotPlace(loc: Vec2) {
         const lot = lotAt(loc);
@@ -363,6 +369,14 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         units: (extent) => search(_unitTree, extent),
         rqaPoints: (extent) => search(_rqaTree, extent),
         rqaPointsOf,
+
+        isRepeated({ loc, address }) {
+            const lot = lotAt(loc);
+            if (!lot || inLot(_rqaTree, lot).length > 1) return false;
+            return unitsOfLot(lot).some(({ addresses }) => (
+                addresses.some(({ text, sources }) => text === address.text && sources.includes('RQA'))
+            ));
+        },
 
         getError(id) {
             const unit = _units.get(id);
