@@ -20,8 +20,10 @@ import {
 } from '../core/registry_lots';
 import {
     createRegistryMoves,
+    type KeptMoves,
     type LinkedMoves,
     type Move,
+    type RegistryMoves,
     type RqaPosition,
     type UnitPosition
 } from '../core/registry_moves';
@@ -55,6 +57,8 @@ const SERVICE = 'addressValidation';
 export interface AddressValidation {
     init(): void;
     status(): AddressApiStatus;
+    /** Address of the API in use, null without */
+    apiUrl(): string | null;
     /** Whether the stored address of the API is used only once the page is loaded again */
     needsReload(): boolean;
     /** Load the tiles of a map and around it, unless they are already there or asked for */
@@ -97,6 +101,11 @@ export interface AddressValidation {
     inPlace(moves: LinkedMoves): LinkedMoves;
     /** Number of units and RQA points moved but not saved */
     pendingCount(): number;
+    /** Moves of these points, to keep for the next page */
+    pendingMoves(): KeptMoves;
+    /** Moves kept by another page, not applied yet, from where the points are now: none for a point saved there since.
+     * The points can be moved and saved before their tile is loaded. */
+    keptMoves(moves: KeptMoves): LinkedMoves;
     isSaving(): boolean;
     /** Save the moved points, after the save already started. Rejects, all of them staying pending, when the API refuses
      * or does not answer. Without any, sends nothing. */
@@ -138,6 +147,14 @@ function tilesOf(projection: Projection, margin: number): Tile[] {
 
 const changed = <P>(moves: Move<P>[]) => moves.filter(({ from, to }) => !isEqual(from, to));
 
+/** These moves from where the points are now: where they were then, when they are not loaded yet */
+function fromNow<P>(moves: RegistryMoves<P>, kept: Move<P>[]): Move<P>[] {
+    return kept.map(({ id, from, to }) => {
+        if (!moves.position(id)) moves.load(id, from);
+        return { id, from: moves.position(id)!, to };
+    });
+}
+
 /** OSM id of a node, null without node, or before it is sent to OSM */
 const sentNodeId = (node: osmNode | undefined) => (node && !node.isNew() ? Number(node.osmId()) : null);
 
@@ -156,6 +173,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _unitTree = new RBush<Boxed<PlacedUnit>>();
     const _rqaPoints = new Map<string, PlacedRqaPoint>();
     const _rqaTree = new RBush<Boxed<PlacedRqaPoint>>();
+    /** All the ids of each RQA point, by the first one, loaded or not */
+    const _rqaIds = new Map<string, string[]>();
     const _unitMoves = createRegistryMoves<UnitPosition>();
     const _rqaMoves = createRegistryMoves<RqaPosition>();
     const _sector = createRegistrySector(api, _unitMoves.position);
@@ -217,6 +236,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         }
         for (const { lon, lat, link, ...point } of rqaPoints) {
             const [id] = point.ids;
+            _rqaIds.set(id, point.ids);
             _rqaMoves.load(id, { loc: [lon, lat], link });
             placeRqaPoint({ ...point, id });
         }
@@ -306,7 +326,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             await api.request('propertyRegistry.savePoints', {
                 points: [...points.values()],
                 rqaPoints: [...rqaPoints].map(([id, { loc: [lon, lat], link }]) => ({
-                    ids: _rqaPoints.get(id)!.ids,
+                    ids: _rqaIds.get(id)!,
                     moved: link && { lon, lat, link }
                 }))
             });
@@ -330,6 +350,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         },
 
         status: () => api.status(),
+        apiUrl: () => api.url(),
         needsReload: () => api.needsReload(),
         loadTiles: (projection) => requestTiles(tilesOf(projection, 1)),
         loadTilesAround: (loc) => requestTiles(tilesOf(projectionOf(new geoExtent(loc)), 1)),
@@ -385,9 +406,10 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
 
         replay({ units, rqaPoints }, side) {
             _unitMoves.replay(units, side);
-            for (const { id } of units) placeUnit(_units.get(id)!);
+            // Those not loaded yet are placed once they are
+            for (const { id } of units) if (_units.has(id)) placeUnit(_units.get(id)!);
             _rqaMoves.replay(rqaPoints, side);
-            for (const { id } of rqaPoints) placeRqaPoint(_rqaPoints.get(id)!);
+            for (const { id } of rqaPoints) if (_rqaPoints.has(id)) placeRqaPoint(_rqaPoints.get(id)!);
             tellChange();
         },
 
@@ -397,6 +419,17 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         }),
 
         pendingCount: () => _unitMoves.pending().size + _rqaMoves.pending().size,
+
+        pendingMoves: () => ({
+            units: changed(_unitMoves.pendingMoves()),
+            rqaPoints: changed(_rqaMoves.pendingMoves()).map((move) => ({ ...move, ids: _rqaIds.get(move.id)! }))
+        }),
+
+        keptMoves({ units, rqaPoints }) {
+            for (const { id, ids } of rqaPoints) _rqaIds.set(id, ids);
+            return { units: changed(fromNow(_unitMoves, units)), rqaPoints: changed(fromNow(_rqaMoves, rqaPoints)) };
+        },
+
         isSaving: () => _savesInProgress > 0,
 
         save() {

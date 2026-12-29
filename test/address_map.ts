@@ -22,12 +22,13 @@ const SIZE = 600;
 export async function addressMap(
     content: Partial<RegistryTile>,
     sector: Sector | null = fakeSector(),
-    warnings: Warning[] = []
+    warnings: Warning[] = [],
+    apiUrl?: string
 ) {
     registerCustomStrings(localizer);
     // Not in jsdom, called to draw the housenumbers
     (SVGElement.prototype as any).getComputedTextLength = () => 10;
-    const api = connectedAddressValidation();
+    const api = connectedAddressValidation(apiUrl);
     answerTiles(api.socket, content, sector, warnings);
     services.addressValidation = api.service;
 

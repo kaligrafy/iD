@@ -251,11 +251,12 @@
             "refused": "Refusée: {url} n’est pas une adresse de cet ordinateur (localhost ou 127.0.0.1).",
             "connecting": "Connexion à l’API des adresses…",
             "unreachable": "L’API des adresses ne répond pas. La démarrer dans address_integrator (yarn start:api). Si elle est démarrée, l’origine de cette page manque dans son API_ALLOWED_ORIGINS.",
-            "reload": "Recharger la page pour utiliser cette adresse. Les points déplacés mais pas encore enregistrés sont alors perdus.",
+            "reload": "Recharger la page pour utiliser cette adresse. Les points déplacés mais pas encore enregistrés sont gardés pour l’ancienne.",
             "show_layer": "Afficher les lots et les points",
             "load_failed": "Les données ne sont pas chargées: {error}",
             "no_lots": "Sans cadastre dans la base de l’API, Maj+clic ne place pas les points.",
             "move_annotation": "Déplacer un point du rôle foncier",
+            "restore_annotation": "Remettre les points déplacés avant le rechargement",
             "separate": {
                 "title": "Séparer du rôle foncier",
                 "description": "Déplacer ce nœud et son point du rôle foncier l’un sans l’autre.",

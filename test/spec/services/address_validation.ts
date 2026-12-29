@@ -491,6 +491,46 @@ describe('services/address_validation', () => {
             expect(service.pendingCount()).toBe(0);
         });
 
+        describe('kept by another page', () => {
+            const content = { lots: [fakeLot()], units: [fakeUnit()], rqaPoints: [fakeRqaPoint()] };
+            const locs = () => [...service.units(everywhere), ...service.rqaPoints(everywhere)].map(({ loc }) => loc);
+
+            /** Moves of a page left before they were saved */
+            async function movesBefore() {
+                await load(content);
+                const moves = service.movesTo(placeOf(service.units(everywhere)), door);
+                service.replay(moves, 'to');
+                const kept = service.pendingMoves();
+                ({ service, socket } = connectedAddressValidation());
+                return { moves, kept };
+            }
+
+            it('are shown once their tile is loaded, and undone', async () => {
+                const { moves, kept } = await movesBefore();
+                const again = service.keptMoves(kept);
+                expect(again).toEqual(moves);
+                service.replay(again, 'to');
+                await load(content);
+                expect(locs()).toEqual([door, door]);
+                service.replay(again, 'from');
+                expect(locs()).toEqual([FAKE_LOC, FAKE_LOC]);
+                expect(service.pendingCount()).toBe(0);
+            });
+
+            it('are from where the points are now', async () => {
+                const { moves: { units: [{ to }] }, kept } = await movesBefore();
+                const loc = metersFrom(FAKE_LOC, 3, 0);
+                await load({ ...content, units: [fakeUnit({ loc })] });
+                expect(service.keptMoves(kept).units).toEqual([{ id: 'unit-1', from: { loc, aligned: null, separated: false }, to }]);
+            });
+
+            it('are none for a point saved there since', async () => {
+                const { moves, kept } = await movesBefore();
+                await load({ ...content, units: [fakeUnit({ loc: door, aligned: true })] });
+                expect(service.keptMoves(kept)).toEqual({ units: [], rqaPoints: moves.rqaPoints });
+            });
+        });
+
         it('are saved one request after the other, each one with what is left', async () => {
             await load({ units: [fakeUnit()] });
             const move = (loc: Vec2) => service.replay(service.movesTo(placeOf(service.units(everywhere)), loc), 'to');

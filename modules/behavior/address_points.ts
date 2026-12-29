@@ -15,6 +15,7 @@ import { modeSelectError } from '../modes/select_error';
 import type { osmNode } from '../osm';
 import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
+import { keepPendingMoves } from './kept_moves';
 import { doorUnder, isMovable, linkedPlace, type TouchTarget } from './registry_links';
 import { isSectorComplete, warnedLoc, warningsLeft } from './registry_warnings';
 
@@ -227,8 +228,8 @@ export function nextUnitWithKey(context: iD.Context, d3_event: KeyboardEvent): b
 
 /**
  * Behavior of the moved units (fork) besides the gestures: they are undone and redone with the edits of iD, saved with
- * a shortcut or after these edits, and the page is not left without a warning before. It also loads the sector of the
- * map.
+ * a shortcut or after these edits, kept until then for the next page, and the page is not left without a warning before.
+ * It also loads the sector of the map.
  * @param context The iD application context
  * @returns The behavior, to call once iD is shown
  */
@@ -253,7 +254,8 @@ export function behaviorAddressPoints(context: iD.Context) {
     }, SECTOR_DELAY_MS, { edges: ['trailing'] });
 
     return () => {
-        if (!services.addressValidation) return;
+        const service = services.addressValidation;
+        if (!service) return;
 
         context.map().on('drawn.address-points', followMap);
         followMap();
@@ -271,7 +273,8 @@ export function behaviorAddressPoints(context: iD.Context) {
                 if (moves) _movesByGraph.set(step.graph, moves);
             });
 
-        services.addressValidation.onChange(() => { selectUnitToSelect(context); });
+        service.onChange(() => { selectUnitToSelect(context); });
+        service.onChange(() => { keepPendingMoves(context, service); });
         context.on('enter.address-points', () => { _unitToSelect.delete(context); });
 
         context.uploader().on('resultSuccess.address-points', () => { savePoints(context); });

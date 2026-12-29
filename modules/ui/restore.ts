@@ -1,10 +1,14 @@
+import { forgetKeptMoves, restoreKeptMoves } from '../behavior/kept_moves';
 import { t } from '../core/localizer';
 import { uiModal } from './modal';
 
 
 export function uiRestore(context: iD.Context) {
   return function(selection: d3.Selection) {
-    if (!context.history().hasRestorableChanges()) return;
+    if (!context.history().hasRestorableChanges()) {
+      restoreKeptMoves(context);
+      return;
+    }
 
     let modalSelection = uiModal(selection, true);
 
@@ -33,7 +37,7 @@ export function uiRestore(context: iD.Context) {
       .append('button')
       .attr('class', 'restore')
       .on('click', () => {
-        context.history().restore();
+        context.history().restore().then(() => { restoreKeptMoves(context); });
         modalSelection.remove();
       });
 
@@ -52,6 +56,7 @@ export function uiRestore(context: iD.Context) {
       .attr('class', 'reset')
       .on('click', () => {
         context.history().clearSaved();
+        forgetKeptMoves(context);
         modalSelection.remove();
       });
 
