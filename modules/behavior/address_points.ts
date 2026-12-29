@@ -68,6 +68,12 @@ export function isAligning(context: iD.Context): boolean {
     return ALIGNING_MODES.has(context.mode()?.id ?? '') && areUnitsShown(context);
 }
 
+/** Whether Shift+click at this location places the units of its lot. Without request. */
+export function isPlacing(context: iD.Context, loc: Vec2): boolean {
+    // With OSM elements selected, it adds to them (`behaviorSelect`)
+    return context.mode()?.id !== 'select' && isAligning(context) && Boolean(services.addressValidation.lotPlace(loc));
+}
+
 /** Put units and RQA points where they were after (`to`) or before (`from`) these moves, and draw them at once */
 export function showMoves(context: iD.Context, moves: LinkedMoves, side: 'from' | 'to') {
     services.addressValidation.replay(moves, side);

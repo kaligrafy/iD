@@ -119,7 +119,7 @@ export async function addressMap(
             context.layers().layer('address-validation').enabled(false);
             context.mode()?.exit();
             d3_select(document).on('.main', null);
-            d3_select(window).on('.address-points', null);
+            d3_select(window).on('.address-points', null).on('.precise-cursor', null);
             context.keybinding().unbind();
             container.remove();
             setAddressApiUrl('');
