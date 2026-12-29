@@ -2,7 +2,7 @@ import { placeUnits, showMoves } from '../behavior/address_points';
 import { behaviorDrag } from '../behavior/drag';
 import { CLICK_TOLERANCE_PX, mouseOnMap } from '../behavior/dragged_point';
 import { behaviorEdit } from '../behavior/edit';
-import { doorUnder, isMovable, linkedPlace, snappedLoc, type TouchTarget } from '../behavior/registry_links';
+import { doorUnder, isMovable, linkedPlace, placeDoor, snappedLoc, type TouchTarget } from '../behavior/registry_links';
 import type { LinkedPlace } from '../core/registry_lots';
 import type { LinkedMoves } from '../core/registry_moves';
 import { geoVecLength, geoViewportEdge } from '../geo';
@@ -12,6 +12,7 @@ import { services } from '../services';
 import type { RegistryItem } from '../services/address_validation';
 import { modeBrowse } from './browse';
 import { modeDragNode } from './drag_node';
+import { modeSelect } from './select';
 import { modeSelectError } from './select_error';
 
 /** Time between two moves of the map while the mouse is on its edge, in milliseconds, as in the other drag modes */
@@ -110,8 +111,9 @@ export function modeDragUnitPoint(context: any) {
         _moves = NO_MOVES;
         placeUnits(context, _place!, _loc, doorUnder(context, _target));
         // The units are now with the ones already at this place
-        const { id } = services.addressValidation.getError(_item.id)!.units[0];
-        context.enter(modeSelectError(context, id, 'addressValidation'));
+        const { units } = services.addressValidation.getError(_item.id)!;
+        const door = placeDoor(context, units);
+        context.enter(door ? modeSelect(context, [door.id]) : modeSelectError(context, units[0].id, 'addressValidation'));
     }
 
     /** Leave the drag once an edit is undone or redone: it has already put back its own points */
