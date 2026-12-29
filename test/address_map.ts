@@ -9,7 +9,7 @@ import { modeBrowse } from '../modules/modes/browse';
 import { osmNode, type NodeId } from '../modules/osm';
 import { registerCustomStrings } from '../modules/presets/custom_strings';
 import { services } from '../modules/services';
-import { answerTiles, connectedAddressValidation, FAKE_LOC, fakeSector } from './fake_address_api';
+import { answerTiles, connectedAddressValidation, FAKE_LOC, fakeOsmConnection, fakeSector } from './fake_address_api';
 
 /** Size of the map, in pixels */
 const SIZE = 600;
@@ -37,9 +37,7 @@ export async function addressMap(content: Partial<RegistryTile>, sector: Sector 
     map.dimensions([SIZE, SIZE]).centerZoom(FAKE_LOC, 19);
     // All the OSM data is loaded: `addNode` gives it
     const isDataLoaded = vi.fn((_: Vec2) => true);
-    vi.spyOn(context, 'connection').mockReturnValue(
-        { isDataLoaded, imageryBlocklists: () => [], tileZoom: () => 16 } as any
-    );
+    vi.spyOn(context, 'connection').mockReturnValue(fakeOsmConnection(isDataLoaded));
     context.enter(modeBrowse(context) as any);
     // The tiles are answered one after the other
     await vi.waitFor(() => expect(api.service.lotClick(FAKE_LOC)).not.toEqual({ blocker: 'not_loaded' }));

@@ -1,6 +1,7 @@
 import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } from 'd3-polygon';
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
+import { placeDoor } from '../behavior/registry_links';
 import { isSamePoint } from '../core/registry_doors';
 import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import type { Lot } from '../core/registry_types';
@@ -15,6 +16,7 @@ import {
     ALIGNED,
     APPROXIMATE,
     COUNT,
+    DOOR_LINK,
     GONE_LOT,
     LOT,
     MIN_DETAIL_ZOOM,
@@ -201,6 +203,14 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         ];
     }
 
+    function doorPaths(places: Place<PlacedUnit>[]): StyledPath[] {
+        const lines = places.flatMap(({ loc, members }) => {
+            const door = placeDoor(context, members);
+            return door && !isSamePoint(door.loc, loc) ? [`M${projection(loc)}L${projection(door.loc)}`] : [];
+        });
+        return [{ className: 'registry-door', d: lines.join(''), ...DOOR_LINK }];
+    }
+
     function countPaths(places: Place<PlacedUnit>[]): StyledPath[] {
         return [{ className: 'registry-count-disc', d: circles(centersOf(places), COUNT.radius), fill: COUNT.fill }];
     }
@@ -369,7 +379,8 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const isDetailed = context.map().zoom() >= MIN_DETAIL_ZOOM;
         const stacks = isDetailed ? units.filter(({ members }) => members.length > 1) : [];
 
-        drawPaths(selection, 'registry-shapes', [...lotPaths(lots), ...rqaPaths(rqa), ...unitPaths(units)]);
+        const doors = isDetailed ? doorPaths(units) : [];
+        drawPaths(selection, 'registry-shapes', [...lotPaths(lots), ...doors, ...rqaPaths(rqa), ...unitPaths(units)]);
         drawPaths(selection, 'registry-counts', countPaths(stacks));
         drawTexts(selection, [...(isDetailed ? texts(lots, units, rqa) : []), ...stacks.map(countText)]);
         drawTargets(isDetailed ? units : []);

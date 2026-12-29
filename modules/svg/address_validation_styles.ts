@@ -18,6 +18,8 @@ export const GONE_LOT = { ...LOT, dash: '6,4' };
 export const TO_ALIGN = { radius: 10, strokeWidth: 4 };
 export const ALIGNED = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opacity: 0.5 };
 export const APPROXIMATE = { radius: 11.5, stroke: '#ffb0b1', strokeWidth: 3 };
+/** Line between a unit and its door elsewhere in the lot */
+export const DOOR_LINK = { stroke: '#ffffff', strokeWidth: 2, opacity: 0.8 };
 /** Building maybe missing from the imagery */
 export const RECENT = { radius: 15, stroke: '#FFFF00', strokeWidth: 2, dash: '4,3' };
 export const MIN_RECENT_YEAR = 2020;

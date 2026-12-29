@@ -256,6 +256,11 @@
             "load_failed": "Les données ne sont pas chargées: {error}",
             "no_lots": "Sans cadastre dans la base de l’API, Maj+clic ne place pas les points.",
             "move_annotation": "Déplacer un point du rôle foncier",
+            "separate": {
+                "title": "Séparer du rôle foncier",
+                "description": "Déplacer ce nœud et son point du rôle foncier l’un sans l’autre.",
+                "annotation": "Séparer un point du rôle foncier d’OSM"
+            },
             "save_failed": "Les points ne sont pas enregistrés, ils restent en attente: {error}",
             "click": {
                 "not_loaded": "Les lots et les points ne sont pas encore chargés ici.",
@@ -277,6 +282,9 @@
                 "aligned": "sur sa porte",
                 "to_align": "à aligner",
                 "approximate": "approximatif dans le rôle",
+                "osm": "OSM",
+                "linked": "lié",
+                "separated": "séparé",
                 "use": "Usage",
                 "flats": "Logements",
                 "rental_rooms": "Chambres",
