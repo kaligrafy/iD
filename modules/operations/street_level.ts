@@ -1,9 +1,8 @@
-import { streetLevelName } from '../behavior/street_level';
+import { canAim, streetLevelName } from '../behavior/street_level';
 import { traceHeading } from '../behavior/trace_heading';
 import { t } from '../core/localizer';
 import { prefs } from '../core/preferences';
 import {
-    hasHeading,
     listStreetLevelImagery,
     selectedStreetLevelImagery,
     STREET_LEVEL_SELECTED_PREF,
@@ -33,7 +32,7 @@ function operationOf(context: iD.Context, provider: StreetLevelProvider, isSelec
     operation.point = (point: Vec2) => { _loc = context.projection.invert(point); };
     operation.available = () => true;
     operation.disabled = () => false as const;
-    operation.tooltip = () => t.append(`operations.street_level.${hasHeading(provider) ? 'description' : 'description_no_heading'}`);
+    operation.tooltip = () => t.append(`operations.street_level.${canAim(provider) ? 'description' : 'description_no_heading'}`);
     operation.annotation = () => streetLevelName(provider);
     operation.icon = () => (isSelected ? '#iD-icon-apply' : '#iD-operation-street_level');
     operation.id = `street_level_${provider.id}`;

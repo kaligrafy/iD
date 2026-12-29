@@ -2,6 +2,7 @@ import { minBy } from 'es-toolkit';
 
 import { t } from '../core/localizer';
 import { hasHeading, type StreetLevelProvider } from '../core/street_level_imagery';
+import { hasPictures, pictureUrl } from '../core/street_level_pictures';
 import { geoChooseEdge, geoExtent } from '../geo';
 import { geoVecEqual, geoVecSubtract, type Vec2 } from '../geo/vector';
 import type { OsmEntity, osmWay } from '../osm';
@@ -45,16 +46,26 @@ export function headingFromStreet(context: iD.Context, loc: Vec2): number {
     return headingBetween(context.projection(cameraNear(context, loc)), context.projection(loc));
 }
 
-/** Open a street-level imagery in a new tab, at a place and in a direction when its links have one */
-export function openStreetLevel(context: iD.Context, { url }: StreetLevelProvider, loc: Vec2, heading?: number) {
-    const tab = window.open(fillImageryUrl(url, loc, IMAGERY_ZOOM, heading), '_blank');
-    if (tab) tab.opener = null;
-    else showMessage(context, t('operations.street_level.blocked'));
+/** Whether an imagery can be opened in a direction: with its links, or by the search of its nearest picture */
+export const canAim = (provider: StreetLevelProvider) => hasHeading(provider) || hasPictures(provider.id);
+
+/** Open a street-level imagery in a new tab, at a place and in a direction when it can be aimed */
+export async function openStreetLevel(context: iD.Context, { id, url }: StreetLevelProvider, loc: Vec2, heading?: number) {
+    const isSearched = heading !== undefined && hasPictures(id);
+    const mapUrl = fillImageryUrl(url, loc, IMAGERY_ZOOM, heading);
+    // The browsers block a tab opened later than the action of the user: it waits for the picture, empty
+    const tab = window.open(isSearched ? '' : mapUrl, '_blank');
+    if (!tab) {
+        showMessage(context, t('operations.street_level.blocked'));
+        return;
+    }
+    tab.opener = null;
+    if (isSearched) tab.location.href = await pictureUrl(id, loc, heading) ?? mapUrl;
 }
 
 /** Open a street-level imagery in a direction chosen by the user, or tell that its links have none */
 export function openInDirection(context: iD.Context, provider: StreetLevelProvider, loc: Vec2, heading: number) {
-    if (hasHeading(provider)) openStreetLevel(context, provider, loc, heading);
+    if (canAim(provider)) openStreetLevel(context, provider, loc, heading);
     else showMessage(context, t('operations.street_level.no_heading', { name: streetLevelName(provider) }));
 }
 
