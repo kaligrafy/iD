@@ -1,3 +1,4 @@
+import { placeDoor } from '../behavior/registry_links';
 import { localizer, t } from '../core/localizer';
 import type { PlacedUnit } from '../core/registry_lots';
 import { modeBrowse } from '../modes/browse';
@@ -11,8 +12,9 @@ const MAX_UNITS = 50;
 
 const addressesText = ({ addresses }: PlacedUnit) => addresses.join(', ');
 
-/** What is known of a unit: the key of a title and a value each time */
-function rowsOf(unit: PlacedUnit): [key: string, value: string][] {
+/** What is known of a unit: the key of a title and a value each time
+ * @param isLinked Whether it has an OSM door */
+function rowsOf(unit: PlacedUnit, isLinked: boolean): [key: string, value: string][] {
     const text = (key: string) => t('address_validation.unit.' + key);
     const quantity = (value: number | null, symbol: string) => (
         value === null ? null : `${Math.round(value).toLocaleString(localizer.localeCode())} ${symbol}`
@@ -20,6 +22,7 @@ function rowsOf(unit: PlacedUnit): [key: string, value: string][] {
     const { aligned, approximate, useCode, useDescription } = unit;
     const rows: [key: string, value: string | number | null][] = [
         ['position', [text(aligned ? 'aligned' : 'to_align'), ...(approximate ? [text('approximate')] : [])].join(', ')],
+        ['osm', unit.separated ? text('separated') : isLinked ? text('linked') : null],
         ['use', useDescription && useCode !== null ? `${useDescription} (${useCode})` : useDescription ?? useCode],
         ['flats', unit.flats],
         ['rental_rooms', unit.rentalRooms],
@@ -70,6 +73,7 @@ export function uiAddressEditor(context: iD.Context) {
     }
 
     function renderUnits(body: any, item: RegistryItem) {
+        const isLinked = placeDoor(context, item.units) !== undefined;
         const units = [...item.units].sort((a, b) => byNumber.compare(addressesText(a), addressesText(b)));
         const sections = body.selectAll('.registry-unit')
             .data(units.slice(0, MAX_UNITS), ({ id }: PlacedUnit) => id)
@@ -82,7 +86,7 @@ export function uiAddressEditor(context: iD.Context) {
             .order();
         sections.select('h3').text((unit: PlacedUnit) => addressesText(unit) || t('address_validation.unit.no_address'));
         const rows = sections.select('tbody').selectAll('tr')
-            .data(rowsOf, ([key]: [string]) => key)
+            .data((unit: PlacedUnit) => rowsOf(unit, isLinked), ([key]: [string]) => key)
             .join((enter: any) => {
                 const row = enter.append('tr');
                 row.append('th');

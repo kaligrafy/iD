@@ -66,11 +66,16 @@ export function keepMoves(context: iD.Context, moves: LinkedMoves) {
 }
 
 /** Move units and RQA points as one step of the edits of iD. Without move nor action, there is no step.
- * @param action Edit of the OSM data made by the same step */
-export function performMoves(context: iD.Context, moves: LinkedMoves, action?: Action) {
+ * @param options.action Edit of the OSM data made by the same step
+ * @param options.annotation Name of the step in the undo button of iD */
+export function performMoves(
+    context: iD.Context,
+    moves: LinkedMoves,
+    { action, annotation = t('address_validation.move_annotation') }: { action?: Action; annotation?: string } = {}
+) {
     if (!action && !moves.units.length && !moves.rqaPoints.length) return;
     // Without action, another graph with the same data: nothing to send to OSM, and a key for the moves
-    context.perform(action ?? ((graph) => graph.update()), t('address_validation.move_annotation'));
+    context.perform(action ?? ((graph) => graph.update()), annotation);
     keepMoves(context, moves);
 }
 
@@ -88,7 +93,7 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
     }
     // In a function: iD would animate the move of a node alone, with several steps
     const action: Action | undefined = own && ((graph) => actionMoveNode(own.id, roundedLoc(loc))(graph));
-    performMoves(context, service.movesTo(place, loc, { door: own }), action);
+    performMoves(context, service.movesTo(place, loc, { door: own }), { action });
 }
 
 /**

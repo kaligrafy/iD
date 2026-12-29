@@ -256,6 +256,11 @@
             "load_failed": "The data is not loaded: {error}",
             "no_lots": "Without cadastre in the database of the API, Shift+click does not place the points.",
             "move_annotation": "Move a property registry point",
+            "separate": {
+                "title": "Separate from the registry",
+                "description": "Move this node and its property registry point one without the other.",
+                "annotation": "Separate a property registry point from OSM"
+            },
             "save_failed": "The points are not saved, they stay pending: {error}",
             "click": {
                 "not_loaded": "The lots and points here are not loaded yet.",
@@ -277,6 +282,9 @@
                 "aligned": "on its door",
                 "to_align": "to align",
                 "approximate": "approximate in the registry",
+                "osm": "OSM",
+                "linked": "linked",
+                "separated": "separated",
                 "use": "Use",
                 "flats": "Flats",
                 "rental_rooms": "Rental rooms",
