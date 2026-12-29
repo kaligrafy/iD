@@ -8,6 +8,7 @@ import { t, localizer } from '../core/localizer';
 import { presetManager } from '../presets';
 import { behaviorHash } from '../behavior';
 import { behaviorAddressPoints } from '../behavior/address_points';
+import { behaviorDraggedPoint } from '../behavior/dragged_point';
 import { behaviorFollowDoors } from '../behavior/follow_doors';
 import { behaviorPresetShortcuts } from '../behavior/preset_shortcuts';
 import { behaviorLensShortcuts } from '../behavior/lens_shortcuts';
@@ -396,6 +397,7 @@ export function uiInit(context) {
         // Setup the undo, save and warning of the moved property registry units (fork)
         d3_select(document).call(behaviorAddressPoints(context));
         d3_select(document).call(behaviorFollowDoors(context));
+        d3_select(document).call(behaviorDraggedPoint(context));
 
         // Bind events
         window.onbeforeunload = function() {
