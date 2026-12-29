@@ -1,0 +1,342 @@
+import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } from 'd3-polygon';
+import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
+
+import { shapeContains, type PlacedUnit } from '../core/registry_lots';
+import type { Lot, RqaPoint } from '../core/registry_types';
+import { geoExtent, geoVecLength } from '../geo';
+import type { Projection } from '../geo/raw_mercator';
+import type { Vec2 } from '../geo/vector';
+import { services } from '../services';
+import {
+    addressLabels,
+    ALIGNED,
+    APPROXIMATE,
+    COUNT,
+    GONE_LOT,
+    LOT,
+    MIN_DETAIL_ZOOM,
+    MIN_RECENT_YEAR,
+    ownersLabel,
+    placeLabels,
+    RECENT,
+    RQA_POINT,
+    rqaColor,
+    TO_ALIGN,
+    unitColor
+} from './address_validation_styles';
+import { svgPath } from './helpers';
+import type { LayerDispatch } from './layers';
+import { LINE_HEIGHT, placeTexts, type Line, type PlacedText, type TextBlock, type TextPosition } from './text_placement';
+
+/** Time during which the changes of the data are drawn together, in milliseconds (chosen by us): the tiles of the map
+ * come one after the other, and all of iD is drawn again each time */
+const REDRAW_DELAY_MS = 100;
+
+/** Margin around the view, in pixels: a circle whose center is a little outside is partly visible */
+const VIEW_MARGIN = 20;
+
+/** Distance between a unit and its texts, in pixels */
+const TEXT_OFFSET = 14;
+
+/** Largest distance between the center of a lot and its owners, in lines: they move away from the texts of its units */
+const MAX_OWNERS_SHIFT = 8;
+
+/** Units, or RQA points, with exactly the same location */
+interface Place<T> {
+    loc: Vec2;
+    members: T[];
+}
+
+/** Path of all the objects with the same style: one element per object is four times slower in a dense borough */
+interface StyledPath {
+    className: string;
+    d: string;
+    fill?: string;
+    stroke?: string;
+    strokeWidth?: number;
+    opacity?: number;
+    dash?: string;
+}
+
+function placesOf<T>(members: T[], locOf: (member: T) => Vec2): Place<T>[] {
+    const places = new Map<string, Place<T>>();
+    for (const member of members) {
+        const loc = locOf(member);
+        const place = places.get(loc.join());
+        if (place) place.members.push(member);
+        else places.set(loc.join(), { loc, members: [member] });
+    }
+    return [...places.values()];
+}
+
+/** Whether nothing is left to do at a place */
+const isAligned = ({ members }: Place<PlacedUnit>) => members.every(({ aligned }) => aligned);
+
+/** Path of circles */
+function circles(centers: Vec2[], radius: number): string {
+    return centers
+        .map(([x, y]) => `M${x - radius},${y}a${radius},${radius} 0 1,0 ${2 * radius},0a${radius},${radius} 0 1,0 ${-2 * radius},0`)
+        .join('');
+}
+
+/** One path per color of the places */
+function pathsByColor<T>(
+    places: Place<T>[],
+    colorOf: (place: Place<T>) => string,
+    pathOf: (places: Place<T>[], color: string) => StyledPath
+): StyledPath[] {
+    return Object.entries(groupBy(places, colorOf)).map(([color, group]) => pathOf(group, color));
+}
+
+/** Center of the largest part of a lot */
+function lotCenter({ shape }: Lot): Vec2 {
+    const [originX, originY] = shape[0][0][0];
+    // From a corner of the lot: with whole degrees, the rounding errors of the products are of several metres
+    const outlines = shape.map(([outline]) => outline.map(([x, y]): Vec2 => [x - originX, y - originY]));
+    const largest = maxBy(outlines, (outline) => Math.abs(d3_polygonArea(outline)))!;
+    const [x, y] = d3_polygonCentroid(largest);
+    return [originX + x, originY + y];
+}
+
+/** Top of lines centered on this height */
+const centeredTop = (y: number, lines: Line[]) => y - (lines.length * LINE_HEIGHT) / 2;
+
+/**
+ * Map layer of the cadastre lots, the property registry units and the RQA addresses (fork), drawn when the OSM data can
+ * be edited. It loads what it needs.
+ * @param projection The map projection
+ * @param context The iD application context
+ * @param dispatch Calls `change` when the layer is to be drawn again
+ */
+export function svgAddressValidation(projection: Projection, context: iD.Context, dispatch: LayerDispatch) {
+    let _isEnabled = true;
+    let _service: typeof services.addressValidation | undefined;
+    /** Whether the data changed since the last drawing */
+    let _isStale = false;
+    const redrawIfStale = throttle(() => {
+        if (_isStale) dispatch.call('change');
+    }, REDRAW_DELAY_MS, { edges: ['trailing'] });
+
+    function getService() {
+        if (!_service && services.addressValidation) {
+            _service = services.addressValidation;
+            _service.onChange(() => {
+                _isStale = true;
+                redrawIfStale();
+            });
+        }
+        return _service;
+    }
+
+    function viewExtent(): geoExtent {
+        const [[left, top], [right, bottom]] = projection.clipExtent();
+        return new geoExtent(
+            projection.invert([left - VIEW_MARGIN, bottom + VIEW_MARGIN]),
+            projection.invert([right + VIEW_MARGIN, top - VIEW_MARGIN])
+        );
+    }
+
+    const centersOf = <T>(places: Place<T>[]) => places.map(({ loc }) => projection(loc));
+
+    function lotPaths(lots: Lot[]): StyledPath[] {
+        const path = svgPath(projection);
+        const [gone, existing] = partition(lots, ({ state }) => state === 'gone');
+        return [{ shown: existing, style: LOT }, { shown: gone, style: GONE_LOT }].map(({ shown, style }) => ({
+            className: 'registry-lots',
+            d: path.geojson({ type: 'MultiPolygon', coordinates: shown.flatMap(({ shape }) => shape) }) ?? '',
+            ...style
+        }));
+    }
+
+    function rqaPaths(places: Place<RqaPoint>[]): StyledPath[] {
+        return pathsByColor(places, ({ members }) => rqaColor(members[0].category), (group, fill) => ({
+            className: 'rqa-point',
+            d: circles(centersOf(group), RQA_POINT.radius),
+            fill,
+            ...RQA_POINT
+        }));
+    }
+
+    function unitPaths(places: Place<PlacedUnit>[]): StyledPath[] {
+        const [aligned, toAlign] = partition(places, isAligned);
+        const colorOf = ({ members }: Place<PlacedUnit>) => unitColor(Math.max(...members.map(({ flats }) => flats ?? 0)));
+        const having = (test: (unit: PlacedUnit) => boolean) => centersOf(places.filter(({ members }) => members.some(test)));
+        return [
+            {
+                className: 'registry-recent',
+                d: circles(having(({ builtYear }) => builtYear !== null && builtYear >= MIN_RECENT_YEAR), RECENT.radius),
+                ...RECENT
+            },
+            {
+                className: 'registry-approximate',
+                d: circles(having(({ approximate }) => approximate), APPROXIMATE.radius),
+                ...APPROXIMATE
+            },
+            ...pathsByColor(aligned, colorOf, (group, fill) => ({
+                className: 'registry-aligned',
+                d: circles(centersOf(group), ALIGNED.radius),
+                fill,
+                ...ALIGNED
+            })),
+            ...pathsByColor(toAlign, colorOf, (group, stroke) => ({
+                className: 'registry-to-align',
+                d: circles(centersOf(group), TO_ALIGN.radius),
+                stroke,
+                strokeWidth: TO_ALIGN.strokeWidth
+            }))
+        ];
+    }
+
+    function countPaths(places: Place<PlacedUnit>[]): StyledPath[] {
+        return [{ className: 'registry-count-disc', d: circles(centersOf(places), COUNT.radius), fill: COUNT.fill }];
+    }
+
+    function countText({ loc, members }: Place<PlacedUnit>): PlacedText {
+        const [x, y] = projection(loc);
+        const lines = [{ text: String(members.length), color: '#ffffff' }];
+        return {
+            id: `count-${loc}`,
+            className: 'registry-count',
+            lines,
+            position: { x, top: centeredTop(y, lines), anchor: 'middle' }
+        };
+    }
+
+    function unitText({ loc, members }: Place<PlacedUnit>): TextBlock {
+        const [x, y] = projection(loc);
+        const lines = placeLabels(members);
+        const top = centeredTop(y, lines);
+        return {
+            id: `unit-${loc}`,
+            className: 'registry-labels',
+            lines,
+            positions: [
+                { x: x + TEXT_OFFSET, top, anchor: 'start' },
+                { x: x - TEXT_OFFSET, top, anchor: 'end' },
+                { x, top: y + TEXT_OFFSET, anchor: 'middle' },
+                { x, top: y - TEXT_OFFSET - lines.length * LINE_HEIGHT, anchor: 'middle' }
+            ]
+        };
+    }
+
+    /** Owners of a lot at its center, or else over or under it, inside the lot */
+    function ownersText(lot: Lot): TextBlock {
+        const [x, y] = projection(lotCenter(lot));
+        const lines = ownersLabel(lot, getService()!.formerYear());
+        const heights = [y];
+        for (let shift = 1; shift <= MAX_OWNERS_SHIFT; shift++) {
+            heights.push(y - shift * LINE_HEIGHT, y + shift * LINE_HEIGHT);
+        }
+        return {
+            id: `lot-${lot.number}`,
+            className: 'registry-owners',
+            lines,
+            positions: heights
+                .filter((height) => shapeContains(lot.shape, projection.invert([x, height])))
+                .map((height): TextPosition => ({ x, top: centeredTop(height, lines), anchor: 'middle' }))
+        };
+    }
+
+    function rqaText({ loc, members }: Place<RqaPoint>): TextBlock {
+        const [x, y] = projection(loc);
+        const lines = addressLabels(members.map(({ text }) => text));
+        // Farther when the ring of a unit is there
+        const tops = [y + RQA_POINT.radius, y + TEXT_OFFSET, y - RQA_POINT.radius - lines.length * LINE_HEIGHT];
+        return {
+            id: `rqa-${loc}`,
+            className: 'rqa-labels',
+            lines,
+            positions: tops.map((top) => ({ x, top, anchor: 'middle' }))
+        };
+    }
+
+    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<RqaPoint>[]): PlacedText[] {
+        const [aligned, toAlign] = partition(units, isAligned);
+        // The unit where the map is centered is the one being aligned: its texts are always written
+        const [[left, top], [right, bottom]] = projection.clipExtent();
+        const center: Vec2 = [(left + right) / 2, (top + bottom) / 2];
+        const centered = minBy(toAlign, ({ loc }) => geoVecLength(projection(loc), center));
+        const marks = (places: Place<PlacedUnit>[], radius: number) => centersOf(places).map(([x, y]) => (
+            { minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius }
+        ));
+        const obstacles = [...marks(toAlign, TO_ALIGN.radius), ...marks(aligned, ALIGNED.radius)];
+        const blocks = [
+            ...(centered ? [{ ...unitText(centered), isRequired: true }] : []),
+            ...toAlign.filter((place) => place !== centered).map(unitText),
+            ...aligned.map(unitText),
+            ...lots.map(ownersText),
+            ...rqa.map(rqaText)
+        ];
+        return placeTexts(blocks, obstacles);
+    }
+
+    function drawPaths(layer: d3.Selection<SVGGElement>, className: string, data: StyledPath[]) {
+        const group = layer.selectAll<SVGGElement, string>(`g.${className}`)
+            .data([className])
+            .join('g')
+            .attr('class', className);
+        group.selectAll<SVGPathElement, StyledPath>('path')
+            .data(data.filter(({ d }) => d))
+            .join('path')
+            .attr('class', (path) => path.className)
+            .attr('d', ({ d }) => d)
+            .attr('fill', ({ fill }) => fill ?? 'none')
+            .attr('stroke', ({ stroke }) => stroke ?? 'none')
+            .attr('stroke-width', ({ strokeWidth }) => strokeWidth ?? null)
+            .attr('stroke-dasharray', ({ dash }) => dash ?? null)
+            .attr('opacity', ({ opacity }) => opacity ?? null);
+    }
+
+    function drawTexts(layer: d3.Selection<SVGGElement>, blocks: PlacedText[]) {
+        const group = layer.selectAll<SVGGElement, string>('g.registry-texts')
+            .data(['registry-texts'])
+            .join('g')
+            .attr('class', 'registry-texts');
+        group.selectAll<SVGTextElement, PlacedText>('text')
+            .data(blocks, ({ id }) => id)
+            .join('text')
+            .attr('class', ({ className }) => className)
+            .attr('text-anchor', ({ position }) => position.anchor)
+            .selectAll<SVGTSpanElement, Line & { x: number; y: number }>('tspan')
+            // The baseline of a line is at four fifths of its height
+            .data(({ lines, position: { x, top } }) => lines.map((line, i) => ({ ...line, x, y: top + (i + 0.8) * LINE_HEIGHT })))
+            .join('tspan')
+            .attr('x', ({ x }) => x)
+            .attr('y', ({ y }) => y)
+            .attr('fill', ({ color }) => color)
+            .text(({ text }) => text);
+    }
+
+    function drawAddressValidation(selection: d3.Selection<SVGGElement>) {
+        const service = getService();
+        _isStale = false;
+        const isShown = _isEnabled && service && service.status() !== 'off' && context.map().editableDataEnabled();
+        if (!isShown) {
+            selection.selectAll('*').remove();
+            return;
+        }
+        service.loadTiles(projection);
+
+        const extent = viewExtent();
+        const lots = service.lots(extent);
+        const units = placesOf(service.units(extent), ({ loc }) => loc);
+        const rqa = placesOf(service.rqaPoints(extent), ({ lon, lat }) => [lon, lat]);
+        const isDetailed = context.map().zoom() >= MIN_DETAIL_ZOOM;
+        const stacks = isDetailed ? units.filter(({ members }) => members.length > 1) : [];
+
+        drawPaths(selection, 'registry-shapes', [...lotPaths(lots), ...rqaPaths(rqa), ...unitPaths(units)]);
+        drawPaths(selection, 'registry-counts', countPaths(stacks));
+        drawTexts(selection, [...(isDetailed ? texts(lots, units, rqa) : []), ...stacks.map(countText)]);
+    }
+
+    function enabled(): boolean;
+    function enabled(value: boolean): void;
+    function enabled(value?: boolean) {
+        if (value === undefined) return _isEnabled;
+        _isEnabled = value;
+        dispatch.call('change');
+    }
+    drawAddressValidation.enabled = enabled;
+
+    return drawAddressValidation;
+}

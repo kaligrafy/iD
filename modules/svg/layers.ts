@@ -1,6 +1,7 @@
 import { dispatch as d3_dispatch, type Dispatch } from 'd3-dispatch';
 import { select as d3_select } from 'd3-selection';
 
+import { svgAddressValidation } from './address_validation';
 import { svgCompletenessZones } from './completeness_zones';
 import { svgData } from './data';
 import { svgLocalPhotos} from './local_photos';
@@ -48,6 +49,7 @@ export function svgLayers(projection: Projection, context: iD.Context) {
         { id: 'notes', layer: svgNotes(projection, context, dispatch) },
         { id: 'data', layer: svgData(projection, context, dispatch) },
         { id: 'completeness-zones', layer: svgCompletenessZones(projection) },
+        { id: 'address-validation', layer: svgAddressValidation(projection, context, dispatch) },
         { id: 'osmose', layer: svgOsmose(projection, context, dispatch) },
         { id: 'streetside', layer: svgStreetside(projection, context, dispatch)},
         { id: 'mapillary', layer: svgMapillaryImages(projection, context, dispatch) },

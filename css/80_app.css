@@ -7224,7 +7224,22 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     max-width: 260px;
 }
 
-/* Address validation (fork) */
+/* Address validation (fork): the colors and sizes are in svg/address_validation_styles.ts */
+.data-layer.address-validation {
+    pointer-events: none;
+}
+.data-layer.address-validation text {
+    font-size: 11px;
+    font-weight: bold;
+    paint-order: stroke;
+    stroke: #000;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+}
+.data-layer.address-validation .rqa-labels {
+    font-style: italic;
+    font-weight: normal;
+}
 .address-validation-container .address-api-url {
     display: block;
     width: 100%;
