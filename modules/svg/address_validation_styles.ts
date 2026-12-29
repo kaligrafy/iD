@@ -52,7 +52,7 @@ export const DRAGGED_POINT = { radius: 2, fill: '#ff0000', stroke: '#ffffff', st
 /** Disc under the number of units at the same place */
 export const COUNT = { radius: 8, fill: '#000000' };
 
-const OWNER_COLOR = '#ffd5ff';
+export const OWNERS = { color: '#ffd5ff', opacity: 0.5 };
 const FLATS_COLORS = ['#1FBCFF', '#00FFF0', '#99FF1C', '#FFC400', '#FF9417'];
 const RQA_COLORS: Record<string, string> = {
     AGRI: '#f6ea00',
@@ -165,5 +165,5 @@ export function ownersLabel({ owners, state }: Lot, formerYear: number | null): 
     const lines = owners.slice(0, MAX_OWNERS);
     if (owners.length > MAX_OWNERS) lines.push(`+${owners.length - MAX_OWNERS}`);
     if (owners.length && state === 'new') lines.push(`(${formerYear ?? '?'})`);
-    return lines.map((text) => ({ text, color: OWNER_COLOR }));
+    return lines.map((text) => ({ text, color: OWNERS.color }));
 }

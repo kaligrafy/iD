@@ -22,6 +22,8 @@ export interface TextPosition {
 export interface TextBlock {
     id: string;
     className: string;
+    /** Opaque by default */
+    opacity?: number;
     lines: Line[];
     positions: TextPosition[];
     /** Whether it is written even without room, at its best position */
