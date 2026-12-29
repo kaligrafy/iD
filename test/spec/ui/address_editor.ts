@@ -15,7 +15,9 @@ import {
     FAKE_LOC,
     fakeLot,
     fakeOsmConnection,
+    fakeSector,
     fakeUnit,
+    fakeWarning,
     metersFrom
 } from '../../fake_address_api';
 
@@ -130,6 +132,40 @@ describe('ui/address_editor', () => {
         await show([fakeUnit({ separated })]);
         const osmRows = rows('.registry-unit').filter(([key]) => key === title('osm'));
         expect(osmRows.map(([, value]) => value)).toEqual(expected);
+    });
+
+    describe('with an address in the lot of another number', () => {
+        const WARNING = fakeWarning({ ids: ['z'], loc: metersFrom(FAKE_LOC, 200, 0), text: '12 Rue <A>' });
+
+        beforeEach(async () => {
+            answerTiles(api.socket, {}, null, [WARNING, { ...WARNING, unitId: 'z' }]);
+            await api.service.warnings.load(fakeSector());
+        });
+
+        const button = () => all('.registry-warning button')[0] as HTMLButtonElement;
+
+        it('shows it, with a button to keep it as it is', async () => {
+            const editor = await show([fakeUnit()]);
+            expect(texts('.registry-warning p')).toEqual(['12 Rue <A> (RQA) is in the lot of another number.']);
+            expect(button().textContent).toBe('Checked, keep as is');
+            api.socket.requests = [];
+            button().click();
+            await vi.waitFor(() => expect(api.service.warnings.list()).toHaveLength(1));
+            expect(api.socket.requests.map(({ event }) => event)).toEqual(['propertyRegistry.checkWarning']);
+            editor.error(api.service.getError('unit-1')!);
+            expect(all('.registry-warning')).toEqual([]);
+        });
+
+        it('keeps it and tells it when the API refuses', async () => {
+            container.append('div').attr('class', 'flash-wrap');
+            vi.spyOn(context, 'container').mockReturnValue(container);
+            await show([fakeUnit()]);
+            api.socket.answer = () => ({ status: 'error', error: 'read only' });
+            button().click();
+            const message = t('address_validation.warning.check_failed', { error: 'read only' });
+            await vi.waitFor(() => expect(texts('.flash-text')).toEqual([message]));
+            expect(texts('.registry-warning p')).toHaveLength(1);
+        });
     });
 
     it.each([

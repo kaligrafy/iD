@@ -1,17 +1,18 @@
+import { actionDeleteNode } from '../../../modules/actions';
 import { behaviorAddressPoints } from '../../../modules/behavior/address_points';
-import type { Sector } from '../../../modules/core/registry_types';
+import type { Sector, Warning } from '../../../modules/core/registry_types';
 import { modeAddPoint } from '../../../modules/modes';
 import { uiAddressBar } from '../../../modules/ui/address_bar';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeLot, fakeSector, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeLot, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
 
 describe('ui/address_bar', () => {
     const NORTH = metersFrom(FAKE_LOC, 0, 40);
     const UNITS: Sector['units'] = [['a', ...FAKE_LOC], ['b', ...NORTH]];
     let map: Awaited<ReturnType<typeof addressMap>>;
 
-    async function show(sector: Sector) {
-        map = await addressMap({ lots: [fakeLot()], units: [fakeUnit({ id: 'a' })] }, sector);
+    async function show(sector: Sector, warnings: Warning[] = []) {
+        map = await addressMap({ lots: [fakeLot()], units: [fakeUnit({ id: 'a' })] }, sector, warnings);
         behaviorAddressPoints(map.context)();
         map.container.append('div').attr('class', 'over-map').call(uiAddressBar(map.context));
         await map.service.sector.follow(FAKE_LOC);
@@ -21,6 +22,7 @@ describe('ui/address_bar', () => {
 
     const bar = () => document.querySelector('.address-bar');
     const save = () => bar()!.querySelector<HTMLButtonElement>('.address-bar-save')!;
+    const toCheckButton = () => bar()!.querySelector<HTMLButtonElement>('.address-bar-to-check')!;
     const shiftClick = () => map.click(FAKE_LOC, { shiftKey: true });
 
     it('shows the sector, what is left there and what is to save', async () => {
@@ -32,6 +34,45 @@ describe('ui/address_bar', () => {
         shiftClick();
         expect(bar()!.querySelector('.address-bar-remaining')!.textContent).toBe('1 to align');
         expect([save().textContent, save().disabled]).toEqual(['Save the points (1)', false]);
+    });
+
+    it('shows how many addresses are to check, once they are received', async () => {
+        await show(fakeSector(), [
+            fakeWarning({ source: 'osm', ids: ['node/1'], loc: NORTH }),
+            fakeWarning({ source: 'osm', ids: ['node/2'], loc: NORTH })
+        ]);
+        const toCheck = () => toCheckButton().textContent;
+        map.addNode(NORTH, { 'addr:housenumber': '12' }, 'n1');
+        map.addNode(NORTH, { 'addr:housenumber': '12' }, 'n2');
+        await vi.waitFor(() => expect(toCheck()).toBe('2 to check'));
+        // Settled by an edit of OSM
+        map.context.perform(actionDeleteNode('n1'), 'delete');
+        expect(toCheck()).toBe('1 to check');
+        map.socket.answer = () => new Promise(() => {});
+        map.service.warnings.load(fakeSector());
+        map.context.undo();
+        expect(toCheck()).toBe('? to check');
+    });
+
+    it('goes to the addresses to check one after the other, even with units left to align', async () => {
+        const [first, second] = [NORTH, metersFrom(FAKE_LOC, 40, 40)];
+        await show(fakeSector({ units: UNITS }), [
+            fakeWarning({ ids: ['x'], loc: first, unitId: 'a' }),
+            fakeWarning({ ids: ['y'], loc: second, unitId: 'a' })
+        ]);
+        await vi.waitFor(() => expect(toCheckButton().disabled).toBe(false));
+        for (const loc of [first, second, first]) {
+            toCheckButton().click();
+            expect(map.center()).toEqual(loc.map((degrees) => expect.closeTo(degrees, 6)));
+            expect(map.context.selectedErrorID()).toBe('a');
+        }
+        expect(map.service.pendingCount()).toBe(0);
+    });
+
+    it('has no address to go to without any to check', async () => {
+        await show(fakeSector({ units: UNITS }));
+        await vi.waitFor(() => expect(toCheckButton().textContent).toBe('0 to check'));
+        expect(toCheckButton().disabled).toBe(true);
     });
 
     it('saves the points, once at a time', async () => {

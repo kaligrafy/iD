@@ -2,7 +2,7 @@ import { select as d3_select } from 'd3-selection';
 
 import { setAddressApiUrl } from '../modules/core/address_api';
 import { localizer } from '../modules/core/localizer';
-import type { RegistryTile, Sector } from '../modules/core/registry_types';
+import type { RegistryTile, Sector, Warning } from '../modules/core/registry_types';
 import { geoExtent } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
 import { modeBrowse } from '../modules/modes/browse';
@@ -15,15 +15,20 @@ import { answerTiles, connectedAddressValidation, FAKE_LOC, fakeOsmConnection, f
 const SIZE = 600;
 
 /**
- * Map of iD at zoom 19 around `FAKE_LOC`, in browse mode, with a fake address API having this content and sector.
+ * Map of iD at zoom 19 around `FAKE_LOC`, in browse mode, with a fake address API having this content, sector and
+ * warnings.
  * `remove` it after the test.
  */
-export async function addressMap(content: Partial<RegistryTile>, sector: Sector | null = fakeSector()) {
+export async function addressMap(
+    content: Partial<RegistryTile>,
+    sector: Sector | null = fakeSector(),
+    warnings: Warning[] = []
+) {
     registerCustomStrings(localizer);
     // Not in jsdom, called to draw the housenumbers
     (SVGElement.prototype as any).getComputedTextLength = () => 10;
     const api = connectedAddressValidation();
-    answerTiles(api.socket, content, sector);
+    answerTiles(api.socket, content, sector, warnings);
     services.addressValidation = api.service;
 
     const container: any = d3_select(document.body).append('div');

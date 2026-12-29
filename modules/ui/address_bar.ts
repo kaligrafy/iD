@@ -1,4 +1,5 @@
-import { goToSector, isAligning, savePoints } from '../behavior/address_points';
+import { goToNextWarning, goToSector, isAligning, savePoints } from '../behavior/address_points';
+import { warningsLeft } from '../behavior/registry_warnings';
 import { localizer, t } from '../core/localizer';
 import type { Sector } from '../core/registry_types';
 import { services } from '../services';
@@ -6,7 +7,8 @@ import { uiCmd } from './cmd';
 
 /**
  * Bar of the property registry over the map (fork), there when its units can be placed: the active sector, how many
- * units are left to align there, and the button saving the moved ones.
+ * units are left to align and addresses to check there, the latter being a button going to the next one, and the button
+ * saving the moved ones.
  * @param context The iD application context
  * @returns A function appending the bar to a selection
  */
@@ -53,6 +55,10 @@ export function uiAddressBar(context: iD.Context) {
                 const div = enter.append('div').attr('class', 'address-bar fillD2');
                 div.append('span').attr('class', 'address-bar-remaining');
                 div.append('button')
+                    .attr('class', 'address-bar-to-check')
+                    .attr('title', t('address_validation.to_check_title'))
+                    .on('click', () => { goToNextWarning(context); });
+                div.append('button')
                     .attr('class', 'address-bar-save')
                     .attr('title', t('address_validation.save_points_title', { shortcut: uiCmd('⌘⇧S') }))
                     .on('click', () => { savePoints(context); });
@@ -65,6 +71,12 @@ export function uiAddressBar(context: iD.Context) {
         bar.select('.address-bar-remaining').text(sector ? t('address_validation.remaining', {
             count: service.sector.remaining().toLocaleString(localizer.localeCode())
         }) : '');
+        const toCheck = warningsLeft(context)?.length;
+        bar.select('.address-bar-to-check')
+            .property('disabled', !sector || toCheck === 0)
+            .text(sector ? t('address_validation.to_check', {
+                count: toCheck?.toLocaleString(localizer.localeCode()) ?? '?'
+            }) : '');
         const pending = service.pendingCount();
         bar.select('.address-bar-save')
             .property('disabled', !pending || service.isSaving())
@@ -80,6 +92,8 @@ export function uiAddressBar(context: iD.Context) {
         _container = selection;
         render();
         services.addressValidation.onChange(render);
+        // An edit of OSM can settle a warning
+        context.history().on('change.address-bar', render);
         context.on('enter.address-bar', renderIfToggled);
         context.map().on('drawn.address-bar', renderIfToggled);
     };
