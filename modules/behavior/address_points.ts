@@ -1,6 +1,8 @@
 import { select as d3_select } from 'd3-selection';
 import { throttle } from 'es-toolkit';
 
+import { actionAddEntity } from '../actions/add_entity';
+import { actionChangeTags } from '../actions/change_tags';
 import { actionMoveNode } from '../actions/move_node';
 import type { Action } from '../core/history';
 import { t } from '../core/localizer';
@@ -12,10 +14,11 @@ import type { Warning } from '../core/registry_types';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
 import { modeSelectError } from '../modes/select_error';
-import type { osmNode } from '../osm';
+import { osmNode } from '../osm';
 import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
 import { keepPendingMoves } from './kept_moves';
+import { missingAddress } from './missing_address';
 import { doorUnder, isMovable, linkedPlace, type TouchTarget } from './registry_links';
 import { isSectorComplete, warnedLoc, warningsLeft } from './registry_warnings';
 
@@ -102,19 +105,36 @@ export function performMoves(
 
 /**
  * Place units with what follows them, as one step of the edits of iD: on a door, to which they are then linked, or else at
- * a location with their own door. A door on a building does not move, which would deform it: they go to it.
+ * a location with their own door. A door on a building does not move, which would deform it: they go to it. The address
+ * of their lot missing in OSM is added there, to the door if there is one (see `missingAddress`).
  */
 export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, door?: osmNode) {
     const service = services.addressValidation;
     const own = place.door;
     const target = door ?? (own && !isMovable(context, own) ? own : undefined);
-    if (target) {
-        performMoves(context, service.movesTo(place, target.loc, { door: target, separated: false }));
-        return;
-    }
-    // In a function: iD would animate the move of a node alone, with several steps
-    const action: Action | undefined = own && ((graph) => actionMoveNode(own.id, roundedLoc(loc))(graph));
-    performMoves(context, service.movesTo(place, loc, { door: own }), { action });
+    const isLinked = target || !place.units.some(({ separated }) => separated);
+    const missing = isLinked ? missingAddress(context, place, target?.loc ?? loc) : undefined;
+    const tags = missing?.osmTags;
+
+    const actions: Action[] = [];
+    if (!target && own) actions.push(actionMoveNode(own.id, roundedLoc(loc)));
+    const node = target ?? own;
+    if (tags && node) actions.push(actionChangeTags(node.id, { ...node.tags, ...tags }));
+    else if (tags) actions.push(actionAddEntity(new osmNode({ loc: roundedLoc(loc), tags })));
+
+    const moves = target
+        ? service.movesTo(place, target.loc, { door: target, separated: false })
+        : service.movesTo(place, loc, { door: own });
+    performMoves(context, moves, {
+        // In a function: iD would animate the move of a node alone, with several steps
+        action: actions.length ? (graph) => actions.reduce((edited, action) => action(edited), graph) : undefined,
+        annotation: tags ? t('address_validation.add_address_annotation') : undefined
+    });
+    if (!missing || tags) return;
+    const { address: { text: address } } = missing;
+    showMessage(context, tags === null
+        ? t('address_validation.address_not_added', { address })
+        : t('address_validation.address_api_outdated', { address }));
 }
 
 /**

@@ -1,4 +1,4 @@
-import { civicOf } from '../core/registry_doors';
+import { civicOf, isInterpolationEnd } from '../core/registry_doors';
 import type { RegistryAddress } from '../core/registry_types';
 import type { geoExtent } from '../geo';
 import type { OsmEntity } from '../osm';
@@ -45,7 +45,7 @@ export function addressSourcesAround(context: iD.Context, extent: geoExtent): So
     const osm = new Set<string>();
     for (const entity of context.history().intersects(extent.padByMeters(MAX_DISTANCE_M)) as OsmEntity[]) {
         const keys = osmKeys(entity.tags);
-        if (!keys.length || graph.parentWays(entity).some((way) => way.tags['addr:interpolation'])) continue;
+        if (!keys.length || isInterpolationEnd(graph, entity)) continue;
         for (const key of keys) osm.add(key);
     }
     return ({ civics, street, sources }) => {
