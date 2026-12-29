@@ -326,7 +326,11 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         if (!surface || surface.empty()) return;
         const color = context.getDebug('target') ? 'pink' : 'nocolor';
         const firstId = ({ members }: Place<PlacedUnit>) => members.reduce((first, { id }) => (id < first ? id : first), members[0].id);
-        const items = places.map((place) => getService()!.getError(firstId(place))!);
+        const items = places.map((place) => {
+            const item = getService()!.getError(firstId(place))!;
+            // Where `behaviorDrag` looks for what it drags
+            return Object.assign(item, { properties: { entity: item } });
+        });
         surface.selectAll<SVGGElement, unknown>('.data-layer.touch .layer-touch.registry-units')
             .selectAll<SVGCircleElement, RegistryItem>('circle')
             .data(items, ({ id }) => id)
@@ -370,6 +374,9 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         dispatch.call('change');
     }
     drawAddressValidation.enabled = enabled;
+
+    /** Draw the last changes at once, instead of with the next ones */
+    drawAddressValidation.redraw = () => redrawIfStale.flush();
 
     return drawAddressValidation;
 }

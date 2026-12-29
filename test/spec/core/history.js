@@ -111,6 +111,17 @@ describe('iD.coreHistory', function () {
             expect(action2).toHaveBeenCalled();
             expect(history.undoAnnotation()).toEqual('annotation');
         });
+
+        it('emits a replaced event with the step, the replaced one and the one below', function () {
+            history.perform(actionNoop, 'annotation1');
+            history.on('replaced', spy);
+            history.replace(function (graph) { return graph.replace(new iD.osmNode()); }, 'annotation2');
+            expect(spy).toHaveBeenCalledExactlyOnceWith(
+                expect.objectContaining({ graph: history.graph(), annotation: 'annotation2' }),
+                expect.objectContaining({ annotation: 'annotation1' }),
+                expect.objectContaining({ graph: history.base() })
+            );
+        });
     });
 
     describe('#pop', function () {

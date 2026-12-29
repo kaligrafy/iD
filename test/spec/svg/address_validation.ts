@@ -251,23 +251,48 @@ describe('svg/address_validation', () => {
         expect(api.socket.requests).toEqual([]);
     });
 
-    it('asks to be drawn again when its data changes, unless it is already drawn', async () => {
+    describe('asks to be drawn again when its data changes', () => {
         /** Once the changes of 100 ms are drawn together */
         const afterRedraws = () => new Promise((resolve) => { window.setTimeout(resolve, 200); });
-        await drawContent({ units: [fakeUnit()] });
-        await afterRedraws();
-        dispatch.call.mockClear();
         const move = (east: number) => api.service.replay(
             api.service.movesTo(api.service.units(new geoExtent([-180, -85], [180, 85])), metersFrom(FAKE_LOC, east, 0)),
             'to'
         );
-        move(5);
-        await vi.waitFor(() => expect(dispatch.call).toHaveBeenCalledWith('change'));
 
-        dispatch.call.mockClear();
-        move(10);
-        draw();
-        await afterRedraws();
-        expect(dispatch.call).not.toHaveBeenCalled();
+        beforeEach(async () => {
+            await drawContent({ units: [fakeUnit()] });
+            await afterRedraws();
+            dispatch.call.mockClear();
+            move(1);
+            draw();
+        });
+
+        it('at once after a while without any', () => {
+            expect(dispatch.call.mock.calls).toEqual([['change']]);
+        });
+
+        it('once for several changes', async () => {
+            move(5);
+            move(10);
+            expect(dispatch.call).toHaveBeenCalledTimes(1);
+            await afterRedraws();
+            expect(dispatch.call).toHaveBeenCalledTimes(2);
+        });
+
+        it('at once on demand', async () => {
+            move(5);
+            layer.redraw();
+            expect(dispatch.call).toHaveBeenCalledTimes(2);
+            draw();
+            await afterRedraws();
+            expect(dispatch.call).toHaveBeenCalledTimes(2);
+        });
+
+        it('unless it was drawn since', async () => {
+            move(5);
+            draw();
+            await afterRedraws();
+            expect(dispatch.call).toHaveBeenCalledTimes(1);
+        });
     });
 });
