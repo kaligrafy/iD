@@ -3,6 +3,7 @@ import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
 import { addressSourcesAround, isAmong, type SourcesOf } from '../behavior/address_sources';
 import { draggedLoc } from '../behavior/dragged_point';
+import { areMissingInOsm } from '../behavior/missing_address';
 import { doorsIn, placeDoor } from '../behavior/registry_links';
 import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
 import { isSamePoint, roundedLoc } from '../core/registry_doors';
@@ -138,6 +139,8 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     let _drawnGraph: ReturnType<typeof context.graph> | undefined;
     let _isDragging = false;
     let _rings = placeRings(0);
+    /** Keys of the places of aligned units whose address is not in OSM */
+    let _missingKeys = new Set<string>();
     /** OSM addresses with a ring */
     let _ringIds = new Set<string>();
     const redrawIfStale = throttle(() => {
@@ -212,6 +215,13 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         units.length && units.every(({ id, aligned }) => aligned && !getService()!.isPending(id)) ? ALIGNED_POINT.savedOpacity : 1
     );
 
+    /** Radius of what is drawn at a place of units, but for the rings which are there for a while */
+    function outerRadiusOf(place: Place<PlacedUnit>): number {
+        if (_missingKeys.has(keyOf(place.loc))) return _rings.notInOsm.outerRadius;
+        if (!isAligned(place)) return _rings.toAlign.outerRadius;
+        return place.members.length > 1 ? COUNT.radius : ALIGNED_POINT.radius;
+    }
+
     /** Dots of the aligned units */
     function alignedPaths(places: Place<PlacedUnit>[]): StyledPath[] {
         return Object.values(groupBy(places, ({ members }) => opacityOf(members))).flatMap((group) => (
@@ -244,6 +254,10 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             {
                 className: 'registry-selected',
                 ...ringPath('selected', having(places, ({ id }) => id === selectedId))
+            },
+            {
+                className: 'registry-not-in-osm',
+                ...ringPath('notInOsm', centersOf(places.filter(({ loc }) => _missingKeys.has(keyOf(loc)))))
             },
             ...(context.map().zoom() >= ALIGNED_POINT.minZoom ? alignedPaths(aligned) : []),
             ...pathsByColor(toAlign, placeColor, (group, stroke) => ({
@@ -329,8 +343,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     function unitText(place: Place<PlacedUnit>, sourcesOf: SourcesOf, others: osmNode[]): TextBlock {
         const { loc, members } = place;
         const lines = [...osmLines(others), ...placeLabels(members, sourcesOf)];
-        const alignedRadius = members.length > 1 ? COUNT.radius : ALIGNED_POINT.radius;
-        const positions = positionsAround(projection(loc), lines, isAligned(place) ? alignedRadius : _rings.toAlign.outerRadius);
+        const positions = positionsAround(projection(loc), lines, outerRadiusOf(place));
         return { id: `unit-${loc}`, className: 'registry-labels', opacity: opacityOf(members), lines, positions };
     }
 
@@ -366,7 +379,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const others = members.map(({ address }) => address).filter(({ text }) => !written.includes(text));
         const lines = addressLabels(others, sourcesOf);
         // Farther when the ring of a unit is there
-        const tops = [y + RQA_POINT.radius, y + _rings.toAlign.outerRadius + TEXT_MARGINS.near, y - RQA_POINT.radius - lines.length * LINE_HEIGHT];
+        const tops = [y + RQA_POINT.radius, y + _rings.notInOsm.outerRadius + TEXT_MARGINS.near, y - RQA_POINT.radius - lines.length * LINE_HEIGHT];
         return {
             id: `rqa-${loc}`,
             className: 'rqa-labels',
@@ -376,8 +389,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
     }
 
-    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[], osm: osmNode[]): PlacedText[] {
-        const sourcesOf = addressSourcesAround(context, viewExtent());
+    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[], osm: osmNode[], sourcesOf: SourcesOf): PlacedText[] {
         const unitsAt = new Map(units.map(({ loc, members }) => [loc.join(), members]));
         const addressesAt = groupBy([
             ...units.flatMap(({ members }) => members.map(({ loc, addresses }) => ({ loc, addresses }))),
@@ -393,14 +405,13 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         // The unit where the map is centered is the one being aligned: its texts are always written
         const center = viewCenter();
         const centered = minBy(toAlign, ({ loc }) => geoVecLength(projection(loc), center));
-        const marks = (points: { loc: Vec2 }[], radius: number) => (
-            points.map(({ loc }) => projection(loc))
-                .map(([x, y]) => ({ minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius }))
-        );
+        const mark = (loc: Vec2, radius: number) => {
+            const [x, y] = projection(loc);
+            return { minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius };
+        };
         const obstacles = [
-            ...marks(toAlign, _rings.toAlign.outerRadius),
-            ...marks(aligned, ALIGNED_POINT.radius),
-            ...marks(osm.filter(({ loc }) => !unitKeys.has(keyOf(loc))), _rings.osmAddress.outerRadius)
+            ...units.map((place) => mark(place.loc, outerRadiusOf(place))),
+            ...osm.filter(({ loc }) => !unitKeys.has(keyOf(loc))).map(({ loc }) => mark(loc, _rings.osmAddress.outerRadius))
         ];
         const blocks = [
             ...(centered ? [{ ...unitTextOf(centered), isRequired: true }] : []),
@@ -560,6 +571,10 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const ringed = new Set([...units, ...osm].map(({ loc }) => keyOf(loc)));
         /** Whether the texts and the links are there: they would hide where a point is dragged */
         const isWritten = isDetailed && !dragged;
+        const sourcesOf = addressSourcesAround(context, extent);
+        _missingKeys = new Set(units
+            .filter((place) => isAligned(place) && areMissingInOsm(context, place.members, sourcesOf))
+            .map(({ loc }) => keyOf(loc)));
         const stacks = isWritten ? units.filter(({ members }) => members.length > 1) : [];
 
         drawOsmAddresses(selection, osm, units);
@@ -571,7 +586,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             ...unitPaths(units)
         ]);
         drawPaths(selection, 'registry-counts', countPaths(stacks));
-        drawTexts(selection, [...(isWritten ? texts(lots, units, rqa, osm) : []), ...stacks.map(countText)]);
+        drawTexts(selection, [...(isWritten ? texts(lots, units, rqa, osm, sourcesOf) : []), ...stacks.map(countText)]);
         drawDraggedPoint(selection, dragged);
         // The dragged ones too: their target takes the events of the mouse
         drawTargets(isDetailed ? places : []);

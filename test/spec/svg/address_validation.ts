@@ -1,9 +1,9 @@
 import { select as d3_select } from 'd3-selection';
 import type { MockInstance } from 'vitest';
 
-import { actionChangeTags, actionDeleteNode } from '../../../modules/actions';
+import { actionAddEntity, actionChangeTags, actionDeleteNode } from '../../../modules/actions';
 import { setAddressApiUrl } from '../../../modules/core/address_api';
-import type { RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
+import type { RegistryAddress, RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { osmNode } from '../../../modules/osm';
@@ -245,6 +245,71 @@ describe('svg/address_validation', () => {
         });
     });
 
+    describe('the ring of aligned units without OSM address', () => {
+        const DOOR = metersFrom(FAKE_LOC, 5, 0);
+        const TAGS = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        const range = fakeAddress('12 - 16 Rue A', { street: 'Rue A', civics: ['12', '16'] });
+        const unknownStreet = fakeAddress('12 RUE A', { street: null, sources: [] });
+
+        it.each<{ description: string; addresses?: RegistryAddress[]; nodes?: Tags[]; isLoaded?: boolean; expected: number }>([
+            { description: 'without any address in OSM', expected: 1 },
+            { description: 'with only the address of another number', nodes: [{ ...TAGS, 'addr:housenumber': '14' }], expected: 1 },
+            { description: 'with only an entrance without address', nodes: [{ entrance: 'yes' }], expected: 1 },
+            { description: 'with their address', nodes: [TAGS], expected: 0 },
+            { description: 'with their address on a shop', nodes: [{ ...TAGS, shop: 'bakery' }], expected: 0 },
+            { description: 'with one of their two addresses', addresses: [fakeAddress('3 Rue B'), fakeAddress('12 Rue A')], nodes: [TAGS], expected: 0 },
+            { description: 'with one number of their range', addresses: [range], nodes: [TAGS, { ...TAGS, 'addr:housenumber': '14' }], expected: 1 },
+            { description: 'whose street is not combined, with no address in their lot', addresses: [unknownStreet], expected: 1 },
+            {
+                description: 'whose street is not combined, with addresses in their lot',
+                addresses: [unknownStreet],
+                nodes: [{ ...TAGS, 'addr:housenumber': '14' }, { ...TAGS, 'addr:housenumber': '16' }],
+                expected: 0
+            },
+            { description: 'without number', addresses: [fakeAddress('Rue A', { street: 'Rue A', civics: [] })], expected: 0 },
+            { description: 'without address', addresses: [], expected: 0 },
+            { description: 'before the OSM data is loaded', isLoaded: false, expected: 0 }
+        ])('is drawn around units $description: $expected', async ({ addresses = [fakeAddress('12 Rue A')], nodes = [], isLoaded = true, expected }) => {
+            vi.spyOn(context, 'connection').mockReturnValue(fakeOsmConnection(() => isLoaded));
+            context.history().merge(nodes.map((tags, i) => new osmNode({ id: `n${i + 1}`, loc: metersFrom(DOOR, 0, i * 3), tags })));
+            await drawContent({ lots: [fakeLot()], units: [fakeUnit({ aligned: true, addresses, civic: addresses[0]?.civics[0] ?? null })] });
+            expect(circles('registry-not-in-osm')).toBe(expected);
+        });
+
+        it.each([
+            { description: 'to align', units: [fakeUnit()] },
+            { description: 'to align, with an aligned one at the same place', units: [fakeUnit(), fakeUnit({ id: 'b', aligned: true })] }
+        ])('is not drawn around units $description', async ({ units }) => {
+            await drawContent({ lots: [fakeLot()], units });
+            expect(circles('registry-not-in-osm')).toBe(0);
+        });
+
+        it.each([
+            { description: 'with their dot', atZoom: 18 },
+            { description: 'from farther than their dot', atZoom: 16 }
+        ])('is the same, opaque, $description', async ({ atZoom }) => {
+            zoom.mockReturnValue(atZoom);
+            await drawContent({ lots: [fakeLot()], units: [fakeUnit({ aligned: true })] });
+            const [ring] = all('path.registry-not-in-osm');
+            expect(['stroke', 'stroke-dasharray', 'opacity'].map((name) => ring.getAttribute(name))).toEqual(['#ff0000', '6,3', null]);
+            const outside = INNER_RADIUS + 7 + 5;
+            expect(edges('registry-not-in-osm')).toEqual([outside, outside + 3].map((edge) => expect.closeTo(edge, 1)));
+        });
+
+        it('goes once the address is added in iD, and comes back once it is undone', async () => {
+            await drawContent({ lots: [fakeLot()], units: [fakeUnit({ aligned: true })] });
+            const count = () => {
+                draw();
+                return circles('registry-not-in-osm');
+            };
+            expect(count()).toBe(1);
+            context.perform(actionAddEntity(new osmNode({ loc: DOOR, tags: TAGS })), 'Add an address');
+            expect(count()).toBe(0);
+            context.undo();
+            expect(count()).toBe(1);
+        });
+    });
+
     it('draws several units at the same place once, with their number', async () => {
         await drawContent({
             units: [
@@ -468,7 +533,7 @@ describe('svg/address_validation', () => {
     });
 
     it('has no text below zoom 18', async () => {
-        await drawContent({ lots: [fakeLot({ size: 40 })], units: ['a', 'b'].map((id) => fakeUnit({ id })), rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 0, 15), address: fakeAddress('12 Rue B') })] });
+        await drawContent({ lots: [fakeLot({ size: 60 })], units: ['a', 'b'].map((id) => fakeUnit({ id })), rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 0, 25), address: fakeAddress('12 Rue B') })] });
         expect(all('text').map((text) => text.getAttribute('class')).sort())
             .toEqual(['registry-count', 'registry-labels', 'registry-owners', 'rqa-labels']);
         zoom.mockReturnValue(17.9);
