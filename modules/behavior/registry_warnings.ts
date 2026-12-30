@@ -1,6 +1,7 @@
+import type { PlacedUnit } from '../core/registry_lots';
 import type { Warning } from '../core/registry_types';
 import type { Vec2 } from '../geo/vector';
-import type { NodeId } from '../osm';
+import type { NodeId, OsmEntity } from '../osm';
 import { services } from '../services';
 
 /** Addresses to check of the active sector of the property registry (fork), where they are with the edits of iD */
@@ -28,6 +29,14 @@ function isSettled(context: iD.Context, warning: Warning): boolean {
 /** Warnings of the active sector left to settle, null while they are not received */
 export function warningsLeft(context: iD.Context): Warning[] | null {
     return services.addressValidation.warnings.list()?.filter((warning) => !isSettled(context, warning)) ?? null;
+}
+
+/** Warnings left to settle about the addresses of these units, and about an OSM node */
+export function warningsAbout(context: iD.Context, units: PlacedUnit[], node?: OsmEntity): Warning[] {
+    return (warningsLeft(context) ?? []).filter(({ source, ids, unitId }) => (
+        units.some(({ id }) => id === unitId)
+        || (source === 'osm' && node && ids.includes(`${node.type}/${node.osmId()}`))
+    ));
 }
 
 /** Whether nothing is left in the active sector: no unit to align, and no warning */

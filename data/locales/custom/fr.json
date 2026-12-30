@@ -268,6 +268,10 @@
                 "description": "Déplacer ce nœud et son point du rôle foncier l’un sans l’autre.",
                 "annotation": "Séparer un point du rôle foncier d’OSM"
             },
+            "accept_lot": {
+                "title": "Accepter le lot différent",
+                "description": "Garder cette adresse dans un autre lot que celui de son unité du rôle foncier: elle n’est plus à vérifier."
+            },
             "save_failed": "Les points ne sont pas enregistrés, ils restent en attente: {error}",
             "click": {
                 "not_loaded": "Les lots et les points ne sont pas encore chargés ici.",

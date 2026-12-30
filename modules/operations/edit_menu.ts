@@ -1,0 +1,51 @@
+import { union } from 'es-toolkit';
+
+import { areUnitsShown } from '../behavior/address_points';
+import { addressesOfDoor } from '../behavior/door_addresses';
+import { isDoorNode } from '../behavior/registry_links';
+import { warnedLoc, warningsAbout, warningsLeft } from '../behavior/registry_warnings';
+import type { Warning } from '../core/registry_types';
+import { geoVecLength, type Vec2 } from '../geo/vector';
+import { services } from '../services';
+import { operationAcceptLot } from './accept_lot';
+import { operationsStreetLevel } from './street_level';
+
+/** Largest distance between a right click and an address to check, in pixels (chosen by us): about the size of its ring */
+const MAX_WARNING_DISTANCE_PX = 15;
+
+/** Addresses to check under the mouse: iD does not select the RQA ones */
+function warningsAt(context: iD.Context, point: Vec2): Warning[] {
+    return (warningsLeft(context) ?? []).filter((warning) => {
+        const loc = warnedLoc(context, warning);
+        return loc !== undefined && geoVecLength(context.projection(loc), point) <= MAX_WARNING_DISTANCE_PX;
+    });
+}
+
+/** Addresses to check of a right click on an address: registry units or an OSM door, which it selects, or one to check.
+ * Undefined elsewhere. */
+function warningsOfAddress(context: iD.Context, point: Vec2): Warning[] | undefined {
+    const [id, ...others] = context.selectedIDs();
+    const entity = others.length ? undefined : context.hasEntity(id);
+    const door = entity && isDoorNode(context, entity) ? entity : undefined;
+    const item = services.addressValidation?.getError(context.selectedErrorID() ?? '');
+    const isShown = areUnitsShown(context);
+    const here = isShown ? warningsAt(context, point) : [];
+    if (!door && !item && !here.length) return undefined;
+    const units = item?.units ?? (door ? addressesOfDoor(context, door).units : []);
+    return isShown ? union(warningsAbout(context, units, door), here) : [];
+}
+
+/**
+ * Operations of the edit menu (fork), before the ones of the mode: the street-level imageries, or on an address, only
+ * accepting its lot when it is to check
+ * @param context The iD application context
+ * @param point Where the menu is, in pixels
+ */
+export function editMenuOperations(context: iD.Context, point: Vec2): any[] {
+    const mode: any = context.mode();
+    const warnings = warningsOfAddress(context, point);
+    const first = warnings
+        ? [operationAcceptLot(context, warnings)].filter((operation) => operation.available())
+        : operationsStreetLevel(context);
+    return [...first, ...(mode.operations?.() ?? [])];
+}
