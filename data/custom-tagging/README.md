@@ -113,6 +113,7 @@ npm run test:spec -- test/spec/presets/custom_presets.js test/spec/presets/custo
 2. Register in `src/registry.ts`.
 3. Add `name` / `terms` / `aliases` in `data/locales/custom_presets/{en,fr}.json` (see "Preset locales" section above).
 4. Run `npm run build:presets:custom`.
+5. For another Font Awesome icon (`fas-*`, `far-*`, `fab-*`), also run `npm run build:data`, then `npm run dist:svg:fa`, which add it to the sprite.
 
 Fields with `prerequisiteTag.allOf` stay in `modules/presets/custom_fields.js` until schema-builder supports them.
 
