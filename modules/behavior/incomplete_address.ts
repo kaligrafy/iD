@@ -1,10 +1,13 @@
 import { groupBy } from 'es-toolkit';
 
 import { actionChangeTags } from '../actions/change_tags';
+import { t } from '../core/localizer';
 import { geoExtent, geoSphericalDistance } from '../geo';
 import type { osmNode } from '../osm';
 import { services } from '../services';
+import { showMessage } from './address_points';
 import { MAX_DISTANCE_M, osmKeys } from './address_sources';
+import { doorsIn } from './registry_links';
 
 /** OSM address without some of the tags the RQA gives it */
 export interface IncompleteAddress {
@@ -42,4 +45,13 @@ export function incompleteAddresses(nodes: osmNode[]): IncompleteAddress[] {
 export function addMissingTags(context: iD.Context, addresses: IncompleteAddress[], annotation: string) {
     const actions = addresses.map(({ node, missing }) => actionChangeTags(node.id, { ...node.tags, ...missing }));
     context.perform((graph) => actions.reduce((edited, action) => action(edited), graph), annotation);
+}
+
+/** Add their missing tags to all the OSM addresses of the view, the ones with an orange ring. A message gives how many. */
+export function completeAddresses(context: iD.Context) {
+    const addresses = incompleteAddresses(doorsIn(context, context.map().extent()));
+    if (addresses.length) addMissingTags(context, addresses, t('address_validation.complete_addresses_annotation'));
+    showMessage(context, addresses.length
+        ? t('address_validation.addresses_completed', { count: addresses.length })
+        : t('address_validation.no_address_to_complete'));
 }
