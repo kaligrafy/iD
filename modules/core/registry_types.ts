@@ -118,7 +118,7 @@ export interface RqaDetails {
     /** How its point was placed */
     positioning: string | null;
     characteristic: string | null;
-    /** Numbers of its lots, e.g. `1234567` */
+    /** Numbers of its lots, e.g. `1234567,2345678` */
     lots: string | null;
     /** `matricule_unite_evaluation` */
     assessmentId: string | null;

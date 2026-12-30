@@ -287,7 +287,6 @@
             "save_points": "Enregistrer les points ({count})",
             "save_points_title": "Enregistrer dans le rôle foncier seulement, rien n’est envoyé à OSM ({shortcut})",
             "panel_title": "Rôle foncier",
-            "owners": "Proprios du lot ({year})",
             "warning": {
                 "other_lot": "{address} ({source}) est dans le lot d’un autre numéro.",
                 "check": "Vérifié, garder tel quel",
@@ -295,6 +294,8 @@
             },
             "unit": {
                 "no_address": "Sans adresse",
+                "lot": "Lot",
+                "former_lot": "Ancien lot",
                 "position": "Point",
                 "aligned": "sur sa porte",
                 "to_align": "à aligner",

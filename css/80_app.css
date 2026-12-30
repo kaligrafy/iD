@@ -7329,7 +7329,7 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     padding: 20px;
 }
 :is(.address-editor, .address-details) .registry-warning,
-:is(.address-editor, .address-details) .registry-lot-owners,
+:is(.address-editor, .address-details) .registry-lot,
 :is(.address-editor, .address-details) .registry-unit {
     margin-bottom: 20px;
 }
