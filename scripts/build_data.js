@@ -7,6 +7,7 @@ import { pull } from 'es-toolkit/compat';
 import dotenv from 'dotenv';
 import cldrTerritoryInfo from 'cldr-core/supplemental/territoryInfo.json' with { type: 'json' };
 import packageJson from '../package.json' with { type: 'json' };
+import { CUSTOM_INTERIM } from './custom_presets_config.js';
 import * as languageNames from './language_names.ts';
 
 // fontawesome icons
@@ -79,6 +80,8 @@ async function buildData() {
   ]);
   // add icons for QA integrations
   readQAIssueIcons(faIcons);
+  // add icons of the custom presets and of the fields that they use
+  readCustomPresetIcons(faIcons);
 
   let territoryLanguages = generateTerritoryLanguages();
   fs.writeFileSync('dist/data/territory_languages.min.json', JSON.stringify(territoryLanguages) );
@@ -161,6 +164,22 @@ function readQAIssueIcons(faIcons) {
       }
     }
   }
+}
+
+
+/**
+ * Adds the Font Awesome icons of the custom presets, from the list written by
+ * `npm run build:presets:custom`, which must run before.
+ *
+ * The list also has the icons of the fields taken from the installed version of
+ * id-tagging-schema, which can be older than the version read online.
+ *
+ * @param {Set<string>} faIcons - completed in place
+ */
+function readCustomPresetIcons(faIcons) {
+  JSON.parse(fs.readFileSync(`${CUSTOM_INTERIM}/icons.json`, 'utf8'))
+    .filter(icon => /^fa[srb]-/.test(icon))
+    .forEach(icon => faIcons.add(icon));
 }
 
 
