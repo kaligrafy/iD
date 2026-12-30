@@ -1,4 +1,4 @@
-import { setLensSecondaryTagKeys } from '../../../modules/core/lenses';
+import { setLensPreservesCoreHighwayClasses, setLensSecondaryTagKeys } from '../../../modules/core/lenses';
 import { prefs } from '../../../modules/core/preferences';
 import { CYCLEWAY_SIDES_PREF, SURFACE_ERROR_PREF } from '../../../modules/validations/map_validation_prefs';
 import { select as d3_select } from 'd3-selection';
@@ -8,6 +8,9 @@ describe('iD.svgTagClasses', function () {
 
     beforeEach(function () {
         selection = d3_select(document.createElement('div'));
+        // the test files creating a context leave the styling of its lens in the module
+        setLensSecondaryTagKeys([]);
+        setLensPreservesCoreHighwayClasses(false);
     });
 
     afterEach(function () {
