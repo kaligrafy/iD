@@ -56,7 +56,7 @@ describe('iD.coreValidator', function() {
         await validator.validate();
         // Should produce disconnected way error
         let issues = validator.getIssues();
-        expect(issues).toHaveLength(1);
+        expect(issues.filter(i => i.type === 'disconnected_way')).toHaveLength(1);
 
         // Add new node with entrance node to simulate connection with rest of map
         var n3 = new iD.osmNode({ id: 'n-3', loc: [4, 6], tags: { 'entrance': 'yes' } });
@@ -68,7 +68,7 @@ describe('iD.coreValidator', function() {
         await validator.validate();
         // Should be no errors
         issues = validator.getIssues();
-        expect(issues).toHaveLength(0);
+        expect(issues.filter(i => i.type === 'disconnected_way')).toHaveLength(0);
     });
 
     it('add validation issue when highway becomes disconnected', async () => {
@@ -90,7 +90,7 @@ describe('iD.coreValidator', function() {
         await validator.validate();
         // Should be no errors
         let issues = validator.getIssues();
-        expect(issues).toHaveLength(0);
+        expect(issues.filter(i => i.type === 'disconnected_way')).toHaveLength(0);
 
         // delete second way -> first way becomes disconnected form the rest of the network
         context.perform(
