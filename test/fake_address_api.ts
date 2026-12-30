@@ -218,14 +218,14 @@ export function fakeWarning({ loc = FAKE_LOC, ...properties }: Partial<Warning> 
     };
 }
 
-/** Square lot of 20 m around `FAKE_LOC` or this location, with these properties replaced */
+/** Square lot of 20 m around `FAKE_LOC` or this location, with an owner of its own and these properties replaced */
 export function fakeLot(
-    { loc = FAKE_LOC, size = 20, ...properties }: Partial<Lot> & { loc?: Vec2; size?: number } = {}
+    { loc = FAKE_LOC, size = 20, number = '1', ...properties }: Partial<Lot> & { loc?: Vec2; size?: number } = {}
 ): Lot {
     return {
-        number: '1',
+        number,
         shape: [[rectangleRing(loc, size, size)]],
-        owners: ['Proprio A'],
+        owners: [`Proprio ${number}`],
         state: 'current',
         ...properties
     };

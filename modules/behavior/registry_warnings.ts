@@ -15,14 +15,14 @@ export function warnedLoc(context: iD.Context, { source, ids: [id], lon, lat, te
     return text.startsWith(`${node.tags['addr:housenumber']} `) ? node.loc : undefined;
 }
 
-/** Whether an address is now in the lot of its unit, or no longer exists */
+/** Whether an address is now in the lot of its unit (see `propertyAt`), or no longer exists */
 function isSettled(context: iD.Context, warning: Warning): boolean {
     const service = services.addressValidation;
     const loc = warnedLoc(context, warning);
     if (!loc) return true;
     const unitLoc = service.unitLoc(warning.unitId);
-    const lot = unitLoc && service.lotAt(unitLoc);
-    return lot !== undefined && service.lotAt(loc)?.number === lot.number;
+    const lot = unitLoc && service.propertyAt(unitLoc);
+    return lot !== undefined && service.propertyAt(loc)?.number === lot.number;
 }
 
 /** Warnings of the active sector left to settle, null while they are not received */

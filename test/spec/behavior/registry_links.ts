@@ -71,6 +71,12 @@ describe('behavior/registry_links', () => {
                 nodes: [door, { id: 'n2', loc: FAKE_LOC, tags: { entrance: 'yes' } }]
             },
             { description: 'none in the next lot', nodes: [{ ...door, loc: NEXT }] },
+            {
+                description: 'the one in the next lot of the same owner, without any house',
+                content: { lots: [LOTS[0], { ...LOTS[1], owners: LOTS[0].owners }] },
+                nodes: [{ ...door, loc: NEXT }],
+                expected: 'n1'
+            },
             { description: 'none without cadastre', content: { lots: undefined }, nodes: [door] }
         ])('is $description', async ({ content, nodes, expected }) => {
             await start(content, nodes);

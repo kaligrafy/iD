@@ -36,7 +36,7 @@ export function areMissingInOsm(context: iD.Context, units: PlacedUnit[], source
     if (!addresses.length || !context.connection().isDataLoaded(loc)) return false;
     if (addresses.some((address) => sourcesOf(address).includes('OSM'))) return false;
     if (addresses.every(({ street }) => street)) return true;
-    const lot = services.addressValidation.lotAt(loc);
+    const lot = services.addressValidation.propertyAt(loc);
     return lot !== undefined && !hasOsmAddress(context, lot);
 }
 

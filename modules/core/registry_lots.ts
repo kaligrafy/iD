@@ -1,11 +1,17 @@
+import { isEqual } from 'es-toolkit';
+
 import { geoExtent, geoPointInPolygon, geoPolygonIntersectsPolygon, geoSphericalDistance } from '../geo';
-import type { Vec2 } from '../geo/vector';
+import { geoVecProject, type Vec2 } from '../geo/vector';
 import type { osmNode } from '../osm';
 import type { RqaPosition, UnitPosition } from './registry_moves';
 import type { Lot, RegistryUnit, RqaPoint } from './registry_types';
 
 /** Largest distance between units at the same place, in metres (chosen by us) */
 const STACKED_DISTANCE_M = 1;
+
+/** Largest gap between two lots with a common limit, in degrees: about 30 cm. The API takes 1e-6 between the lots of the
+ * cadastre, and gives each one with a shape simplified by up to as much. */
+const MAX_LIMIT_GAP = 3e-6;
 
 /** Unit where it is now, moved or not */
 export type PlacedUnit = Omit<RegistryUnit, 'lon' | 'lat' | keyof UnitPosition> & UnitPosition;
@@ -45,6 +51,18 @@ export function lotIntersects(lot: Lot, extent: geoExtent): boolean {
     return lot.shape.some(([outline]) => (
         extent.contains(outline[0]) || geoPolygonIntersectsPolygon(outline, corners, true)
     ));
+}
+
+/** Whether a corner of a lot is on the outline of another one */
+const hasCornerOn = (lot: Lot, other: Lot) => lot.shape.some(([outline]) => outline.some((corner) => (
+    other.shape.some(([otherOutline]) => geoVecProject(corner, otherOutline)!.distance <= MAX_LIMIT_GAP)
+)));
+
+/** Whether two existing lots have a common limit and the same owners, all of them */
+export function areNeighboursOfSameOwners(lot: Lot, other: Lot): boolean {
+    return lot.number !== other.number && lot.state !== 'gone' && other.state !== 'gone'
+        && lot.owners.length > 0 && isEqual([...lot.owners].sort(), [...other.owners].sort())
+        && (hasCornerOn(lot, other) || hasCornerOn(other, lot));
 }
 
 /** Whether units are at the same place (see `STACKED_DISTANCE_M`) */

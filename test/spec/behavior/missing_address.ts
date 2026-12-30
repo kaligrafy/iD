@@ -84,6 +84,14 @@ describe('behavior/missing_address', () => {
         expect(edited()).toEqual([]);
     });
 
+    it('is made in the second lot of the house, of the same owner', async () => {
+        await start({ lots: [fakeLot(), fakeLot({ number: '2', loc: metersFrom(FAKE_LOC, 20, 0), owners: fakeLot().owners })] });
+        const door = metersFrom(FAKE_LOC, 14, 0);
+        shiftClick(door);
+        expect(edited()).toEqual([expect.objectContaining({ tags: TAGS, loc: door.map((degrees) => expect.closeTo(degrees, 5)) })]);
+        expect(isSamePoint((edited()[0] as osmNode).loc, map.positions().a.loc)).toBe(true);
+    });
+
     it('is made when OSM only has the address on an interpolation line', async () => {
         await start();
         map.addNode(CORNER, { 'addr:housenumber': '12', 'addr:street': 'Rue A' }, 'n1');
