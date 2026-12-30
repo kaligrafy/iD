@@ -16,6 +16,7 @@ transifex.auth
 /dist/locales/en.min.json
 /dist/mapillary-js/
 /dist/pannellum/
+/svg/fontawesome-build/
 
 /coverage/
 /docs/statistics.html
