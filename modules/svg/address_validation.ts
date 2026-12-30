@@ -3,6 +3,7 @@ import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
 import { addressSourcesAround, isAmong, type SourcesOf } from '../behavior/address_sources';
 import { draggedLoc } from '../behavior/dragged_point';
+import { incompleteAddresses } from '../behavior/incomplete_address';
 import { areMissingInOsm } from '../behavior/missing_address';
 import { doorsIn, placeDoor } from '../behavior/registry_links';
 import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
@@ -141,6 +142,8 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     let _rings = placeRings(0);
     /** Keys of the places of aligned units whose address is not in OSM */
     let _missingKeys = new Set<string>();
+    /** Keys of the places of the OSM addresses without all their tags */
+    let _incompleteKeys = new Set<string>();
     /** OSM addresses with a ring */
     let _ringIds = new Set<string>();
     const redrawIfStale = throttle(() => {
@@ -218,9 +221,15 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     /** Radius of what is drawn at a place of units, but for the rings which are there for a while */
     function outerRadiusOf(place: Place<PlacedUnit>): number {
         if (_missingKeys.has(keyOf(place.loc))) return _rings.notInOsm.outerRadius;
+        if (_incompleteKeys.has(keyOf(place.loc))) return _rings.incomplete.outerRadius;
         if (!isAligned(place)) return _rings.toAlign.outerRadius;
         return place.members.length > 1 ? COUNT.radius : ALIGNED_POINT.radius;
     }
+
+    /** Radius of what is drawn at an OSM address without units */
+    const osmRadiusOf = ({ loc }: osmNode) => (
+        _incompleteKeys.has(keyOf(loc)) ? _rings.incomplete.outerRadius : _rings.osmAddress.outerRadius
+    );
 
     /** Dots of the aligned units */
     function alignedPaths(places: Place<PlacedUnit>[]): StyledPath[] {
@@ -294,6 +303,11 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         return [{ className: 'registry-to-check', ...ringPath('toCheck', centers) }];
     }
 
+    function incompletePaths(nodes: osmNode[]): StyledPath[] {
+        const centers = nodes.filter(({ loc }) => _incompleteKeys.has(keyOf(loc))).map(({ loc }) => projection(loc));
+        return [{ className: 'registry-incomplete', ...ringPath('incomplete', centers) }];
+    }
+
     function countPaths(places: Place<PlacedUnit>[]): StyledPath[] {
         return Object.values(groupBy(places, ({ members }) => opacityOf(members))).map((group) => ({
             className: 'registry-count-disc',
@@ -349,7 +363,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
 
     function osmText(node: osmNode): TextBlock {
         const lines = osmLines([node]);
-        const positions = positionsAround(projection(node.loc), lines, _rings.osmAddress.outerRadius);
+        const positions = positionsAround(projection(node.loc), lines, osmRadiusOf(node));
         return { id: `osm-${node.id}`, className: 'osm-labels', lines, positions };
     }
 
@@ -411,7 +425,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
         const obstacles = [
             ...units.map((place) => mark(place.loc, outerRadiusOf(place))),
-            ...osm.filter(({ loc }) => !unitKeys.has(keyOf(loc))).map(({ loc }) => mark(loc, _rings.osmAddress.outerRadius))
+            ...osm.filter(({ loc }) => !unitKeys.has(keyOf(loc))).map((node) => mark(node.loc, osmRadiusOf(node)))
         ];
         const blocks = [
             ...(centered ? [{ ...unitTextOf(centered), isRequired: true }] : []),
@@ -575,12 +589,14 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         _missingKeys = new Set(units
             .filter((place) => isAligned(place) && areMissingInOsm(context, place.members, sourcesOf))
             .map(({ loc }) => keyOf(loc)));
+        _incompleteKeys = new Set(incompleteAddresses(osm).map(({ node }) => keyOf(node.loc)));
         const stacks = isWritten ? units.filter(({ members }) => members.length > 1) : [];
 
         drawOsmAddresses(selection, osm, units);
         drawPaths(selection, 'registry-shapes', [
             ...lotPaths(lots),
             ...toCheckPaths(extent),
+            ...incompletePaths(osm),
             ...(isWritten ? [...doorPaths(units), ...warningPaths(extent)] : []),
             ...rqaPaths(rqa.filter(({ loc }) => !ringed.has(keyOf(loc)))),
             ...unitPaths(units)

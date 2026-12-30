@@ -10,7 +10,7 @@ import { utilStripDiacritics } from '../util/util';
 
 /** Largest distance between an address and the OSM one with its number and street, in metres: the one used by the address
  * API, whose RQA points are not all on their door (`MAX_UNMOVED_OSM_DISTANCE_M` of address_integrator) */
-const MAX_DISTANCE_M = 150;
+export const MAX_DISTANCE_M = 150;
 
 /** Name of a street without its section in parentheses, e.g. `1re Rue (Chomedey)`, case, accents nor punctuation */
 function streetKey(name: string): string {
@@ -20,7 +20,7 @@ function streetKey(name: string): string {
 const addressKey = (civic: string | null, street: string) => `${civic} ${streetKey(street)}`;
 
 /** Addresses of an OSM element, to compare: none without number or street */
-function osmKeys({ 'addr:housenumber': housenumbers, 'addr:street': street }: Tags): string[] {
+export function osmKeys({ 'addr:housenumber': housenumbers, 'addr:street': street }: Tags): string[] {
     return housenumbers && street ? housenumbers.split(';').map((housenumber) => addressKey(civicOf(housenumber), street)) : [];
 }
 
