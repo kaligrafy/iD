@@ -101,14 +101,21 @@ describe('ui/address_editor', () => {
         expect(texts('button:not(.close)')).toEqual([]);
     });
 
-    it('shows the destroyed RQA addresses of the lot', async () => {
+    it('shows the destroyed RQA addresses of the lot, and the form adding to OSM the address the RQA has no more', async () => {
+        const unit = fakeUnit({ aligned: true, addresses: [fakeAddress('12 Rue A', { sources: ['PR'] })] });
         // The last one is beside this lot in the shape of a triangle
         const corners = [[-10, -10], [10, -10], [-10, 15], [-10, -10]].map(([east, north]) => metersFrom(FAKE_LOC, east, north));
         const others = [fakeDestroyed({ id: 'rqa-8', text: '8 Rue A' }), fakeDestroyed({ id: 'rqa-7', loc: metersFrom(FAKE_LOC, 8, 8) })];
-        await show([fakeUnit()], [fakeLot({ shape: [[corners]] })], { destroyedAddresses: [fakeDestroyed(), ...others] });
+        await show([unit], [fakeLot({ shape: [[corners]] })], { destroyedAddresses: [fakeDestroyed(), ...others] });
         expect(texts('.registry-destroyed')).toEqual(['8 Rue A', '10 Rue A'].map((address) => (
             t('address_validation.destroyed.panel', { address, date: '2026-02-01' })
         )));
+        expect(all('form.registry-add-address')).toHaveLength(1);
+    });
+
+    it('has neither of them for an address the RQA has', async () => {
+        await show([fakeUnit({ aligned: true })]);
+        expect(all('.registry-destroyed, form')).toEqual([]);
     });
 
     it('shows the former number of a new lot, which the RQA can still have', async () => {

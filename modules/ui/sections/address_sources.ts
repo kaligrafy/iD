@@ -1,12 +1,14 @@
 import { uniq } from 'es-toolkit';
 
 import { addressesOfDoor, type DoorAddresses } from '../../behavior/door_addresses';
+import { addressNotInRqa } from '../../behavior/missing_address';
 import { warningsAbout } from '../../behavior/registry_warnings';
 import { t } from '../../core/localizer';
 import type { AddressDetails, DgeqDetails, RqaDetails, Warning } from '../../core/registry_types';
 import type { EntityId } from '../../osm';
 import { services } from '../../services';
-import { destroyedAt, renderDestroyed, renderLot, renderRows, renderUnits, renderWarnings, type DetailRow } from '../registry_units';
+import { renderAddAddress } from '../add_address';
+import { destroyedAt, formattedPostalCode, renderDestroyed, renderLot, renderRows, renderUnits, renderWarnings, type DetailRow } from '../registry_units';
 import { uiSection } from '../section';
 
 /** Largest number of values of a row, e.g. the numbers of the units of a tower (chosen by us) */
@@ -21,9 +23,6 @@ function sharedRows<T>(addresses: T[], columns: [key: string, valueOf: (address:
     });
 }
 
-/** `G4T 6A6`, as in OSM */
-const postalCode = (code: string | null) => code && code.replace(/^(\w{3})(\w{3})$/, '$1 $2');
-
 /** `1 234 567, 2 345 678`, as the lots of the cadastre */
 const lotNumbers = (lots: string | null) => lots && lots.split(',').map((lot) => lot.replace(/^(\d)(\d{3})(\d{3})$/, '$1 $2 $3')).join(', ');
 
@@ -31,7 +30,7 @@ const rqaRows = (addresses: RqaDetails[]) => sharedRows(addresses, [
     ['address', ({ civic, street }) => [civic, street].filter((part) => part).join(' ')],
     ['unit_type', ({ unitType }) => unitType],
     ['unit_number', ({ unitNumber }) => unitNumber],
-    ['postal_code', (address) => postalCode(address.postalCode)],
+    ['postal_code', ({ postalCode }) => postalCode && formattedPostalCode(postalCode)],
     ['municipality', ({ municipality }) => municipality],
     ['borough', ({ borough }) => borough],
     ['state', ({ state }) => state],
@@ -50,7 +49,7 @@ const rqaRows = (addresses: RqaDetails[]) => sharedRows(addresses, [
 const dgeqRows = (addresses: DgeqDetails[]) => sharedRows(addresses, [
     ['address', ({ civic }) => civic],
     ['unit_number', ({ unitNumber }) => unitNumber],
-    ['postal_code', (address) => postalCode(address.postalCode)],
+    ['postal_code', ({ postalCode }) => postalCode && formattedPostalCode(postalCode)],
     ['category', ({ category, categoryDescription }) => (categoryDescription ? `${categoryDescription} (${category})` : category)],
     ['modified_on', ({ modifiedOn }) => modifiedOn],
     ['id', ({ id }) => id]
@@ -58,8 +57,9 @@ const dgeqRows = (addresses: DgeqDetails[]) => sharedRows(addresses, [
 
 /**
  * Sections of the panel of an OSM address or entrance (fork): the addresses to check of its property registry units,
- * the destroyed ones of their lot, then what the property registry, the RQA and the DGEQ know of it, collapsed by
- * default. There is none for a source without this address, nor for another element.
+ * the destroyed ones of their lot, and the form adding to an entrance the address the RQA does not have, then what the
+ * property registry, the RQA and the DGEQ know of it, collapsed by default. There is none for a source without this
+ * address, nor for another element.
  * @param context The iD application context
  * @returns The sections, in their order
  */
@@ -152,6 +152,14 @@ export function uiSectionsAddressSources(context: iD.Context) {
             })
             .content((selection: any) => {
                 renderDestroyed(selection.classed('address-details', true), addresses().units[0].loc);
+            }),
+        newSection('registry-add-address')
+            .shouldDisplay(() => {
+                const { units } = addresses();
+                return units.length > 0 && addressNotInRqa(context, units) !== undefined;
+            })
+            .content((selection: any) => {
+                renderAddAddress(context, selection.classed('address-details', true), addresses().units);
             }),
         newSection('registry-units')
             .label(() => t.append('address_validation.panel_title'))

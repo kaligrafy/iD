@@ -7336,12 +7336,14 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 }
 :is(.address-editor, .address-details) .registry-warning,
 :is(.address-editor, .address-details) .registry-destroyed,
+:is(.address-editor, .address-details) .registry-add-address,
 :is(.address-editor, .address-details) .registry-lot,
 :is(.address-editor, .address-details) .registry-unit {
     margin-bottom: 20px;
 }
 :is(.address-editor, .address-details) .registry-warning,
-:is(.address-editor, .address-details) .registry-destroyed {
+:is(.address-editor, .address-details) .registry-destroyed,
+:is(.address-editor, .address-details) .registry-add-address {
     padding: 10px;
     border: 2px solid #ff8c00;
     border-radius: 4px;
@@ -7349,12 +7351,22 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 :is(.address-editor, .address-details) .registry-destroyed {
     border-color: #ff6b6b;
 }
+:is(.address-editor, .address-details) .registry-add-address label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 5px 0;
+}
+:is(.address-editor, .address-details) .registry-add-address input {
+    width: 100px;
+}
 :is(.address-editor, .address-details) .registry-sources {
     margin-inline-start: 10px;
     font-size: 12px;
     font-weight: normal;
 }
-:is(.address-editor, .address-details) .registry-warning button {
+:is(.address-editor, .address-details) .registry-warning button,
+:is(.address-editor, .address-details) .registry-add-address button {
     height: 30px;
     margin-top: 5px;
     padding: 0 10px;

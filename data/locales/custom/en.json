@@ -284,6 +284,12 @@
                 "label": "{address} · RQA destroyed {date}",
                 "panel": "{address}, in this lot, was destroyed according to the RQA on {date}."
             },
+            "add_address": {
+                "title": "Add to OSM",
+                "description": "{address} is neither in the RQA nor in OSM. Check that the building still exists, and its postal code: nothing is sent before the changeset.",
+                "postal_code_format": "Postal code, e.g. H7X 1A1",
+                "annotation": "Add an address the RQA does not have"
+            },
             "save_failed": "The points are not saved, they stay pending: {error}",
             "click": {
                 "not_loaded": "The lots and points here are not loaded yet.",

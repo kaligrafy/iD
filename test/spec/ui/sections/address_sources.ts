@@ -1,3 +1,4 @@
+import { actionDeleteNode } from '../../../../modules/actions';
 import { t } from '../../../../modules/core/localizer';
 import { prefs } from '../../../../modules/core/preferences';
 import type { AddressDetails, RegistryTile, Warning } from '../../../../modules/core/registry_types';
@@ -76,6 +77,22 @@ describe('ui/sections/address_sources', () => {
         expect(texts('.registry-destroyed')).toEqual([t('address_validation.destroyed.panel', { address: '10 Rue A', date: '2026-02-01' })]);
         show(['n2']);
         expect(texts('.section:not(.hide) .registry-destroyed')).toEqual([]);
+    });
+
+    it('has the form adding an address the RQA does not have to the entrance of its unit', async () => {
+        const unit = fakeUnit({ aligned: true, addresses: [fakeAddress('12 Rue A', { sources: ['PR'] })] });
+        await start({ content: { units: [unit], rqaPoints: [] } });
+        const forms = () => all('.section-registry-add-address:not(.hide) form');
+        expect(all('.section-registry-add-address:not(.hide)')).toEqual([]);
+        map.context.perform(actionDeleteNode('n1'), 'delete');
+        map.addNode(FAKE_LOC, { entrance: 'main' }, 'n3');
+        show(['n3']);
+        expect(forms()).toHaveLength(1);
+        forms()[0].querySelector('input')!.value = 'H7X 1A1';
+        forms()[0].querySelector('button')!.click();
+        expect(map.context.entity('n3').tags).toMatchObject({ entrance: 'main', 'addr:housenumber': '12', 'addr:postcode': 'H7X 1A1' });
+        show(['n3']);
+        expect(forms()).toEqual([]);
     });
 
     it('is at the end of the panel of iD', async () => {
