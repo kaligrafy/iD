@@ -272,6 +272,11 @@
                 "title": "Accept the other lot",
                 "description": "Keep this address in a lot other than the one of its unit: it is no longer to check."
             },
+            "complete_address": {
+                "title": "Complete the address",
+                "description": "Add to this address what the RQA gives: {tags}.",
+                "annotation": "Complete an address"
+            },
             "save_failed": "The points are not saved, they stay pending: {error}",
             "click": {
                 "not_loaded": "The lots and points here are not loaded yet.",
