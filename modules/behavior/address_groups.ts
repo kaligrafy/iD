@@ -1,0 +1,278 @@
+import { compact, unionBy, uniq, uniqBy } from 'es-toolkit';
+
+import { actionChangeTags } from '../actions/change_tags';
+import { actionDeleteNode } from '../actions/delete_node';
+import { actionMoveNode } from '../actions/move_node';
+import type { Action } from '../core/history';
+import { t } from '../core/localizer';
+import { roundedLoc } from '../core/registry_doors';
+import { lotExtent, shapeContains, type LinkedPlace, type PlacedUnit } from '../core/registry_lots';
+import { joinedMoves } from '../core/registry_moves';
+import { isPostponed } from '../core/registry_postponed';
+import type { Lot } from '../core/registry_types';
+import { geoExtent } from '../geo';
+import type { Vec2 } from '../geo/vector';
+import { modeSelect } from '../modes/select';
+import type { osmNode } from '../osm';
+import { services } from '../services';
+import { utilOldestID } from '../util';
+import { addressNodesActions, movesToNodes, separatedNodes } from './address_nodes';
+import { performMoves } from './address_points';
+import { addressSourcesAround, MAX_DISTANCE_M, osmKeys } from './address_sources';
+import { addressAction, rqaAddressesOf, type RqaAddress } from './missing_address';
+import { doorsIn, isAddressDoor, isMovable, isOsmLoaded, linkedPlace, placeDoor, placesOfDoor } from './registry_links';
+
+/** Addresses of a lot on one OSM node, or each one on its own (fork). The same edits for suffixes, for units and for civic
+ * numbers: only what is done by default when units are put on their door differs (see `placeUnits`). */
+
+/** What makes addresses different, to name them: `addresses` when they differ in several ways */
+export type AddressKind = 'suffixes' | 'units' | 'numbers' | 'addresses';
+
+/** Largest number of units put on their own node: the ones of a larger building share its entrances (chosen by us) */
+const MAX_UNIT_DOORS = 10;
+
+/** Tags of an address telling which part of it a node is */
+const PART_TAGS = ['addr:housenumber', 'addr:flats', 'addr:unit', 'addr:door', 'addr:floor'];
+
+/** What can be done with the OSM addresses of a lot */
+export interface AddressChoices {
+    lot: Lot;
+    /** Node to separate, undefined without any at the place of the units */
+    node?: osmNode;
+    /** Units at the same place: the ones of this node, or else the ones of the lot, elsewhere */
+    units: PlacedUnit[];
+    /** Whether the units are the ones of this node, or there is no node */
+    areUnitsHere: boolean;
+    /** Addresses that the RQA has there and that OSM does not have */
+    missing: (RqaAddress & { osmTags: Tags })[];
+    /** Whether a single address is missing, without any on the node */
+    isCreation: boolean;
+    /** What can be put on distinct nodes */
+    separate?: AddressKind;
+    /** Number of nodes for the units, when they are what can be separated */
+    unitDoorCount: number;
+    /** What can be put on a single node, with the missing addresses */
+    group?: AddressKind;
+    /** Nodes to group */
+    grouped: osmNode[];
+}
+
+const numbersOf = (tags: Tags) => compact((tags['addr:housenumber'] ?? '').split(';').map((number) => number.trim()));
+
+/** Kind of the differences between civic numbers, the ones written several times being the ones of units */
+function kindOf(numbers: string[]): AddressKind {
+    const distinct = uniq(numbers);
+    if (distinct.length === 1) return 'units';
+    const bases = uniq(distinct.map((number) => Number.parseInt(number, 10)));
+    if (distinct.length < numbers.length || (bases.length > 1 && bases.length < distinct.length)) return 'addresses';
+    return bases.length === 1 ? 'suffixes' : 'numbers';
+}
+
+const tagsWhere = (tags: Tags, isKept: (key: string) => boolean): Tags => Object.fromEntries(
+    Object.entries(tags).filter(([key]) => isKept(key))
+);
+const addressTags = (tags: Tags): Tags => tagsWhere(tags, (key) => key.startsWith('addr:'));
+/** Tags of the place of an address, e.g. its street and its city */
+const placeTags = (tags: Tags): Tags => tagsWhere(addressTags(tags), (key) => !PART_TAGS.includes(key));
+
+/** All the numbers of addresses, once each and in their order, as in `addr:housenumber` */
+const joinedNumbers = (addresses: Tags[]) => uniq(addresses.flatMap(numbersOf))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .join(';');
+
+/** Whether several addresses can be on the same node: none has a street, a city, etc. that another one contradicts, and
+ * OSM accepts a value with all their numbers */
+function canBeGrouped(context: iD.Context, addresses: Tags[]): boolean {
+    const values = uniqBy(addresses.flatMap((tags) => Object.entries(placeTags(tags))), (tag) => tag.join('='));
+    return addresses.length > 1
+        && uniqBy(values, ([key]) => key).length === values.length
+        && joinedNumbers(addresses).length <= context.maxCharsForTagValue();
+}
+
+/** Addresses of units which are in the RQA and not in OSM, with all their tags. None before the units are on their door,
+ * nor when they are postponed or separated from OSM. */
+function missingAddresses(context: iD.Context, units: PlacedUnit[]): AddressChoices['missing'] {
+    if (!units.length || !units.every((unit) => unit.aligned && !unit.separated && !isPostponed(unit))) return [];
+    return rqaAddressesOf(units, addressSourcesAround(context, new geoExtent(units[0].loc)))
+        .filter((address): address is RqaAddress & { osmTags: Tags } => !address.isInOsm && Boolean(address.osmTags));
+}
+
+/** Number of nodes on which the units of the only address of a node can be put: 1 when they cannot, or already are */
+function unitDoorsOf(context: iD.Context, node: osmNode, units: PlacedUnit[]): number {
+    const extent = new geoExtent(node.loc).padByMeters(MAX_DISTANCE_M);
+    const [key] = osmKeys(node.tags);
+    const doors = doorsIn(context, extent).filter(({ tags }) => osmKeys(tags).includes(key));
+    if (!key || doors.length > 1 || !units.length) return 1;
+    const known = rqaAddressesOf(units, () => []);
+    return known.find(({ osmTags }) => osmTags && osmKeys(osmTags).includes(key))?.unitDoorCount ?? 1;
+}
+
+/**
+ * What can be done with the OSM addresses of units at the same place, or of selected nodes (fork).
+ * @param context The iD application context
+ * @param selected Selected nodes: with several ones, only them can be grouped. The doors with an address count, and a
+ * single entrance.
+ * @param placeUnits Units at the same place, when they are what is selected
+ * @returns Undefined when nothing can be done: without cadastre too
+ */
+export function addressChoices(context: iD.Context, selected: osmNode[], placeUnits: PlacedUnit[] = []): AddressChoices | undefined {
+    const service = services.addressValidation;
+    const [place] = [...selected, ...placeUnits];
+    const lot = place && service.propertyAt(place.loc);
+    if (!lot || !isOsmLoaded(context, lot)) return undefined;
+    if (selected.length > 1) {
+        const grouped = selected.filter((node) => isAddressDoor(context, node));
+        const isGroup = grouped.every(({ loc }) => shapeContains(lot.shape, loc))
+            && canBeGrouped(context, grouped.map(({ tags }) => tags));
+        return isGroup
+            ? { lot, units: [], areUnitsHere: false, missing: [], isCreation: false, unitDoorCount: 1, group: kindOf(grouped.flatMap(({ tags }) => numbersOf(tags))), grouped }
+            : undefined;
+    }
+
+    const node = selected[0] ?? placeDoor(context, placeUnits);
+    const ownUnits = node ? placesOfDoor(context, node).flatMap(({ units }) => units) : placeUnits;
+    // An address of the lot which is not the one of its units, e.g. a suffix
+    const units = ownUnits.length ? ownUnits : service.lotPlace(place.loc)?.units ?? [];
+    const missing = missingAddresses(context, units);
+    const own = node ? numbersOf(node.tags) : [];
+    const numbers = [...own, ...missing.map(({ civic }) => civic)];
+    if (!numbers.length) return undefined;
+
+    const isAlone = numbers.length === 1;
+    const unitDoorCount = isAlone ? (missing[0]?.unitDoorCount ?? unitDoorsOf(context, node!, units)) : 1;
+    const hasUnitDoors = unitDoorCount > 1 && unitDoorCount <= MAX_UNIT_DOORS;
+    const grouped = doorsIn(context, lotExtent(lot))
+        .filter((door) => isAddressDoor(context, door) && shapeContains(lot.shape, door.loc));
+    const isGroup = canBeGrouped(context, [...grouped.map(({ tags }) => tags), ...missing.map(({ osmTags }) => osmTags)]);
+    const choices: AddressChoices = {
+        lot,
+        node,
+        units,
+        areUnitsHere: !node || ownUnits.length > 0,
+        missing,
+        isCreation: isAlone && missing.length === 1,
+        separate: hasUnitDoors || !isAlone ? kindOf(numbers) : undefined,
+        unitDoorCount,
+        group: isGroup ? kindOf([...grouped.flatMap(({ tags }) => numbersOf(tags)), ...missing.map(({ civic }) => civic)]) : undefined,
+        grouped
+    };
+    return choices.isCreation || choices.separate || choices.group ? choices : undefined;
+}
+
+/** Perform edits of OSM as one step with the moves of the units, then select a node: this one, or the one made where these
+ * units are */
+function performAndSelect(
+    context: iD.Context,
+    { actions, moves, annotation, node, units }: {
+        actions: Action[];
+        moves: Parameters<typeof performMoves>[1];
+        annotation: string;
+        node?: osmNode;
+        units: PlacedUnit[];
+    }
+) {
+    performMoves(context, moves, { action: (graph) => actions.reduce((edited, action) => action(edited), graph), annotation });
+    const id = node?.id ?? placeDoor(context, services.addressValidation.getError(units[0].id)!.units)?.id;
+    if (id) context.enter(modeSelect(context, [id]));
+}
+
+/** Put addresses on their own nodes: the ones of the selected node beside it, and the missing ones with them, or where
+ * their units are when it is elsewhere */
+function putOnNodes(context: iD.Context, { lot, node, units, areUnitsHere }: AddressChoices, own: Tags[], missing: Tags[], annotation: string) {
+    const unitsPlace = { loc: units[0]?.loc, door: units.length ? placeDoor(context, units) : undefined, lot };
+    const nodes = areUnitsHere
+        ? separatedNodes(context, [...own, ...missing], units, node ? { loc: node.loc, door: node, lot } : unitsPlace)
+        : separatedNodes(context, own, [], { loc: node!.loc, door: node, lot });
+    if (!areUnitsHere && missing.length) nodes.push(...separatedNodes(context, missing, units, unitsPlace, nodes.map(({ loc }) => loc)));
+    performAndSelect(context, {
+        actions: addressNodesActions(nodes),
+        // The units of the first address are already on its node, or where it is made
+        moves: movesToNodes(nodes.slice(1)),
+        annotation,
+        node,
+        units
+    });
+}
+
+/** Add the only missing address to OSM: to the entrance of the units, or on a node where they are */
+export function createAddress(context: iD.Context, choices: AddressChoices) {
+    putOnNodes(context, choices, [], choices.missing.map(({ osmTags }) => osmTags), t('address_validation.groups.create.annotation'));
+}
+
+/**
+ * Put each address of the selected node, or of the units, on its own node, with the ones missing in OSM, in one step to
+ * undo. The node stays where it is with its first number and its other tags. The units of an address on several nodes are
+ * not written: these nodes have the same tags.
+ */
+export function separateAddresses(context: iD.Context, choices: AddressChoices) {
+    const { node, separate, unitDoorCount } = choices;
+    const own = node ? numbersOf(node.tags).map((number) => ({ ...placeTags(node.tags), 'addr:housenumber': number })) : [];
+    const missing = choices.missing.map(({ osmTags }) => osmTags);
+    const annotation = t(`address_validation.groups.separate.annotation.${separate}`);
+    const onUnits = (addresses: Tags[]) => (
+        separate === 'units' ? addresses.flatMap((tags) => Array.from({ length: unitDoorCount }, () => tags)) : addresses
+    );
+    putOnNodes(context, choices, onUnits(own), onUnits(missing), annotation);
+}
+
+const isEntrance = ({ tags }: osmNode) => Boolean(tags.entrance || tags['routing:entrance']);
+
+/** Node which keeps the addresses grouped: an entrance or the corner of a building, which do not move, the main one first,
+ * or else the oldest one */
+function keptNode(context: iD.Context, nodes: osmNode[]): { node?: osmNode; isFixed: boolean } {
+    const fixed = nodes.filter((node) => isEntrance(node) || !isMovable(context, node));
+    const main = fixed.find(({ tags }) => tags['routing:entrance'] === 'main') ?? fixed.find(({ tags }) => tags.entrance === 'main');
+    const oldest = utilOldestID((fixed.length ? fixed : nodes).map(({ id }) => id));
+    return { node: main ?? nodes.find(({ id }) => id === oldest), isFixed: fixed.length > 0 };
+}
+
+const centerOf = (locs: Vec2[]): Vec2 => roundedLoc([0, 1].map((axis) => (
+    locs.reduce((sum, loc) => sum + loc[axis], 0) / locs.length
+)) as Vec2);
+
+/** Without the tags of its address */
+const withoutAddress = (tags: Tags): Tags => tagsWhere(tags, (key) => !key.startsWith('addr:'));
+
+/**
+ * Put addresses on a single node, with the ones missing in OSM, in one step to undo: at the center of their nodes, or on
+ * the entrance that one of them is. Their units and their other tags go there. The nodes left are deleted, except an
+ * entrance or a corner of a building, which only lose their address.
+ */
+export function groupAddresses(context: iD.Context, { node: door, units, missing, group, grouped }: AddressChoices) {
+    const service = services.addressValidation;
+    const graph = context.graph();
+    const { node, isFixed } = keptNode(context, unionBy(grouped, door ? [door] : [], ({ id }) => id));
+    const others = grouped.filter(({ id }) => id !== node?.id);
+    const isLeft = (other: osmNode) => isEntrance(other) || !isMovable(context, other) || graph.parentRelations(other).length > 0;
+
+    const [firstMissing] = missing;
+    const loc = isFixed ? node!.loc : centerOf(node ? grouped.map((other) => other.loc) : [units[0].loc]);
+    const housenumber = joinedNumbers([...grouped.map(({ tags }) => tags), ...missing.map(({ osmTags }) => osmTags)]);
+
+    const actions: Action[] = [];
+    if (node) {
+        const merged = others.reduce((sum, other) => (
+            sum.mergeTags(isLeft(other) ? addressTags(other.tags) : other.tags)
+        ), node);
+        actions.push(actionChangeTags(node.id, { ...placeTags(firstMissing?.osmTags ?? {}), ...merged.tags, 'addr:housenumber': housenumber }));
+        actions.push(actionMoveNode(node.id, loc), ...others.map((other) => (
+            isLeft(other) ? actionChangeTags(other.id, withoutAddress(other.tags)) : actionDeleteNode(other.id)
+        )));
+    } else {
+        actions.push(addressAction({ ...firstMissing.osmTags, 'addr:housenumber': housenumber }, loc, undefined));
+    }
+
+    const places = grouped.flatMap((other) => placesOfDoor(context, other));
+    const isPlaced = ({ id }: PlacedUnit) => places.some((place) => place.units.some((unit) => unit.id === id));
+    const hasNumber = ({ civic }: PlacedUnit) => civic === null || numbersOf({ 'addr:housenumber': housenumber }).includes(civic);
+    // The units of the lot at another place, already on their door
+    const areFollowing = units.some(hasNumber) && units.every((unit) => unit.aligned && !unit.separated && !isPlaced(unit));
+    const here: LinkedPlace[] = areFollowing ? [linkedPlace(context, units)] : [];
+    performAndSelect(context, {
+        actions,
+        moves: joinedMoves([...places, ...here].map((place) => service.movesTo(place, loc, { door: node }))),
+        annotation: t(`address_validation.groups.group.annotation.${group}`),
+        node,
+        units
+    });
+}

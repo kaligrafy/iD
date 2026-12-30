@@ -290,6 +290,43 @@
                 "postal_code_format": "Postal code, e.g. H7X 1A1",
                 "annotation": "Add an address the RQA does not have"
             },
+            "groups": {
+                "create": {
+                    "title": "Create the OSM address",
+                    "annotation": "Create an OSM address"
+                },
+                "separate": {
+                    "title": {
+                        "suffixes": "Separate the suffixes into distinct address nodes",
+                        "units": "Separate the units into distinct address nodes",
+                        "numbers": "Separate the civic numbers into distinct address nodes",
+                        "addresses": "Separate the addresses into distinct address nodes"
+                    },
+                    "annotation": {
+                        "suffixes": "Separate the suffixes",
+                        "units": "Separate the units",
+                        "numbers": "Separate the civic numbers",
+                        "addresses": "Separate the addresses"
+                    }
+                },
+                "group": {
+                    "title": {
+                        "suffixes": "Group the suffixes into a single address node",
+                        "units": "Group the units into a single address node",
+                        "numbers": "Group the civic numbers into a single address node",
+                        "addresses": "Group the addresses into a single address node"
+                    },
+                    "annotation": {
+                        "suffixes": "Group the suffixes",
+                        "units": "Group the units",
+                        "numbers": "Group the civic numbers",
+                        "addresses": "Group the addresses"
+                    }
+                },
+                "missing": "In the RQA, not in OSM: {addresses}. Nothing is sent before the changeset.",
+                "units": "The units are not written in OSM: separated, they are {count} nodes with the same address.",
+                "nodes": "OSM nodes to group: {addresses}."
+            },
             "postpone": {
                 "postpone": {
                     "title": "Postpone",

@@ -1,4 +1,4 @@
-import { groupBy, isEqual, uniqBy } from 'es-toolkit';
+import { groupBy, isEqual, sumBy, uniqBy } from 'es-toolkit';
 
 import { actionAddEntity } from '../actions/add_entity';
 import { actionChangeTags } from '../actions/change_tags';
@@ -51,7 +51,17 @@ export interface RqaAddress {
     text: string;
     /** As the ones of an RQA point, null too when its points have different ones */
     osmTags?: Tags | null;
+    /** Number of its doors when each unit has its own: 2 for an address with a single unit, the other one being the address
+     * without unit. 1 without unit, or with an API not giving their number. */
+    unitDoorCount: number;
     isInOsm: boolean;
+}
+
+/** See `RqaAddress.unitDoorCount` */
+function unitDoorCountOf(points: PlacedRqaPoint[]): number {
+    const unitCount = sumBy(points, (point) => point.unitCount ?? 0);
+    const hasOther = sumBy(points, ({ ids }) => ids.length) > unitCount;
+    return Math.max(unitCount === 1 && hasOther ? 2 : unitCount, 1);
 }
 
 /** Category of the RQA addresses of vacant lots */
@@ -105,6 +115,7 @@ export function rqaAddressesOf(units: PlacedUnit[], sourcesOf: SourcesOf): RqaAd
             street: address.street,
             text: address.text,
             osmTags: others.every((other) => isEqual(other.osmTags, osmTags)) ? osmTags : null,
+            unitDoorCount: unitDoorCountOf(points),
             isInOsm: sourcesOf(address).includes('OSM')
         };
     });

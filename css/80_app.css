@@ -7385,6 +7385,9 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 :is(.address-editor, .address-details) .registry-add-address input {
     width: 100px;
 }
+:is(.address-editor, .address-details) .registry-groups {
+    margin-bottom: 10px;
+}
 :is(.address-editor, .address-details) .registry-sources {
     margin-inline-start: 10px;
     font-size: 12px;
@@ -7392,10 +7395,17 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 }
 :is(.address-editor, .address-details) .registry-warning button,
 :is(.address-editor, .address-details) .registry-add-address button,
+:is(.address-editor, .address-details) .registry-groups button,
 :is(.address-editor, .address-details) .registry-decisions form button {
     height: 30px;
     margin-top: 5px;
     padding: 0 10px;
+}
+/* Its text can be on two lines */
+:is(.address-editor, .address-details) .registry-groups button {
+    display: block;
+    height: auto;
+    min-height: 30px;
 }
 :is(.address-editor, .address-details) th,
 :is(.address-editor, .address-details) td {

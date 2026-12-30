@@ -2,7 +2,9 @@ import { behaviorAddressPoints } from '../../../modules/behavior/address_points'
 import { behaviorFollowDoors } from '../../../modules/behavior/follow_doors';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { modeBrowse, modeMove } from '../../../modules/modes';
-import { osmWay } from '../../../modules/osm';
+import { placeDoor } from '../../../modules/behavior/registry_links';
+import { isSamePoint } from '../../../modules/core/registry_doors';
+import { osmWay, type NodeId } from '../../../modules/osm';
 import { addressMap } from '../../address_map';
 import { FAKE_LOC, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
@@ -78,6 +80,25 @@ describe('behavior/follow_doors', () => {
         });
         expect(locations()).toEqual([after, after, after]);
         expect(map.separatedIds()).toEqual([]);
+    });
+
+    it.each([
+        { description: 'on the same node as the other address when it is snapped on it', altKey: false, expected: { n1: '12;14' }, isThere: true },
+        { description: 'on its own node beside with Alt', altKey: true, expected: { n1: '12', n3: '14' }, isThere: false }
+    ])('places them $description', ({ altKey, expected, isThere }) => {
+        const { units } = map.service.getError('a')!;
+        map.service.replay(map.service.movesTo({ units, rqaPoints: [] }, DOOR), 'to');
+        const other = map.addNode(metersFrom(DOOR, -3, 0), { 'addr:housenumber': '14' }, 'n3');
+        const [from, to] = [DOOR, other.loc].map((loc): Vec2 => map.context.projection(loc));
+        const offset: Vec2 = [to[0] - from[0] + 1, to[1] - from[1]];
+        const loc = DOOR;
+        map.mouse('mousedown', loc, { on: map.nodeTarget('n1'), buttons: 1 });
+        for (const x of [-5, offset[0]]) map.mouse('mousemove', loc, { on: map.nodeTarget('n3'), buttons: 1, altKey, offset: [x, offset[1]] });
+        map.mouse('mouseup', loc, { on: map.nodeTarget('n3'), offset, altKey });
+        const nodes = ['n1', 'n3'].flatMap((id) => map.context.hasEntity(id as NodeId) ?? []);
+        expect(Object.fromEntries(nodes.map(({ id, tags }) => [id, tags['addr:housenumber']]))).toEqual(expected);
+        expect(isSamePoint(map.positions().a.loc, other.loc)).toBe(isThere);
+        expect(placeDoor(map.context, map.service.getError('a')!.units)?.id).toBe('n1');
     });
 
     it.each([

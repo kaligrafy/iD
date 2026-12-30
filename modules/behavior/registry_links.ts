@@ -82,6 +82,11 @@ export function isDoorNode(context: iD.Context, entity: OsmEntity): entity is os
     return isNode(entity) && isDoor(context.graph(), entity);
 }
 
+/** Whether a node is a door with an address: neither a shop nor the end of an address interpolation line */
+export function isAddressDoor(context: iD.Context, entity: OsmEntity): entity is osmNode {
+    return Boolean(entity.tags['addr:housenumber']) && isDoorNode(context, entity);
+}
+
 /** Places whose door is this node: the one at its point, and the one of its lot */
 export function placesOfDoor(context: iD.Context, node: OsmEntity): LinkedPlace[] {
     if (!isDoorNode(context, node)) return [];

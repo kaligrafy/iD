@@ -107,6 +107,8 @@ export interface RqaPoint {
     address: RegistryAddress;
     /** Most frequent category, e.g. `RESI` */
     category: string | null;
+    /** Number of distinct unit numbers of the addresses, undefined with an API older than it */
+    unitCount?: number;
     /** Numbers of the lots the RQA gives to the addresses: their point can be in another lot */
     declaredLots: string[];
     /** For a point placed by hand, null at the point of the RQA */

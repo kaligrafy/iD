@@ -290,6 +290,43 @@
                 "postal_code_format": "Code postal, p. ex. H7X 1A1",
                 "annotation": "Ajouter une adresse absente du RQA"
             },
+            "groups": {
+                "create": {
+                    "title": "Créer l’adresse OSM",
+                    "annotation": "Créer une adresse OSM"
+                },
+                "separate": {
+                    "title": {
+                        "suffixes": "Séparer les suffixes en nœuds d’adresse distincts",
+                        "units": "Séparer les unités en nœuds d’adresse distincts",
+                        "numbers": "Séparer les numéros civiques en nœuds d’adresse distincts",
+                        "addresses": "Séparer les adresses en nœuds d’adresse distincts"
+                    },
+                    "annotation": {
+                        "suffixes": "Séparer les suffixes",
+                        "units": "Séparer les unités",
+                        "numbers": "Séparer les numéros civiques",
+                        "addresses": "Séparer les adresses"
+                    }
+                },
+                "group": {
+                    "title": {
+                        "suffixes": "Agréger les suffixes en un seul nœud d’adresse",
+                        "units": "Agréger les unités en un seul nœud d’adresse",
+                        "numbers": "Agréger les numéros civiques en un seul nœud d’adresse",
+                        "addresses": "Agréger les adresses en un seul nœud d’adresse"
+                    },
+                    "annotation": {
+                        "suffixes": "Agréger les suffixes",
+                        "units": "Agréger les unités",
+                        "numbers": "Agréger les numéros civiques",
+                        "addresses": "Agréger les adresses"
+                    }
+                },
+                "missing": "Dans le RQA, pas dans OSM: {addresses}. Rien n’est envoyé avant le changeset.",
+                "units": "Les unités ne sont pas écrites dans OSM: séparées, elles ont {count} nœuds avec la même adresse.",
+                "nodes": "Nœuds OSM à agréger: {addresses}."
+            },
             "postpone": {
                 "postpone": {
                     "title": "Reporter",
