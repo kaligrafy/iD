@@ -1,24 +1,25 @@
-import { unionBy, uniqBy } from 'es-toolkit';
+import { groupBy, isEqual, uniqBy } from 'es-toolkit';
 
 import { actionAddEntity } from '../actions/add_entity';
 import { actionChangeTags } from '../actions/change_tags';
 import type { Action } from '../core/history';
 import { isInterpolationEnd, roundedLoc } from '../core/registry_doors';
-import { lotExtent, shapeContains, type LinkedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
+import { lotExtent, shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import { isPostponed } from '../core/registry_postponed';
-import type { Lot } from '../core/registry_types';
+import type { Lot, RegistryAddress } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { osmNode, type OsmEntity } from '../osm';
 import { services } from '../services';
-import { addressSourcesAround, MAX_DISTANCE_M, type SourcesOf } from './address_sources';
+import { addressSourcesAround, isAmong, MAX_DISTANCE_M, type SourcesOf } from './address_sources';
 import { isOsmLoaded, linkedPlace } from './registry_links';
 
-/** Whether a lot has an OSM element with an address: a node, or a building with its center or a corner there */
-function hasOsmAddress(context: iD.Context, lot: Lot): boolean {
+/** Whether a lot has an OSM element with an address other than the known ones: a node, or a building with its center or a
+ * corner there */
+function hasOsmAddress(context: iD.Context, lot: Lot, known: RegistryAddress[] = []): boolean {
     const graph = context.graph();
     return context.history().intersects(lotExtent(lot)).some((entity: OsmEntity) => {
-        if (!entity.tags['addr:housenumber'] || isInterpolationEnd(graph, entity)) return false;
+        if (!entity.tags['addr:housenumber'] || isInterpolationEnd(graph, entity) || isAmong(entity.tags, known)) return false;
         const corners = entity.type === 'way' ? graph.childNodes(entity).map(({ loc }) => loc) : [];
         return [entity.extent(graph).center(), ...corners].some((loc) => shapeContains(lot.shape, loc));
     });
@@ -43,27 +44,98 @@ export function areMissingInOsm(context: iD.Context, units: PlacedUnit[], source
     return lot !== undefined && !hasOsmAddress(context, lot);
 }
 
+/** Address of the RQA, whatever the number of its points */
+export interface RqaAddress {
+    civic: string;
+    street: string | null;
+    text: string;
+    /** As the ones of an RQA point, null too when its points have different ones */
+    osmTags?: Tags | null;
+    isInOsm: boolean;
+}
+
+/** Category of the RQA addresses of vacant lots */
+const VACANT_LOT = 'TEVA';
+
+/** Whether a civic number is one of an address: the ones of a range are on the same side of the street as its first one */
+function hasCivic({ civics }: RegistryAddress, civic: string): boolean {
+    if (civics.length < 2) return civics[0] === civic;
+    const [first, last, number] = [...civics, civic].map((text) => Number.parseInt(text, 10));
+    return number >= first && number <= last && (number - first) % 2 === 0;
+}
+
 /**
- * RQA address to add to OSM where a unit is put in its lot (fork), when OSM has none there, nor this one around. Only for
- * a lot with one unit, not postponed, and one RQA point: with more, which one goes where is for the user to tell.
+ * RQA addresses of units at the same place (fork): the ones of their civic numbers, or of their range, then the others of
+ * their lot on their street, e.g. `12A` for the unit of 12. An address of the units of another place is not one of theirs,
+ * nor the one of a vacant lot. When their lot has units at several places, only the suffixes of their numbers are theirs.
+ * @param units Units at the same place
+ * @param sourcesOf Sources of the addresses around
+ */
+export function rqaAddressesOf(units: PlacedUnit[], sourcesOf: SourcesOf): RqaAddress[] {
+    const service = services.addressValidation;
+    const [{ loc }] = units;
+    const lot = service.propertyAt(loc);
+    const isOnlyPlace = service.lotPlace(loc) !== undefined;
+    const extent = new geoExtent(loc).padByMeters(MAX_DISTANCE_M);
+    const own = units.flatMap(({ addresses }) => addresses).filter(({ civics }) => civics.length);
+    const ofOthers = service.units(extent).filter(({ id }) => units.every((unit) => unit.id !== id))
+        .flatMap(({ addresses }) => addresses);
+
+    const isOwn = ({ civic, street }: { civic: string; street: string | null }) => (
+        own.some((address) => address.street === street && address.civics.length === 1 && address.civics[0] === civic)
+    );
+    const isTheirs = ({ civic, loc: point, category, address: { street } }: PlacedRqaPoint) => {
+        if (!civic) return false;
+        const isInLot = lot !== undefined && shapeContains(lot.shape, point);
+        // The street is not a combined one: which one it is around is not known
+        if (!street) return isInLot && isOwn({ civic, street });
+        if (isOwn({ civic, street })) return true;
+        const onStreet = own.filter((address) => address.street === street);
+        const isAlike = onStreet.some(({ civics }) => Number.parseInt(civics[0], 10) === Number.parseInt(civic, 10));
+        return category !== VACANT_LOT
+            && !ofOthers.some((address) => address.street === street && hasCivic(address, civic))
+            && (onStreet.some((address) => address.civics.length > 1 && hasCivic(address, civic))
+                || (isInLot && (isOnlyPlace ? onStreet.length > 0 : isAlike)));
+    };
+    const byAddress = groupBy(service.rqaPoints(extent).filter(isTheirs), ({ address: { text } }) => text);
+    const addresses = Object.values(byAddress).map((points): RqaAddress => {
+        const [{ civic, address, osmTags }, ...others] = points;
+        return {
+            civic: civic!,
+            street: address.street,
+            text: address.text,
+            osmTags: others.every((other) => isEqual(other.osmTags, osmTags)) ? osmTags : null,
+            isInOsm: sourcesOf(address).includes('OSM')
+        };
+    });
+    return addresses.sort((a, b) => (
+        Number(isOwn(b)) - Number(isOwn(a)) || a.text.localeCompare(b.text, undefined, { numeric: true })
+    ));
+}
+
+/**
+ * RQA addresses to add to OSM where units are put in their lot (fork): none when OSM already has one of them, which is
+ * kept as it is, or an address in this lot that the registry and the RQA do not have there; nor for postponed units.
  * @param context The iD application context
- * @param place Units, before they are moved, with their RQA points
+ * @param units Units at the same place, before they are moved
  * @param loc Where they are put
  * @param sourcesOf Sources of the addresses around
  */
-export function missingAddress(
+export function addressesToAdd(
     context: iD.Context,
-    { units, rqaPoints }: LinkedPlace,
+    units: PlacedUnit[],
     loc: Vec2,
     sourcesOf: SourcesOf = addressSourcesAround(context, new geoExtent(loc))
-): PlacedRqaPoint | undefined {
+): RqaAddress[] {
     const service = services.addressValidation;
-    const lot = service.lotPlace(units[0].loc)?.lot;
-    if (!lot || units.length > 1 || isPostponed(units[0]) || !rqaPoints.length || !shapeContains(lot.shape, loc) || !isOsmLoaded(context, lot)) return undefined;
-    const inLot = service.rqaPoints(lotExtent(lot)).filter((point) => shapeContains(lot.shape, point.loc));
-    const [point, ...others] = unionBy(rqaPoints, inLot, ({ id }) => id);
-    if (others.length || hasOsmAddress(context, lot)) return undefined;
-    return sourcesOf(point.address).includes('OSM') ? undefined : point;
+    const lot = service.propertyAt(units[0].loc);
+    if (!lot || units.some(isPostponed) || !shapeContains(lot.shape, loc) || !isOsmLoaded(context, lot)) return [];
+    const addresses = rqaAddressesOf(units, sourcesOf);
+    const inLot = [
+        ...service.units(lotExtent(lot)).flatMap((unit) => unit.addresses.map((address) => ({ loc: unit.loc, address }))),
+        ...service.rqaPoints(lotExtent(lot))
+    ].filter((place) => shapeContains(lot.shape, place.loc)).map(({ address }) => address);
+    return addresses.some(({ isInOsm }) => isInOsm) || hasOsmAddress(context, lot, inLot) ? [] : addresses;
 }
 
 /** Tags of an address which are the same for its neighbours */

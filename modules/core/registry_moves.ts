@@ -29,6 +29,12 @@ export interface LinkedMoves {
     rqaPoints: Move<RqaPosition>[];
 }
 
+/** Moves of several gestures, as the ones of a single one */
+export const joinedMoves = (moves: LinkedMoves[]): LinkedMoves => ({
+    units: moves.flatMap(({ units }) => units),
+    rqaPoints: moves.flatMap(({ rqaPoints }) => rqaPoints)
+});
+
 /** Pending points kept from one page to the next one, with all the ids of each RQA point */
 export interface KeptMoves {
     units: Move<UnitPosition>[];

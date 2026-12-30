@@ -3,6 +3,7 @@ import { addressNotInRqa } from '../../../modules/behavior/missing_address';
 import { linkedPlace } from '../../../modules/behavior/registry_links';
 import { isSamePoint } from '../../../modules/core/registry_doors';
 import type { RegistryTile } from '../../../modules/core/registry_types';
+import { geoSphericalDistance } from '../../../modules/geo';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { osmWay, type osmNode } from '../../../modules/osm';
 import { addressMap } from '../../address_map';
@@ -101,12 +102,98 @@ describe('behavior/missing_address', () => {
         expect(edited()).toHaveLength(1);
     });
 
-    const withRqa = (other: Parameters<typeof fakeRqaPoint>[0]) => ({
-        rqaPoints: [{}, other].map((point) => fakeRqaPoint({ loc: CORNER, osmTags: TAGS, ...point }))
+    const rqa = (civic: string, { street = 'Rue A', loc = CORNER, ...properties }: Parameters<typeof fakeRqaPoint>[0] & { street?: string } = {}) => fakeRqaPoint({
+        ids: [`rqa-${civic}-${street}-${loc}`],
+        loc,
+        civic,
+        address: fakeAddress(`${civic} ${street}`),
+        osmTags: { ...TAGS, 'addr:housenumber': civic, 'addr:street': street },
+        ...properties
     });
+    const unit = (id: string, text = '12 Rue A', properties: Parameters<typeof fakeUnit>[0] = {}) => (
+        fakeUnit({ id, civic: text.split(' ')[0], addresses: [fakeAddress(text)], ...properties })
+    );
+    const range = (id: string) => unit(id, '', { civic: null, addresses: [fakeAddress('12 - 16 Rue A', { street: 'Rue A', civics: ['12', '16'] })] });
+    /** Numbers of the nodes made, the first one where the units are put */
+    const numbers = () => {
+        const nodes = (edited() as osmNode[]).toSorted((a, b) => geoSphericalDistance(a.loc, DOOR) - geoSphericalDistance(b.loc, DOOR));
+        const [first, ...others] = nodes.map(({ tags }) => tags['addr:housenumber']);
+        return [first, ...others.sort()];
+    };
+
+    type SeveralCase = { description: string; content: Partial<RegistryTile>; expected: string[] };
+    it.each<SeveralCase>([
+        { description: 'the units, which are not in OSM', content: { rqaPoints: [rqa('12', { ids: ['1', '2', '3'] })] }, expected: ['12'] },
+        { description: 'the number with two RQA points', content: { rqaPoints: [rqa('12'), rqa('12', { loc: DOOR })] }, expected: ['12'] },
+        { description: 'the number of two units', content: { units: [unit('a'), unit('b')] }, expected: ['12'] },
+        { description: 'each suffix', content: { rqaPoints: ['12B', '12', '12A'].map((civic) => rqa(civic)) }, expected: ['12', '12A', '12B'] },
+        { description: 'each number of the RQA', content: { units: [unit('a', '14 Rue A')], rqaPoints: ['12', '14'].map((civic) => rqa(civic)) }, expected: ['14', '12'] },
+        { description: 'each number of a range which the RQA has', content: { units: [range('a')], rqaPoints: ['12', '13', '14'].map((civic) => rqa(civic)) }, expected: ['12', '13', '14'] },
+        {
+            description: 'each number of a range, except the one of another unit and the ones on the other side of the street',
+            content: {
+                units: [range('a'), unit('b', '14 Rue A', { loc: OUTSIDE })],
+                rqaPoints: ['12', '13', '14', '16'].map((civic) => rqa(civic, { loc: OUTSIDE }))
+            },
+            expected: ['12', '16']
+        },
+        {
+            description: 'the numbers on both streets of a house on a corner',
+            content: { units: [unit('a', '', { addresses: [fakeAddress('12 Rue A'), fakeAddress('1 Rue B')] })], rqaPoints: [rqa('12'), rqa('1', { street: 'Rue B' })] },
+            expected: ['1', '12']
+        }
+    ])('is one node for $description', async ({ content, expected }) => {
+        await start(content);
+        shiftClick(DOOR);
+        expect(numbers()).toEqual(expected);
+        expect(map.message()).toBe('');
+        map.context.undo();
+        expect(edited()).toEqual([]);
+    });
+
+    it.each<SeveralCase>([
+        { description: 'on another street', content: { rqaPoints: [rqa('12'), rqa('12', { street: 'Rue B' })] }, expected: ['12'] },
+        { description: 'of a vacant lot', content: { rqaPoints: [rqa('12'), rqa('14', { category: 'TEVA' })] }, expected: ['12'] },
+        { description: 'of a unit of another lot', content: { units: [unit('a'), unit('b', '14 Rue A', { loc: OUTSIDE })], rqaPoints: [rqa('12'), rqa('14')] }, expected: ['12'] },
+        { description: 'out of the lot', content: { rqaPoints: [rqa('12'), rqa('14', { loc: OUTSIDE })] }, expected: ['12'] }
+    ])('leaves out the RQA address $description', async ({ content, expected }) => {
+        await start(content);
+        shiftClick(DOOR);
+        expect(numbers()).toEqual(expected);
+    });
+
+    it('takes the unit of each number to its node, a little farther than the units of a same place', async () => {
+        await start({ units: [unit('a'), unit('b', '14 Rue A')], rqaPoints: ['12', '14'].map((civic) => rqa(civic)) });
+        shiftClick(DOOR);
+        const nodes = Object.fromEntries((edited() as osmNode[]).map((node) => [node.tags['addr:housenumber'], node]));
+        const { a, b } = map.positions();
+        expect([a, b].map(({ loc }, i) => isSamePoint(loc, nodes[['12', '14'][i]].loc))).toEqual([true, true]);
+        expect(b.aligned).toBe(true);
+        expect(geoSphericalDistance(a.loc, b.loc)).toBeCloseTo(1.1, 1);
+        // Each one now has its own door
+        expect(linkedPlace(map.context, map.service.getError('b')!.units).units.map(({ id }) => id)).toEqual(['b']);
+        map.context.undo();
+        expect([map.positions().a.loc, map.positions().b.loc]).toEqual([FAKE_LOC, FAKE_LOC]);
+    });
+
+    it('is made for the units of another place of the lot, whose address OSM does not have yet', async () => {
+        await start({ units: [unit('a'), unit('b', '14 Rue A', { loc: CORNER })], rqaPoints: ['12', '14'].map((civic) => rqa(civic)) });
+        for (const id of ['a', 'b']) {
+            const { units } = map.service.getError(id)!;
+            placeUnits(map.context, linkedPlace(map.context, units), id === 'a' ? DOOR : metersFrom(CORNER, 1, 0));
+        }
+        expect(edited().map(({ tags }) => tags['addr:housenumber'])).toEqual(['12', '14']);
+    });
+
     type NotMadeCase = { description: string; content?: Partial<RegistryTile>; prepare?: () => void; click?: Vec2 };
     it.each<NotMadeCase>([
         { description: 'the lot has an OSM address', prepare: () => { map.addNode(CORNER, { 'addr:housenumber': '14' }, 'n1'); } },
+        {
+            description: 'OSM already has another address of the lot',
+            content: { rqaPoints: ['12', '14'].map((civic) => rqa(civic)) },
+            prepare: () => { map.addNode(CORNER, { 'addr:housenumber': '14', 'addr:street': 'Rue A' }, 'n1'); }
+        },
+        { description: 'the units are postponed', content: { units: [unit('a', '12 Rue A', { postponed: { reason: null, revalidate: false } })] } },
         { description: 'the lot has a shop with an address', prepare: () => { map.addNode(CORNER, { shop: 'yes', 'addr:housenumber': '12' }, 'n1'); } },
         {
             description: 'the building of the lot has an address',
@@ -120,10 +207,6 @@ describe('behavior/missing_address', () => {
             prepare: () => { map.addNode(OUTSIDE, { 'addr:housenumber': '12', 'addr:street': 'Rue A' }, 'n1'); }
         },
         { description: 'the OSM data of the lot is not loaded', prepare: () => { map.isDataLoaded.mockReturnValue(false); } },
-        { description: 'the RQA has another number in the lot', content: withRqa({ ids: ['rqa-2'], loc: DOOR, civic: '14', address: fakeAddress('14 Rue A') }) },
-        { description: 'the RQA has the number on two streets', content: withRqa({ ids: ['rqa-2'], address: fakeAddress('12 Rue B') }) },
-        { description: 'the RQA has two points with the address', content: withRqa({ ids: ['rqa-2'] }) },
-        { description: 'the lot has two units', content: { units: ['a', 'b'].map((id) => fakeUnit({ id })) } },
         { description: 'the RQA has no address in the lot', content: { rqaPoints: [] } },
         { description: 'the units were separated from OSM', content: { units: [fakeUnit({ id: 'a', separated: true })] } },
         { description: 'the units are put out of their lot', click: OUTSIDE }
@@ -142,10 +225,22 @@ describe('behavior/missing_address', () => {
     });
 
     it.each([
-        { description: 'without all its tags', osmTags: null, expected: /^12 Rue A is not added to OSM: its street is not combined/ },
-        { description: 'with an API which does not give them', osmTags: undefined, expected: /^12 Rue A is not added to OSM: the address API is older/ }
-    ])('is not made $description, and a message tells it', async ({ osmTags, expected }) => {
-        await start({ rqaPoints: [fakeRqaPoint({ loc: CORNER, osmTags })] });
+        { description: 'without all its tags', rqaPoints: [rqa('12', { osmTags: null })], expected: /^12 Rue A is not added to OSM: its street is not combined/ },
+        { description: 'without all the tags of another one of its lot', rqaPoints: [rqa('12'), rqa('12A', { osmTags: null })], expected: /^12A Rue A is not added/ },
+        {
+            description: 'with two postal codes',
+            rqaPoints: [rqa('12'), rqa('12', { loc: DOOR, osmTags: { ...TAGS, 'addr:postcode': 'H7X 1A2' } })],
+            expected: /^12 Rue A is not added to OSM: its street is not combined, or its postal code/
+        },
+        {
+            description: 'on a street which is not combined',
+            units: [unit('a', '12 RUE A', { addresses: [fakeAddress('12 RUE A', { street: null, sources: [] })] })],
+            rqaPoints: [rqa('12', { address: fakeAddress('12 Rue A', { street: null, sources: [] }), osmTags: null })],
+            expected: /^12 Rue A is not added to OSM: its street is not combined/
+        },
+        { description: 'with an API which does not give them', rqaPoints: [rqa('12', { osmTags: undefined })], expected: /^12 Rue A is not added to OSM: the address API is older/ }
+    ])('is not made $description, and a message tells it', async ({ units, rqaPoints, expected }) => {
+        await start({ ...(units && { units }), rqaPoints });
         shiftClick(DOOR);
         expect(map.positions().a.aligned).toBe(true);
         expect(edited()).toEqual([]);

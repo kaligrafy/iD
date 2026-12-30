@@ -1,7 +1,7 @@
 import { partition } from 'es-toolkit';
 
 import type { LinkedPlace } from '../core/registry_lots';
-import type { LinkedMoves } from '../core/registry_moves';
+import { joinedMoves, type LinkedMoves } from '../core/registry_moves';
 import type { Vec2 } from '../geo/vector';
 import type { NodeId } from '../osm';
 import { services } from '../services';
@@ -21,12 +21,7 @@ interface FollowedDoor {
     moves: LinkedMoves;
 }
 
-const allMoves = (moves: LinkedMoves[]): LinkedMoves => ({
-    units: moves.flatMap(({ units }) => units),
-    rqaPoints: moves.flatMap(({ rqaPoints }) => rqaPoints)
-});
-
-const movesOf = (doors: FollowedDoor[]) => allMoves(doors.map(({ moves }) => moves));
+const movesOf = (doors: FollowedDoor[]) => joinedMoves(doors.map(({ moves }) => moves));
 
 /**
  * Behavior of the property registry units while their OSM door is moved with the mouse in iD (fork): they follow it,
@@ -48,7 +43,7 @@ export function behaviorFollowDoors(context: iD.Context) {
         _doors = (mode.selectedIDs() as NodeId[]).flatMap((id) => {
             const node = context.entity(id);
             const places = placesOfDoor(context, node);
-            return places.length ? [{ id, start: node.loc, places, moves: allMoves([]) }] : [];
+            return places.length ? [{ id, start: node.loc, places, moves: joinedMoves([]) }] : [];
         });
     }
 
@@ -61,7 +56,7 @@ export function behaviorFollowDoors(context: iD.Context) {
             if (!node) continue;
             service.replay(door.moves, 'from');
             const places = isMoved(door) ? door.places : [];
-            door.moves = allMoves(places.map((place) => service.movesTo(place, node.loc, { door: node })));
+            door.moves = joinedMoves(places.map((place) => service.movesTo(place, node.loc, { door: node })));
         }
         showMoves(context, movesOf(_doors), 'to');
     }

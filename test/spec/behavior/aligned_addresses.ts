@@ -63,6 +63,24 @@ describe('behavior/aligned_addresses', () => {
         expect(edited().map(({ id, tags }) => ({ id, tags }))).toEqual([{ id: 'n1', tags: { entrance: 'main', ...tagsOf('12') } }]);
     });
 
+    it('puts each number of a place on its own node, and only moves the units of the others', async () => {
+        const upstairs = { civic: '12A', addresses: [fakeAddress('12A Rue A')] };
+        await start({
+            units: [FIRST.unit, { ...FIRST.unit, id: 'a2', ...upstairs }, SECOND.unit],
+            rqaPoints: [FIRST.rqa, { ...FIRST.rqa, ids: ['rqa-a2'], civic: '12A', address: upstairs.addresses[0], osmTags: tagsOf('12A') }, SECOND.rqa]
+        });
+        addAlignedAddresses(map.context);
+        expect(edited().map(({ tags }) => tags)).toEqual([tagsOf('12'), tagsOf('12A'), tagsOf('14')]);
+        const [, upstairsNode] = edited();
+        expect(isSamePoint(map.positions().a2.loc, upstairsNode.loc)).toBe(true);
+        expect(map.positions().a.loc).toEqual(FAKE_LOC);
+        expect(map.service.pendingCount()).toBe(1);
+        expect(map.message()).toBe('Addresses added to OSM: 3, to send with the changeset. Aligned points still without address: 0.');
+        map.context.undo();
+        expect(edited()).toEqual([]);
+        expect(map.service.pendingCount()).toBe(0);
+    });
+
     type LeftCase = { description: string; content?: Partial<RegistryTile>; prepare?: () => void; left: number };
     it.each<LeftCase>([
         { description: 'a unit to align', content: { units: [{ ...FIRST.unit, aligned: false }, SECOND.unit] }, left: 0 },
@@ -72,8 +90,11 @@ describe('behavior/aligned_addresses', () => {
         { description: 'an address without all its tags', content: { rqaPoints: [{ ...FIRST.rqa, osmTags: null }, SECOND.rqa] }, left: 1 },
         { description: 'a lot without RQA point', content: { rqaPoints: [SECOND.rqa] }, left: 1 },
         {
-            description: 'a lot with two units at the same place, counted once',
-            content: { units: [FIRST.unit, { ...FIRST.unit, id: 'a2' }, SECOND.unit] },
+            description: 'units at the same place without all the tags of one of their addresses, counted once',
+            content: {
+                units: [FIRST.unit, { ...FIRST.unit, id: 'a2' }, SECOND.unit],
+                rqaPoints: [FIRST.rqa, { ...FIRST.rqa, ids: ['rqa-a2'], civic: '12A', address: fakeAddress('12A Rue A'), osmTags: null }, SECOND.rqa]
+            },
             left: 1
         }
     ])('leaves out $description', async ({ content, prepare, left }) => {
