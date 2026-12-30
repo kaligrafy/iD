@@ -1,11 +1,14 @@
 import { unionBy } from 'es-toolkit';
 
-import { isInterpolationEnd } from '../core/registry_doors';
+import { actionAddEntity } from '../actions/add_entity';
+import { actionChangeTags } from '../actions/change_tags';
+import type { Action } from '../core/history';
+import { isInterpolationEnd, roundedLoc } from '../core/registry_doors';
 import { lotExtent, shapeContains, type LinkedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import type { Lot } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
-import type { OsmEntity } from '../osm';
+import { osmNode, type OsmEntity } from '../osm';
 import { services } from '../services';
 import { addressSourcesAround, type SourcesOf } from './address_sources';
 import { isOsmLoaded } from './registry_links';
@@ -43,13 +46,26 @@ export function areMissingInOsm(context: iD.Context, units: PlacedUnit[], source
  * @param context The iD application context
  * @param place Units, before they are moved, with their RQA points
  * @param loc Where they are put
+ * @param sourcesOf Sources of the addresses around
  */
-export function missingAddress(context: iD.Context, { units, rqaPoints }: LinkedPlace, loc: Vec2): PlacedRqaPoint | undefined {
+export function missingAddress(
+    context: iD.Context,
+    { units, rqaPoints }: LinkedPlace,
+    loc: Vec2,
+    sourcesOf: SourcesOf = addressSourcesAround(context, new geoExtent(loc))
+): PlacedRqaPoint | undefined {
     const service = services.addressValidation;
     const lot = service.lotPlace(units[0].loc)?.lot;
     if (!lot || units.length > 1 || !rqaPoints.length || !shapeContains(lot.shape, loc) || !isOsmLoaded(context, lot)) return undefined;
     const inLot = service.rqaPoints(lotExtent(lot)).filter((point) => shapeContains(lot.shape, point.loc));
     const [point, ...others] = unionBy(rqaPoints, inLot, ({ id }) => id);
     if (others.length || hasOsmAddress(context, lot)) return undefined;
-    return addressSourcesAround(context, new geoExtent(loc))(point.address).includes('OSM') ? undefined : point;
+    return sourcesOf(point.address).includes('OSM') ? undefined : point;
+}
+
+/** Edit of OSM adding an address: to a door, or else as a node at a location */
+export function addressAction(tags: Tags, loc: Vec2, door: osmNode | undefined): Action {
+    return door
+        ? actionChangeTags(door.id, { ...door.tags, ...tags })
+        : actionAddEntity(new osmNode({ loc: roundedLoc(loc), tags }));
 }
