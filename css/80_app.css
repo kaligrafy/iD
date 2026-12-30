@@ -7337,15 +7337,14 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 :is(.address-editor, .address-details) .registry-warning,
 :is(.address-editor, .address-details) .registry-destroyed,
 :is(.address-editor, .address-details) .registry-add-address,
-:is(.address-editor, .address-details) .registry-postpone,
+:is(.address-editor, .address-details) .registry-decisions,
 :is(.address-editor, .address-details) .registry-lot,
 :is(.address-editor, .address-details) .registry-unit {
     margin-bottom: 20px;
 }
 :is(.address-editor, .address-details) .registry-warning,
 :is(.address-editor, .address-details) .registry-destroyed,
-:is(.address-editor, .address-details) .registry-add-address,
-:is(.address-editor, .address-details) .registry-postpone {
+:is(.address-editor, .address-details) .registry-add-address {
     padding: 10px;
     border: 2px solid #ff8c00;
     border-radius: 4px;
@@ -7353,11 +7352,29 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 :is(.address-editor, .address-details) .registry-destroyed {
     border-color: #ff6b6b;
 }
-:is(.address-editor, .address-details) .registry-postpone {
-    border-color: #ccc;
+:is(.address-editor, .address-details) .registry-decisions li {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 5px;
+    margin-bottom: 5px;
 }
-:is(.address-editor, .address-details) .registry-postpone button {
-    margin-inline-end: 5px;
+:is(.address-editor, .address-details) .registry-decisions li span {
+    overflow-wrap: anywhere;
+}
+:is(.address-editor, .address-details) .registry-decisions li button {
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+}
+:is(.address-editor, .address-details) .registry-decisions :is(select, textarea) {
+    display: block;
+    width: 100%;
+    margin-bottom: 5px;
+}
+:is(.address-editor, .address-details) .registry-decisions select {
+    height: 30px;
+    padding: 0 5px;
 }
 :is(.address-editor, .address-details) .registry-add-address label {
     display: flex;
@@ -7375,7 +7392,7 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 }
 :is(.address-editor, .address-details) .registry-warning button,
 :is(.address-editor, .address-details) .registry-add-address button,
-:is(.address-editor, .address-details) .registry-postpone button {
+:is(.address-editor, .address-details) .registry-decisions form button {
     height: 30px;
     margin-top: 5px;
     padding: 0 10px;

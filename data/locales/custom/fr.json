@@ -308,8 +308,28 @@
                 "panel": {
                     "postponed": "{decision}. L’adresse sera à revalider quand le rôle foncier changera.",
                     "to_validate": "{decision}. Le rôle foncier a changé depuis le report."
+                }
+            },
+            "decisions": {
+                "title": "Actions et notes",
+                "choose": "Choisir une action…",
+                "choices": {
+                    "note": "Note",
+                    "postpone": "Reporter: revalider plus tard",
+                    "probably_demolished": "Bâtiment probablement démoli: reporter",
+                    "report": "Signaler au RQA",
+                    "report_missing": "Signaler au RQA: adresse manquante",
+                    "report_mamh": "Signaler au MAMH: erreur du rôle foncier"
                 },
-                "failed": "La décision n’est pas sauvegardée: {error}"
+                "text": "Raison ou note",
+                "save": "Enregistrer",
+                "saved": {
+                    "note": "Note",
+                    "report": "Signalée au RQA",
+                    "report_mamh": "Signalée au MAMH"
+                },
+                "undo": "Annuler",
+                "failed": "La décision n’est pas enregistrée: {error}"
             },
             "save_failed": "Les points ne sont pas enregistrés, ils restent en attente: {error}",
             "click": {

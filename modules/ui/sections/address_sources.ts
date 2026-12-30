@@ -1,5 +1,6 @@
 import { uniq } from 'es-toolkit';
 
+import { decidedPlace, decisionChoices } from '../../behavior/decisions';
 import { addressesOfDoor, type DoorAddresses } from '../../behavior/door_addresses';
 import { addressNotInRqa } from '../../behavior/missing_address';
 import { warningsAbout } from '../../behavior/registry_warnings';
@@ -8,13 +9,12 @@ import type { AddressDetails, DgeqDetails, RqaDetails, Warning } from '../../cor
 import type { EntityId } from '../../osm';
 import { services } from '../../services';
 import { renderAddAddress } from '../add_address';
+import { renderDecisions } from '../address_decisions';
 import {
     destroyedAt,
     formattedPostalCode,
-    hasPostpone,
     renderDestroyed,
     renderLot,
-    renderPostpone,
     renderRows,
     renderUnits,
     renderWarnings,
@@ -68,9 +68,9 @@ const dgeqRows = (addresses: DgeqDetails[]) => sharedRows(addresses, [
 
 /**
  * Sections of the panel of an OSM address or entrance (fork): the addresses to check of its property registry units,
- * the destroyed ones of their lot, the form adding to an entrance the address the RQA does not have, and the decisions
- * postponing them, then what the property registry, the RQA and the DGEQ know of it, collapsed by default. There is none
- * for a source without this address, nor for another element.
+ * the destroyed ones of their lot, the form adding to an entrance the address the RQA does not have, and the decisions on
+ * them, then what the property registry, the RQA and the DGEQ know of it, collapsed by default. There is none for a source
+ * without this address, nor for another element.
  * @param context The iD application context
  * @returns The sections, in their order
  */
@@ -87,6 +87,11 @@ export function uiSectionsAddressSources(context: iD.Context) {
     function addresses(): DoorAddresses {
         const node = selectedNode();
         return node ? addressesOfDoor(context, node) : { units: [], rqaPoints: [], civics: [] };
+    }
+
+    function decided() {
+        const { units, rqaPoints } = addresses();
+        return decidedPlace(units, rqaPoints);
     }
 
     function warnings(): Warning[] {
@@ -172,13 +177,11 @@ export function uiSectionsAddressSources(context: iD.Context) {
             .content((selection: any) => {
                 renderAddAddress(context, selection.classed('address-details', true), addresses().units);
             }),
-        newSection('registry-postpone')
-            .shouldDisplay(() => {
-                const { units } = addresses();
-                return units.length > 0 && hasPostpone(context, units);
-            })
-            .content((selection: any) => {
-                renderPostpone(context, selection.classed('address-details', true), addresses().units);
+        newSection('registry-decisions')
+            .label(() => t.append('address_validation.decisions.title'))
+            .shouldDisplay(() => decisionChoices(decided()).length > 0)
+            .disclosureContent((selection: any) => {
+                renderDecisions(context, selection.classed('address-details', true), decided());
             }),
         newSection('registry-units')
             .label(() => t.append('address_validation.panel_title'))

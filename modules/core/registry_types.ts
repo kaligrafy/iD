@@ -58,6 +58,8 @@ export interface RegistryUnit {
     civic: string | null;
     /** null when its addresses are not postponed, undefined with an API older than this decision */
     postponed?: Postponed | null;
+    /** Reports and notes on its addresses, undefined with an API older than them */
+    remarks?: Remark[];
 }
 
 /** Decision to validate the addresses of a unit again later */
@@ -65,6 +67,23 @@ export interface Postponed {
     reason: string | null;
     /** Whether the property registry changed the unit since: it is to validate again */
     revalidate: boolean;
+}
+
+/** Decision taken by hand on the addresses of a door. `report`: to the RQA; `report_mamh`: to the MAMH, which produces the
+ * property registry; `note`: a text only. */
+export type DoorDecision = 'postpone' | 'report' | 'report_mamh' | 'note';
+
+/** Report or note on addresses */
+export interface Remark {
+    kind: Exclude<DoorDecision, 'postpone'>;
+    text: string | null;
+}
+
+/** Answer of `propertyRegistry.decide` and `propertyRegistry.undoDecision`: what is then saved on the units and the RQA
+ * addresses of the door, by id, without the ones having nothing */
+export interface SavedDecisions {
+    units: Record<string, { postponed: Postponed | null; remarks: Remark[] }>;
+    rqa: Record<string, Remark[]>;
 }
 
 /** What was at the point of an RQA address when it was placed there by hand */
@@ -95,6 +114,8 @@ export interface RqaPoint {
     /** Tags of its address when it is added to OSM, null when they are not all known: its street is not a combined one, or
      * its postal code or its city is to choose. Undefined with an API older than this module. */
     osmTags?: Record<string, string> | null;
+    /** Reports and notes on its addresses, undefined with an API older than them */
+    remarks?: Remark[];
 }
 
 /** RQA addresses with the same point, civic number and street name, whose building was destroyed: the RQA no longer has

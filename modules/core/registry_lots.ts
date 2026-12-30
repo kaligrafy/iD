@@ -27,6 +27,9 @@ export interface LinkedPlace {
     door?: osmNode;
 }
 
+/** What a decision by hand is taken on: units at the same place and RQA points */
+export type DecidedPlace = Pick<LinkedPlace, 'units' | 'rqaPoints'>;
+
 /** Units to place with a click in a lot, or why none is: the lots or the units there are not loaded yet, the click is
  * in no lot, the lot has no unit, or its units are not all at the same place */
 export type LotClick =
