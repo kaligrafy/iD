@@ -1,5 +1,6 @@
 import { groupBy } from 'es-toolkit';
 
+import { actionChangeTags } from '../actions/change_tags';
 import { geoExtent, geoSphericalDistance } from '../geo';
 import type { osmNode } from '../osm';
 import { services } from '../services';
@@ -35,4 +36,10 @@ export function incompleteAddresses(nodes: osmNode[]): IncompleteAddress[] {
         ));
         return missing.length ? [{ node, missing: Object.fromEntries(missing) }] : [];
     });
+}
+
+/** Add their missing tags to OSM addresses, as one step of the edits of iD */
+export function addMissingTags(context: iD.Context, addresses: IncompleteAddress[], annotation: string) {
+    const actions = addresses.map(({ node, missing }) => actionChangeTags(node.id, { ...node.tags, ...missing }));
+    context.perform((graph) => actions.reduce((edited, action) => action(edited), graph), annotation);
 }

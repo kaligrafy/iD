@@ -21,7 +21,7 @@ export function operationAcceptLot(context: iD.Context, warnings: Warning[]) {
     operation.keys = [] as string[];
     operation.title = t.append('address_validation.accept_lot.title');
     operation.hasLabel = true;
-    operation.group = 'accept_lot';
+    operation.group = 'address';
 
     return operation;
 }
