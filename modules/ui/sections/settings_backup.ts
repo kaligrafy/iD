@@ -1,7 +1,25 @@
+import { patchHash } from '../../behavior';
 import { t } from '../../core/localizer';
+import { prefs } from '../../core/preferences';
+import { CUSTOM_TEMPLATE_PREF } from '../../renderer/background_custom_entries';
 import { svgIcon } from '../../svg/icon';
 import { uiSection } from '../section';
 import { applyBackup, buildBackup, parseBackup } from '../../core/settings_backup';
+import { utilStringQs } from '../../util';
+
+/**
+ * Put the settings in the URL hash in place of the ones it has. When the page is loaded, iD reads the custom background,
+ * its offset and the hidden features in the hash first, then saves them over the settings.
+ */
+function updateHashFromSettings() {
+    const isCustomShown = utilStringQs(window.location.hash).background?.startsWith('custom:');
+    const template = prefs(CUSTOM_TEMPLATE_PREF);
+    patchHash({
+        disable_features: null,
+        // without offset, the custom background has the one saved with it
+        ...(isCustomShown && { background: template ? `custom:${template}` : null, offset: null })
+    });
+}
 
 /**
  * Preferences section to export all iD settings (localStorage) to a JSON file
@@ -40,6 +58,7 @@ export function uiSectionSettingsBackup(context: any) {
             try {
                 const data = parseBackup(JSON.parse(String(reader.result || '')));
                 applyBackup(data);
+                updateHashFromSettings();
                 window.location.reload();
             } catch {
                 showError(container);
