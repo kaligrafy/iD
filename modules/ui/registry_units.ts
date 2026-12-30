@@ -3,7 +3,7 @@ import { addressSourcesAround } from '../behavior/address_sources';
 import { placeDoor } from '../behavior/registry_links';
 import { localizer, t } from '../core/localizer';
 import type { PlacedUnit } from '../core/registry_lots';
-import type { RegistryAddress, Warning } from '../core/registry_types';
+import type { Lot, RegistryAddress, Warning } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { services } from '../services';
@@ -64,20 +64,18 @@ export function renderRows<T>(tables: any, rows: (datum: T) => DetailRow[], pref
     lines.select('td').text(([, value]: DetailRow) => value);
 }
 
-/** Owners of the lot of a location */
-export function renderOwners(body: any, loc: Vec2) {
-    const service = services.addressValidation;
-    const owners = service.lotAt(loc)?.owners ?? [];
-    const section = body.selectAll('.registry-lot-owners')
-        .data(owners.length ? [owners] : [])
+/** Number of the lot of a location, and of the former one there: the RQA can still declare it */
+export function renderLot(body: any, loc: Vec2) {
+    const { existing, former } = services.addressValidation.lotsAt(loc);
+    const lots: [key: string, lot: Lot | undefined][] = [['lot', existing], ['former_lot', former]];
+    const tables = body.selectAll('.registry-lot')
+        .data([lots.flatMap(([key, lot]) => (lot ? [[key, lot.number]] : []))])
         .join((enter: any) => {
-            const div = enter.append('div').attr('class', 'registry-lot-owners');
-            div.append('h3');
-            div.append('ul');
-            return div;
+            const table = enter.append('table').attr('class', 'registry-lot');
+            table.append('tbody');
+            return table;
         });
-    section.select('h3').text(t('address_validation.owners', { year: String(service.formerYear() ?? '?') }));
-    section.select('ul').selectAll('li').data(owners).join('li').text((owner: string) => owner);
+    renderRows(tables.select('tbody'), (rows: DetailRow[]) => rows, 'address_validation.unit');
 }
 
 /** Addresses to check, each with the button to keep it as it is */

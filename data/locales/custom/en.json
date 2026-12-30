@@ -287,7 +287,6 @@
             "save_points": "Save the points ({count})",
             "save_points_title": "Save in the property registry only, nothing is sent to OSM ({shortcut})",
             "panel_title": "Property registry",
-            "owners": "Owners of the lot ({year})",
             "warning": {
                 "other_lot": "{address} ({source}) is in the lot of another number.",
                 "check": "Checked, keep as is",
@@ -295,6 +294,8 @@
             },
             "unit": {
                 "no_address": "Without address",
+                "lot": "Lot",
+                "former_lot": "Former lot",
                 "position": "Point",
                 "aligned": "on its door",
                 "to_align": "to align",

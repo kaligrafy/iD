@@ -6,7 +6,7 @@ import { t } from '../../core/localizer';
 import type { AddressDetails, DgeqDetails, RqaDetails, Warning } from '../../core/registry_types';
 import type { EntityId } from '../../osm';
 import { services } from '../../services';
-import { renderOwners, renderRows, renderUnits, renderWarnings, type DetailRow } from '../registry_units';
+import { renderLot, renderRows, renderUnits, renderWarnings, type DetailRow } from '../registry_units';
 import { uiSection } from '../section';
 
 /** Largest number of values of a row, e.g. the numbers of the units of a tower (chosen by us) */
@@ -24,6 +24,9 @@ function sharedRows<T>(addresses: T[], columns: [key: string, valueOf: (address:
 /** `G4T 6A6`, as in OSM */
 const postalCode = (code: string | null) => code && code.replace(/^(\w{3})(\w{3})$/, '$1 $2');
 
+/** `1 234 567, 2 345 678`, as the lots of the cadastre */
+const lotNumbers = (lots: string | null) => lots && lots.split(',').map((lot) => lot.replace(/^(\d)(\d{3})(\d{3})$/, '$1 $2 $3')).join(', ');
+
 const rqaRows = (addresses: RqaDetails[]) => sharedRows(addresses, [
     ['address', ({ civic, street }) => [civic, street].filter((part) => part).join(' ')],
     ['unit_type', ({ unitType }) => unitType],
@@ -37,7 +40,7 @@ const rqaRows = (addresses: RqaDetails[]) => sharedRows(addresses, [
     ['category', ({ category }) => category],
     ['use_code', ({ useCode }) => useCode],
     ['unit_count', ({ unitCount }) => unitCount],
-    ['lots', ({ lots }) => lots],
+    ['lots', ({ lots }) => lotNumbers(lots)],
     ['assessment_id', ({ assessmentId }) => assessmentId],
     ['created_on', ({ createdOn }) => createdOn],
     ['modified_on', ({ modifiedOn }) => modifiedOn],
@@ -152,7 +155,7 @@ export function uiSectionsAddressSources(context: iD.Context) {
             .disclosureContent((selection: any) => {
                 const { units } = addresses();
                 selection.classed('address-details', true);
-                renderOwners(selection, units[0].loc);
+                renderLot(selection, units[0].loc);
                 renderUnits(context, selection, units);
             }),
         detailsSection('rqa-addresses', 'address_validation.details.rqa', ({ rqaPoints }) => rqaPoints.length > 0, ({ rqa }) => rqaRows(rqa)),

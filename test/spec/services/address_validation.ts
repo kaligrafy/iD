@@ -213,7 +213,7 @@ describe('services/address_validation', () => {
             expect([HOME, SECOND, THIRD].map((loc) => shapeContains(shape, loc))).toEqual([true, true, false]);
             expect(service.lotPlace(SECOND)).toEqual(service.lotPlace(HOME));
             expect(service.lotClick(SECOND)).toEqual({ units: [expect.objectContaining({ id: 'a' })] });
-            expect(service.lotAt(SECOND)!.number).toBe('2');
+            expect(service.lotsAt(SECOND).existing!.number).toBe('2');
         });
 
         it.each<{ description: string; content: Partial<RegistryTile> }>([
@@ -246,6 +246,20 @@ describe('services/address_validation', () => {
             expect(point.id).toBe('rqa-1');
             expect(service.isRepeated(point)).toBe(true);
         });
+    });
+
+    it('lotsAt: the existing lot, and the one which no longer exists there', async () => {
+        const [divided, first, second] = [
+            fakeLot({ number: 'divided', size: 60, state: 'gone' }),
+            fakeLot({ state: 'new' }),
+            fakeLot({ number: '2', loc: metersFrom(FAKE_LOC, 40, 0) })
+        ];
+        await load({ lots: [divided, first, second] });
+        const numbersAt = (x: number) => {
+            const { existing, former } = service.lotsAt(metersFrom(FAKE_LOC, x, 0));
+            return [existing?.number, former?.number];
+        };
+        expect([0, 20, 40].map(numbersAt)).toEqual([['1', 'divided'], [undefined, 'divided'], ['2', undefined]]);
     });
 
     it('getError: a unit, moved or not, with the others at its place', async () => {

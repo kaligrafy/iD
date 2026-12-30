@@ -100,12 +100,12 @@ describe('ui/sections/address_sources', () => {
         expect(titles()).toEqual([]);
     });
 
-    it('shows the units and the owners of their lot, and follows them', async () => {
-        await start({ content: { lots: [fakeLot({ owners: ['Proprio A'] })] } });
+    it('shows the units and the number of their lot, and follows them', async () => {
+        await start();
         expand('registry-units');
         expect(texts('.section-registry-units .registry-unit h3')).toEqual(['12 Rue AOSM PR RQA DGEQ']);
-        expect(texts('.section-registry-units .registry-lot-owners li')).toEqual(['Proprio A']);
-        const position = () => rows('registry-units')[0][1];
+        expect(rows('registry-units')[0]).toEqual(['Lot', '1']);
+        const position = () => rows('registry-units')[1][1];
         expect(position()).toBe('to align');
         const { service } = map;
         service.replay(service.movesTo({ units: service.getError('unit-1')!.units, rqaPoints: [] }, DOOR), 'to');
@@ -120,7 +120,7 @@ describe('ui/sections/address_sources', () => {
                     municipality: 'Laval',
                     borough: 'Sainte-Rose',
                     unitCount: 1,
-                    lots: '1234567',
+                    lots: '1234567,2345678',
                     assessmentId: '804847398510000000',
                     createdOn: '2020-01-31',
                     modifiedOn: '2026-02-01'
@@ -138,7 +138,7 @@ describe('ui/sections/address_sources', () => {
             [title('positioning'), 'Géocodée'],
             [title('category'), 'RESI'],
             [title('unit_count'), '1'],
-            [title('lots'), '1234567'],
+            [title('lots'), '1 234 567, 2 345 678'],
             [title('assessment_id'), '804847398510000000'],
             [title('created_on'), '2020-01-31'],
             [title('modified_on'), '2026-02-01'],

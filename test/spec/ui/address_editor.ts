@@ -65,8 +65,7 @@ describe('ui/address_editor', () => {
         .map((row) => [row.querySelector('th')!.textContent, row.querySelector('td')!.textContent]);
     const title = (key: string) => t(`address_validation.unit.${key}`);
 
-    it('shows a unit, and all the owners of its lot', async () => {
-        const owners = ['Proprio A', '<b>Proprio B</b>', 'Proprio C', 'Proprio D'];
+    it('shows a unit, with the number of its lot but not its owners', async () => {
         const unit = fakeUnit({
             addresses: [fakeAddress('Rue B', { civics: [], sources: [] }), fakeAddress('12 Rue A', { sources: ['PR', 'RQA', 'DGEQ'] }), fakeAddress('14 RUE A', { sources: [] })],
             useCode: 1541,
@@ -81,10 +80,9 @@ describe('ui/address_editor', () => {
             buildingValue: 1250000,
             approximate: true
         });
-        await show([unit], [fakeLot({ owners })]);
-        expect(texts('.registry-lot-owners li')).toEqual(owners);
-        expect(texts('.registry-lot-owners h3')).toEqual(['Owners of the lot (2025)']);
-        expect(all('b')).toEqual([]);
+        await show([unit], [fakeLot({ number: '1 234 567', owners: ['Proprio A'] })]);
+        expect(rows('.registry-lot')).toEqual([['Lot', '1 234 567']]);
+        expect(container.text()).not.toContain('Proprio');
         expect(texts('.registry-unit h3')).toEqual(['12 Rue APR RQA DGEQ', '14 RUE A', 'Rue B']);
         expect(texts('.registry-sources')).toEqual(['PR RQA DGEQ']);
         expect(rows('.registry-unit')).toEqual([
@@ -102,7 +100,12 @@ describe('ui/address_editor', () => {
         expect(texts('button:not(.close)')).toEqual([]);
     });
 
-    it('has no row for a missing value, nor owners without cadastre', async () => {
+    it('shows the former number of a new lot, which the RQA can still have', async () => {
+        await show([fakeUnit()], [fakeLot({ number: '6 700 001', state: 'new' }), fakeLot({ number: '1 234 567', size: 60, state: 'gone' })]);
+        expect(rows('.registry-lot')).toEqual([['Lot', '6 700 001'], ['Former lot', '1 234 567']]);
+    });
+
+    it('has no row for a missing value, nor lot without cadastre', async () => {
         await show([fakeUnit({
             addresses: [],
             useCode: null,
@@ -114,7 +117,7 @@ describe('ui/address_editor', () => {
             landAreaM2: null,
             buildingValue: null
         })], null);
-        expect(all('.registry-lot-owners')).toEqual([]);
+        expect(all('.registry-lot tr')).toEqual([]);
         expect(texts('.registry-unit h3')).toEqual([title('no_address')]);
         expect(rows('.registry-unit')).toEqual([[title('position'), title('to_align')]]);
     });
@@ -189,14 +192,13 @@ describe('ui/address_editor', () => {
     it('follows the unit once moved', async () => {
         const editor = await show([fakeUnit()], [fakeLot(), fakeLot({
             number: '2',
-            loc: metersFrom(FAKE_LOC, 40, 0),
-            owners: ['Proprio B']
+            loc: metersFrom(FAKE_LOC, 40, 0)
         })]);
         const { units } = api.service.getError('unit-1')!;
         api.service.replay(api.service.movesTo({ units, rqaPoints: [] }, metersFrom(FAKE_LOC, 40, 0)), 'to');
         editor.error(api.service.getError('unit-1')!);
         expect(rows('.registry-unit')[0]).toEqual([title('position'), title('aligned')]);
-        expect(texts('.registry-lot-owners li')).toEqual(['Proprio B']);
+        expect(rows('.registry-lot')).toEqual([['Lot', '2']]);
     });
 
     describe('in iD', () => {
