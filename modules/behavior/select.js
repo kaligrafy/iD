@@ -135,6 +135,11 @@ export function behaviorSelect(context) {
         var id = (d3_event.pointerId || 'mouse').toString();
         if (_downPointers[id]) {
             _downPointers[id].lastEvent = d3_event;
+            // even if it comes back, as when a lasso ends where it began (fork)
+            var first = _downPointers[id].firstEvent;
+            if (geoVecLength([first.clientX, first.clientY], [d3_event.clientX, d3_event.clientY]) > _tolerancePx) {
+                _downPointers[id].hasMovedAway = true;
+            }
         }
         if (!d3_event.pointerType || d3_event.pointerType === 'mouse') {
             _lastMouseEvent = d3_event;
@@ -158,7 +163,7 @@ export function behaviorSelect(context) {
 
         if (pointer.done) return;
 
-        click(pointer.firstEvent, d3_event, id);
+        click(pointer.firstEvent, d3_event, id, pointer.hasMovedAway);
     }
 
 
@@ -200,7 +205,7 @@ export function behaviorSelect(context) {
     }
 
 
-    function click(firstEvent, lastEvent, pointerId) {
+    function click(firstEvent, lastEvent, pointerId, hasMovedAway) {
         cancelLongPress();
 
         var mapNode = context.container().select('.main-map').node();
@@ -252,7 +257,7 @@ export function behaviorSelect(context) {
         );
 
         // place the property registry units of the lot (fork)
-        if (lastEvent.shiftKey && !_showMenu &&
+        if (lastEvent.shiftKey && !_showMenu && !hasMovedAway &&
             shiftClickLot(context, context.projection.invert(p2), targetDatum)) {
             resetProperties();
             return;
