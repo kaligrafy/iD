@@ -7248,6 +7248,7 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     padding: 0 5px;
 }
 .address-bar .address-bar-to-check,
+.address-bar .address-bar-add,
 .address-bar .address-bar-save {
     height: 26px;
     padding: 0 10px;

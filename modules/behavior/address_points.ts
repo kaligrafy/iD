@@ -1,8 +1,6 @@
 import { select as d3_select } from 'd3-selection';
 import { throttle } from 'es-toolkit';
 
-import { actionAddEntity } from '../actions/add_entity';
-import { actionChangeTags } from '../actions/change_tags';
 import { actionMoveNode } from '../actions/move_node';
 import type { Action } from '../core/history';
 import { t } from '../core/localizer';
@@ -14,11 +12,11 @@ import type { Warning } from '../core/registry_types';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
 import { modeSelectError } from '../modes/select_error';
-import { osmNode } from '../osm';
+import type { osmNode } from '../osm';
 import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
 import { keepPendingMoves } from './kept_moves';
-import { missingAddress } from './missing_address';
+import { addressAction, missingAddress } from './missing_address';
 import { doorUnder, isMovable, linkedPlace, placesOfDoor, type TouchTarget } from './registry_links';
 import { isSectorComplete, warnedLoc, warningsLeft } from './registry_warnings';
 
@@ -127,9 +125,7 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
 
     const actions: Action[] = [];
     if (!target && own) actions.push(actionMoveNode(own.id, roundedLoc(loc)));
-    const node = target ?? own;
-    if (tags && node) actions.push(actionChangeTags(node.id, { ...node.tags, ...tags }));
-    else if (tags) actions.push(actionAddEntity(new osmNode({ loc: roundedLoc(loc), tags })));
+    if (tags) actions.push(addressAction(tags, loc, target ?? own));
 
     const moves = target
         ? service.movesTo(place, target.loc, { door: target, separated: false })

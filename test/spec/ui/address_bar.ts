@@ -1,18 +1,18 @@
 import { actionDeleteNode } from '../../../modules/actions';
 import { behaviorAddressPoints } from '../../../modules/behavior/address_points';
-import type { Sector, Warning } from '../../../modules/core/registry_types';
+import type { RegistryTile, Sector, Warning } from '../../../modules/core/registry_types';
 import { modeAddPoint } from '../../../modules/modes';
 import { uiAddressBar } from '../../../modules/ui/address_bar';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeLot, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
 
 describe('ui/address_bar', () => {
     const NORTH = metersFrom(FAKE_LOC, 0, 40);
     const UNITS: Sector['units'] = [['a', ...FAKE_LOC], ['b', ...NORTH]];
     let map: Awaited<ReturnType<typeof addressMap>>;
 
-    async function show(sector: Sector, warnings: Warning[] = []) {
-        map = await addressMap({ lots: [fakeLot()], units: [fakeUnit({ id: 'a' })] }, sector, warnings);
+    async function show(sector: Sector, warnings: Warning[] = [], content: Partial<RegistryTile> = {}) {
+        map = await addressMap({ lots: [fakeLot()], units: [fakeUnit({ id: 'a' })], ...content }, sector, warnings);
         behaviorAddressPoints(map.context)();
         map.container.append('div').attr('class', 'over-map').call(uiAddressBar(map.context));
         await map.service.sector.follow(FAKE_LOC);
@@ -73,6 +73,15 @@ describe('ui/address_bar', () => {
         await show(fakeSector({ units: UNITS }));
         await vi.waitFor(() => expect(toCheckButton().textContent).toBe('0 to check'));
         expect(toCheckButton().disabled).toBe(true);
+    });
+
+    it('adds the addresses of the aligned units to OSM', async () => {
+        const osmTags = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        await show(fakeSector(), [], { units: [fakeUnit({ id: 'a', aligned: true })], rqaPoints: [fakeRqaPoint({ osmTags })] });
+        const button = bar()!.querySelector<HTMLButtonElement>('.address-bar-add')!;
+        expect(button.textContent).toBe('Add the addresses');
+        button.click();
+        expect(map.context.history().changes().created.map(({ tags }) => tags)).toEqual([osmTags]);
     });
 
     it('saves the points, once at a time', async () => {

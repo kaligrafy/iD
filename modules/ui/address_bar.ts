@@ -1,4 +1,5 @@
 import { goToNextWarning, goToSector, isAligning, savePoints } from '../behavior/address_points';
+import { addAlignedAddresses } from '../behavior/aligned_addresses';
 import { warningsLeft } from '../behavior/registry_warnings';
 import { localizer, t } from '../core/localizer';
 import type { Sector } from '../core/registry_types';
@@ -7,8 +8,8 @@ import { uiCmd } from './cmd';
 
 /**
  * Bar of the property registry over the map (fork), there when its units can be placed: the active sector, how many
- * units are left to align and addresses to check there, the latter being a button going to the next one, and the button
- * saving the moved ones.
+ * units are left to align and addresses to check there, the latter being a button going to the next one, the button adding
+ * to OSM the addresses of the aligned units of the view, and the one saving the moved units.
  * @param context The iD application context
  * @returns A function appending the bar to a selection
  */
@@ -58,6 +59,11 @@ export function uiAddressBar(context: iD.Context) {
                     .attr('class', 'address-bar-to-check')
                     .attr('title', t('address_validation.to_check_title'))
                     .on('click', () => { goToNextWarning(context); });
+                div.append('button')
+                    .attr('class', 'address-bar-add')
+                    .attr('title', t('address_validation.add_addresses_title'))
+                    .text(t('address_validation.add_addresses'))
+                    .on('click', () => { addAlignedAddresses(context); });
                 div.append('button')
                     .attr('class', 'address-bar-save')
                     .attr('title', t('address_validation.save_points_title', { shortcut: uiCmd('⌘⇧S') }))
