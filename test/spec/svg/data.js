@@ -1,5 +1,4 @@
 import { fn } from '@vitest/spy';
-import { setTimeout } from 'node:timers/promises';
 import { select as d3_select } from 'd3-selection';
 import { dispatch as d3_dispatch } from 'd3-dispatch';
 
@@ -126,7 +125,7 @@ describe('iD.svgData', function () {
             dispatch.on('change', spy);
             render.fileList(files);
 
-            await setTimeout(200);
+            await new Promise(resolve => { dispatch.on('change.loaded', resolve); });
             expect(spy).toHaveBeenCalledOnce();
             surface.call(render);
             var path;
@@ -145,7 +144,7 @@ describe('iD.svgData', function () {
             dispatch.on('change', spy);
             render.fileList(files);
 
-            await setTimeout(200);
+            await new Promise(resolve => { dispatch.on('change.loaded', resolve); });
             expect(spy).toHaveBeenCalledOnce();
             surface.call(render);
             var path;
@@ -164,7 +163,7 @@ describe('iD.svgData', function () {
             dispatch.on('change', spy);
             render.fileList(files);
 
-            await setTimeout(200);
+            await new Promise(resolve => { dispatch.on('change.loaded', resolve); });
             expect(spy).toHaveBeenCalledOnce();
             surface.call(render);
             var path;
