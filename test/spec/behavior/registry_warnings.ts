@@ -11,13 +11,15 @@ type SettleCase = { description: string; warning: Warning; settle: () => void; i
 describe('behavior/registry_warnings', () => {
     /** Center of the lot beside the one of the unit, where its address is */
     const BESIDE = metersFrom(FAKE_LOC, 20, 0);
+    /** Center of the lot of the same owner, on the other side of the one of the unit */
+    const SECOND = metersFrom(FAKE_LOC, -20, 0);
     const RQA = fakeWarning({ loc: BESIDE });
     const OSM = fakeWarning({ source: 'osm', ids: ['node/1'], loc: BESIDE });
     let map: Awaited<ReturnType<typeof addressMap>>;
 
     async function start(warnings: Warning[], sector: Partial<Sector> = {}) {
         map = await addressMap({
-            lots: [fakeLot(), fakeLot({ number: '2', loc: BESIDE })],
+            lots: [fakeLot(), fakeLot({ number: '2', loc: BESIDE }), fakeLot({ number: '3', loc: SECOND, owners: fakeLot().owners })],
             units: [fakeUnit({ aligned: true })],
             rqaPoints: [fakeRqaPoint({ loc: BESIDE })]
         }, fakeSector(sector), warnings);
@@ -51,6 +53,11 @@ describe('behavior/registry_warnings', () => {
             description: 'settled by its OSM node moved in the lot of the unit',
             warning: OSM,
             settle: () => moveNode(metersFrom(FAKE_LOC, 5, 0))
+        },
+        {
+            description: 'settled by its OSM node moved in the second lot of the unit',
+            warning: OSM,
+            settle: () => moveNode(SECOND)
         },
         {
             description: 'settled by its OSM node deleted',

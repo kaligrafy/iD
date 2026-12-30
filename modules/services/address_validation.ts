@@ -9,6 +9,7 @@ import {
 } from '../core/address_api';
 import { roundedLoc, sharedCivic } from '../core/registry_doors';
 import {
+    areNeighboursOfSameOwners,
     areStacked,
     lotExtent,
     lotIntersects,
@@ -53,6 +54,10 @@ const DETAILS_TIMEOUT_MS = 10_000;
 /** Farthest RQA point from the units of the lot it declares, in metres, as in the warnings of the API (chosen by us) */
 const MAX_DECLARED_DISTANCE_M = 100;
 
+/** Longest second lot of a house, from west to east or from south to north, in metres. Chosen by us: a yard, and not the
+ * field of a farm, whose tiles would all have to be loaded before anything is linked in the lot of the house. */
+const MAX_SECOND_LOT_M = 100;
+
 /** Units with exactly the same location, selected in iD like the items of the QA services */
 export type RegistryItem = QAItem & { units: PlacedUnit[] };
 
@@ -82,8 +87,8 @@ export interface AddressValidation {
     /** RQA points where they are now, moved or not */
     rqaPoints(extent: geoExtent): PlacedRqaPoint[];
     /** RQA points following these units of a place: the ones placed with them. Otherwise the ones of their lot, when it
-     * has units and RQA points at one place each, with the same civic number. An RQA point is of the lot where it is
-     * when a unit there has its number, or else of the one it declares. */
+     * (see `propertyAt`) has units and RQA points at one place each, with the same civic number. An RQA point is of the
+     * lot where it is when a unit there has its number, or else of the one it declares. */
     rqaPointsOf(units: PlacedUnit[]): PlacedRqaPoint[];
     /** Whether an RQA point tells nothing more than the units of its lot: it is the only one there, and they have its address
      * with the RQA among its sources */
@@ -93,10 +98,14 @@ export interface AddressValidation {
     getError(id: string): RegistryItem | undefined;
     /** Existing lot of a location, the smallest one when there are several */
     lotAt(loc: Vec2): Lot | undefined;
-    /** Existing lot of a location with its units, when all of them are loaded and at the same place */
+    /** Existing lot of a location, as a single one with the others of the same house: the lot of its units, whose number it
+     * has, and the ones without units touching it, with the same owners. A lot stays alone when it touches several of
+     * these houses, has the RQA point of another number, or is longer than a yard. */
+    propertyAt(loc: Vec2): Lot | undefined;
+    /** Lot of a location as in `propertyAt` with its units, when all of them are loaded and at the same place */
     lotPlace(loc: Vec2): { lot: Lot; units: PlacedUnit[] } | undefined;
-    /** Units placed by a click at this location. Without request, unless its lot is not all loaded: the missing tiles
-     * are then asked for. */
+    /** Units placed by a click at this location, in their lot as in `propertyAt`. Without request, unless this lot is not
+     * all loaded: the missing tiles are then asked for. */
     lotClick(loc: Vec2): LotClick;
     /** Moves placing units on their door at this location, with the RQA points following them, not applied yet: none for
      * a point already there.
@@ -300,8 +309,30 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     );
     const unitsOfLot = (lot: Lot) => inLot(_unitTree, lot);
 
-    function lotPlace(loc: Vec2) {
+    /** Lots touching this one, with the same owners */
+    const sameOwnersAround = (lot: Lot) => search(_lotTree, lotExtent(lot).padByMeters(1))
+        .filter((other) => areNeighboursOfSameOwners(lot, other));
+
+    function propertyAt(loc: Vec2) {
         const lot = lotAt(loc);
+        if (!lot) return undefined;
+        const hasUnits = (other: Lot) => unitsOfLot(other).length > 0;
+        const home = hasUnits(lot) ? lot : sameOwnersAround(lot).find(hasUnits);
+        if (!home) return lot;
+        const civic = sharedCivic(unitsOfLot(home));
+        const lots = [home, ...sameOwnersAround(home).filter((other) => {
+            const [southWest, northWest, northEast] = lotExtent(other).polygon();
+            return !hasUnits(other)
+                && geoSphericalDistance(southWest, northWest) <= MAX_SECOND_LOT_M
+                && geoSphericalDistance(northWest, northEast) <= MAX_SECOND_LOT_M
+                && inLot(_rqaTree, other).every((point) => point.civic === civic)
+                && sameOwnersAround(other).filter(hasUnits).length === 1;
+        })];
+        return lots.includes(lot) ? { ...home, shape: lots.flatMap(({ shape }) => shape) } : lot;
+    }
+
+    function lotPlace(loc: Vec2) {
+        const lot = propertyAt(loc);
         if (!lot || missingTiles(loc, lot).length) return undefined;
         const units = unitsOfLot(lot);
         return units.length && areStacked(units) ? { lot, units } : undefined;
@@ -319,7 +350,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         const { lot } = place;
         const points = others.filter((point) => {
             if (point.civic !== civic) return false;
-            const itsLot = lotAt(point.loc);
+            const itsLot = propertyAt(point.loc);
             return itsLot?.number === lot.number || (
                 point.declaredLots.includes(lot.number)
                 && geoSphericalDistance(point.loc, loc) <= MAX_DECLARED_DISTANCE_M
@@ -382,7 +413,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         rqaPointsOf,
 
         isRepeated({ loc, address }) {
-            const lot = lotAt(loc);
+            const lot = propertyAt(loc);
             if (!lot || inLot(_rqaTree, lot).length > 1) return false;
             return unitsOfLot(lot).some(({ addresses }) => (
                 addresses.some(({ text, sources }) => text === address.text && sources.includes('RQA'))
@@ -397,6 +428,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         },
 
         lotAt,
+        propertyAt,
         lotPlace,
 
         async addressDetails(unitIds, rqaIds, civics) {
@@ -415,7 +447,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         },
 
         lotClick(loc) {
-            const lot = lotAt(loc);
+            const lot = propertyAt(loc);
             const missing = missingTiles(loc, lot);
             if (missing.length) {
                 requestTiles(missing);
