@@ -1,3 +1,5 @@
+import { mapValues } from 'es-toolkit';
+
 import { addAlignedAddresses } from '../../../modules/behavior/aligned_addresses';
 import { behaviorAddressPoints, placeUnits } from '../../../modules/behavior/address_points';
 import { addressNotInRqa } from '../../../modules/behavior/missing_address';
@@ -17,8 +19,8 @@ describe('operations/postpone', () => {
     const TO_VALIDATE: Postponed = { reason: DEMOLISHED, revalidate: true };
     let map: Awaited<ReturnType<typeof addressMap>>;
 
-    /** Units of the lot, aligned at the same place by default, and the answer of the API to the decisions */
-    async function start(units: Partial<RegistryUnit>[] = [{}], decision: unknown = { status: 'ok', result: null }) {
+    /** Units of the lot, aligned at the same place by default, and what the API has saved after a decision, or its error */
+    async function start(units: Partial<RegistryUnit>[] = [{}], saved: Record<string, Postponed> | string = {}) {
         map = await addressMap({
             lots: [fakeLot()],
             units: units.map((unit, i) => fakeUnit({ id: `unit-${i + 1}`, aligned: true, ...unit })),
@@ -26,7 +28,11 @@ describe('operations/postpone', () => {
         });
         behaviorAddressPoints(map.context)();
         const { answer } = map.socket;
-        map.socket.answer = (event, arg) => (event.endsWith('ostpone') ? decision : answer(event, arg));
+        const decision = typeof saved === 'string' ? { status: 'error', error: saved } : {
+            status: 'ok',
+            result: { units: mapValues(saved, (postponed) => ({ postponed, remarks: [] })), rqa: {} }
+        };
+        map.socket.answer = (event, arg) => (/\.(decide|undoDecision)$/.test(event) ? decision : answer(event, arg));
     }
 
     afterEach(() => { map.remove(); });
@@ -81,16 +87,20 @@ describe('operations/postpone', () => {
         { id: 'postpone', reason: null },
         { id: 'probably_demolished', reason: DEMOLISHED }
     ])('$id: postpones all the units of the place', async ({ id, reason }) => {
-        await start([{}, {}]);
+        const postponed = { reason, revalidate: false };
+        await start([{}, {}], { 'unit-1': postponed, 'unit-2': postponed });
         selectUnit();
         run(id);
-        await vi.waitFor(() => expect(units().map(({ postponed }) => postponed)).toEqual([{ reason, revalidate: false }, { reason, revalidate: false }]));
-        expect(decisions()).toEqual([{ event: 'propertyRegistry.postpone', arg: { ids: ['unit-1', 'unit-2'], reason } }]);
+        await vi.waitFor(() => expect(units().map((unit) => unit.postponed)).toEqual([postponed, postponed]));
+        expect(decisions()).toEqual([{
+            event: 'propertyRegistry.decide',
+            arg: { unitIds: ['unit-1', 'unit-2'], rqaIds: [], decision: 'postpone', text: reason }
+        }]);
         expect(operations().map((operation) => operation.id)).toEqual(['undo_postpone']);
     });
 
-    it('postpone: keeps the reason of an address to validate again, as the API does', async () => {
-        await start([{ postponed: TO_VALIDATE }]);
+    it('postpone: gives an address to validate again the reason the API kept', async () => {
+        await start([{ postponed: TO_VALIDATE }], { 'unit-1': POSTPONED });
         selectUnit();
         run('postpone');
         await vi.waitFor(() => expect(units()[0].postponed).toEqual(POSTPONED));
@@ -101,28 +111,31 @@ describe('operations/postpone', () => {
         selectUnit();
         run('undo_postpone');
         await vi.waitFor(() => expect(units()[0].postponed).toBeNull());
-        expect(decisions()).toEqual([{ event: 'propertyRegistry.undoPostpone', arg: { ids: ['unit-1'] } }]);
+        expect(decisions()).toEqual([{
+            event: 'propertyRegistry.undoDecision',
+            arg: { unitIds: ['unit-1'], rqaIds: [], decision: 'postpone' }
+        }]);
     });
 
     it('saves the point of the unit before, for the API to postpone it there', async () => {
-        await start([{ aligned: false }]);
+        await start([{ aligned: false }], { 'unit-1': POSTPONED });
         placeUnits(map.context, { units: units(), rqaPoints: [] }, DOOR);
         selectUnit();
         run('postpone');
         await vi.waitFor(() => expect(units()[0].postponed).not.toBeNull());
-        expect(decisions().map(({ event }) => event)).toEqual(['propertyRegistry.savePoints', 'propertyRegistry.postpone']);
+        expect(decisions().map(({ event }) => event)).toEqual(['propertyRegistry.savePoints', 'propertyRegistry.decide']);
         expect(map.service.pendingCount()).toBe(0);
     });
 
     it.each([
-        { description: 'refused by the API', postponed: null, error: 'read only', requests: 1 },
-        { description: 'with an API which does not know it', postponed: undefined, error: NO_ANSWER, requests: 0 }
-    ])('tells when it fails, $description', async ({ postponed, error, requests }) => {
-        await start([{ postponed }], { status: 'error', error: 'read only' });
+        { description: 'refused by the API', remarks: [], error: 'read only', requests: 1 },
+        { description: 'with an API which does not know it', remarks: undefined, error: NO_ANSWER, requests: 0 }
+    ])('tells when it fails, $description', async ({ remarks, error, requests }) => {
+        await start([{ remarks }], 'read only');
         selectUnit();
         run('postpone');
         await vi.waitFor(() => expect(map.message()).toBe(`The decision is not saved: ${error}`));
-        expect(units()[0].postponed).toBe(postponed);
+        expect(units()[0].postponed).toBeNull();
         expect(decisions()).toHaveLength(requests);
     });
 

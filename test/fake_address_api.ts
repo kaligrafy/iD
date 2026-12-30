@@ -148,6 +148,7 @@ export function fakeUnit({ loc = FAKE_LOC, ...properties }: Partial<RegistryUnit
         addresses: [fakeAddress('12 Rue A')],
         civic: '12',
         postponed: null,
+        remarks: [],
         ...properties
     };
 }
@@ -163,6 +164,7 @@ export function fakeRqaPoint({ loc = FAKE_LOC, ...properties }: Partial<RqaPoint
         category: 'RESI',
         declaredLots: [],
         link: null,
+        remarks: [],
         ...properties
     };
 }

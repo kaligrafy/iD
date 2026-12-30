@@ -17,6 +17,7 @@ import {
     fakeDestroyed,
     fakeLot,
     fakeOsmConnection,
+    fakeRqaPoint,
     fakeSector,
     fakeUnit,
     fakeWarning,
@@ -98,7 +99,7 @@ describe('ui/address_editor', () => {
             [title('land_area'), '5,000 m²'],
             [title('building_value'), '1,250,000 $']
         ]);
-        expect(texts('button:not(.close)')).toEqual([]);
+        expect(texts('button:not(.close)')).toEqual(['Save']);
     });
 
     it('shows the destroyed RQA addresses of the lot, and the form adding to OSM the address the RQA has no more', async () => {
@@ -115,47 +116,17 @@ describe('ui/address_editor', () => {
 
     it('has neither of them for an address the RQA has', async () => {
         await show([fakeUnit({ aligned: true })]);
-        expect(all('.registry-destroyed, form')).toEqual([]);
+        expect(all('.registry-destroyed, .registry-add-address')).toEqual([]);
     });
 
-    it.each([
-        {
-            description: 'an address the RQA does not have',
-            unit: { addresses: [fakeAddress('12 Rue A', { sources: ['PR'] })] },
-            expected: { text: [], buttons: ['Add to OSM', 'Postpone', 'Building probably demolished'] }
-        },
-        {
-            description: 'a postponed address',
-            unit: { postponed: { reason: 'Demolished', revalidate: false } },
-            expected: {
-                text: ['Postponed: Demolished. The address is to validate again once the property registry changes.'],
-                buttons: ['No longer postpone']
-            }
-        },
-        {
-            description: 'an address to validate again',
-            unit: { postponed: { reason: null, revalidate: true } },
-            expected: {
-                text: ['To validate again. The property registry changed since it was postponed.'],
-                buttons: ['Postpone', 'Building probably demolished', 'No longer postpone']
-            }
-        }
-    ])('has the decisions postponing $description', async ({ unit, expected }) => {
-        await show([fakeUnit({ aligned: true, ...unit })]);
-        expect({ text: texts('.registry-postpone p'), buttons: texts('button:not(.close)') }).toEqual(expected);
-    });
-
-    it('postpones the address with a click, and tells it at once', async () => {
-        const unit = fakeUnit({ aligned: true, addresses: [fakeAddress('12 Rue A', { sources: ['PR'] })] });
-        const editor = await show([unit]);
-        api.service.onChange(() => { editor.error(api.service.getError('unit-1')!); });
-        all('.registry-postpone button')[1].click();
-        await vi.waitFor(() => expect(texts('.registry-postpone p')[0]).toContain('Postponed: Building probably demolished.'));
-        expect(api.socket.requests.at(-1)).toEqual({
-            event: 'propertyRegistry.postpone',
-            arg: { ids: ['unit-1'], reason: 'Building probably demolished' }
-        });
-        expect(all('form')).toEqual([]);
+    it('has the actions and notes on its addresses and on the RQA ones, with what is saved', async () => {
+        const rqaPoint = fakeRqaPoint({ remarks: [{ kind: 'report', text: 'Wrong point' }] });
+        await show([fakeUnit({ aligned: true, postponed: { reason: 'Demolished', revalidate: false } })], undefined, { rqaPoints: [rqaPoint] });
+        expect(texts('.registry-decisions li span')).toEqual([
+            'Postponed: Demolished. The address is to validate again once the property registry changes.',
+            'Reported to the RQA: Wrong point'
+        ]);
+        expect(texts('.registry-decisions option')).toHaveLength(6);
     });
 
     it('shows the former number of a new lot, which the RQA can still have', async () => {

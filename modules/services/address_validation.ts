@@ -1,4 +1,4 @@
-import { isEqual, partition } from 'es-toolkit';
+import { isEqual, partition, uniqWith } from 'es-toolkit';
 import RBush, { type BBox } from 'rbush';
 
 import {
@@ -14,6 +14,7 @@ import {
     lotExtent,
     lotIntersects,
     shapeContains,
+    type DecidedPlace,
     type LinkedPlace,
     type LotClick,
     type PlacedRqaPoint,
@@ -32,7 +33,7 @@ import { isPostponed } from '../core/registry_postponed';
 import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
 import { createRegistryWarnings, type RegistryWarnings } from '../core/registry_warnings';
 import { t } from '../core/localizer';
-import type { AddressDetails, DestroyedAddress, Lot, Postponed, RegistryTile } from '../core/registry_types';
+import type { AddressDetails, DestroyedAddress, DoorDecision, Lot, RegistryTile, SavedDecisions } from '../core/registry_types';
 import { geoExtent, geoRawMercator, geoSphericalDistance, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
@@ -133,14 +134,14 @@ export interface AddressValidation {
      * or does not answer. Without any, sends nothing. */
     save(): Promise<void>;
     /**
-     * Postpone the addresses of loaded units, until the property registry changes them. Their moves are saved before: the
-     * API compares them with the units as they are then. Rejects, nothing being postponed, when the API refuses or does not
-     * answer.
-     * @param reason null without any: the one of units postponed before is kept
+     * Save a decision on the addresses of loaded units and RQA points: the API tells which of them have it. The moves of
+     * units to postpone are saved before: the API compares them with the units as they are then. Rejects, nothing being
+     * decided, when the API refuses or does not answer.
+     * @param text Reason of the decision, or text of the note. null without any: the saved one is kept.
      */
-    postpone(ids: string[], reason: string | null): Promise<void>;
-    /** No longer postpone the addresses of loaded units. Rejects as `postpone`. */
-    undoPostpone(ids: string[]): Promise<void>;
+    decide(place: DecidedPlace, decision: DoorDecision, text: string | null): Promise<void>;
+    /** Undo a decision on the addresses of loaded units and RQA points: their other ones are kept. Rejects as `decide`. */
+    undoDecision(place: DecidedPlace, decision: DoorDecision): Promise<void>;
     /** Where a unit is now, undefined when it is not loaded */
     unitLoc(id: string): Vec2 | undefined;
     /** Where an RQA point is now, by the first of its ids, undefined when it is not loaded */
@@ -421,22 +422,29 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         return saving;
     }
 
-    /** Send a decision on units, then keep it in them */
-    async function decide(event: string, { ids, ...arg }: { ids: string[]; reason?: string | null }, decisionOf: (unit: PlacedUnit) => Postponed | null) {
-        const units = () => ids.map((id) => _units.get(id)!);
+    /** Send a decision, then keep what is saved */
+    async function sendDecision(
+        event: string,
+        { units, rqaPoints }: DecidedPlace,
+        arg: { decision: DoorDecision; text?: string | null }
+    ) {
         // An older API would never answer
-        if (units().some(({ postponed }) => postponed === undefined)) throw new Error(t('address_validation.details.no_answer'));
-        if (ids.some(_unitMoves.isPending)) await save();
-        await api.request(event, { ids, ...arg });
-        for (const unit of units()) placeUnit({ ...unit, postponed: decisionOf(unit) });
+        if ([...units, ...rqaPoints].some(({ remarks }) => remarks === undefined)) throw new Error(t('address_validation.details.no_answer'));
+        const unitIds = units.map(({ id }) => id);
+        if (arg.decision === 'postpone' && unitIds.some(_unitMoves.isPending)) await save();
+        const rqaIds = rqaPoints.flatMap(({ ids }) => ids);
+        const saved = await api.request<SavedDecisions>(event, { unitIds, rqaIds, ...arg });
+        for (const id of unitIds) placeUnit({ ..._units.get(id)!, ...saved.units[id] ?? { postponed: null, remarks: [] } });
+        for (const { id, ids } of rqaPoints) {
+            const remarks = uniqWith(ids.flatMap((rqaId) => saved.rqa[rqaId] ?? []), isEqual);
+            placeRqaPoint({ ..._rqaPoints.get(id)!, remarks });
+        }
         tellChange();
     }
 
-    const postponing: Pick<AddressValidation, 'postpone' | 'undoPostpone'> = {
-        postpone: (ids, reason) => decide('propertyRegistry.postpone', { ids, reason }, ({ postponed }) => (
-            { reason: reason ?? postponed?.reason ?? null, revalidate: false }
-        )),
-        undoPostpone: (ids) => decide('propertyRegistry.undoPostpone', { ids }, () => null)
+    const deciding: Pick<AddressValidation, 'decide' | 'undoDecision'> = {
+        decide: (place, decision, text) => sendDecision('propertyRegistry.decide', place, { decision, text }),
+        undoDecision: (place, decision) => sendDecision('propertyRegistry.undoDecision', place, { decision })
     };
 
     return {
@@ -459,7 +467,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         formerYear: () => _formerYear,
         error: () => _error,
         ...inExtent,
-        ...postponing,
+        ...deciding,
         rqaPointsOf,
 
         isRepeated({ loc, address }) {

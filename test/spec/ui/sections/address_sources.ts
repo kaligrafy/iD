@@ -66,8 +66,8 @@ describe('ui/sections/address_sources', () => {
 
     it('has a collapsed section for each source with the address, without request', async () => {
         await start();
-        expect(titles()).toEqual(['Property registry', 'RQA', 'DGEQ']);
-        expect(all('details').map((node) => (node as HTMLDetailsElement).open)).toEqual([false, false, false]);
+        expect(titles()).toEqual(['Actions and notes', 'Property registry', 'RQA', 'DGEQ']);
+        expect(all('details').map((node) => (node as HTMLDetailsElement).open)).toEqual([true, false, false, false]);
         expect(all('table')).toEqual([]);
         expect(detailsRequests()).toEqual([]);
     });
@@ -95,15 +95,15 @@ describe('ui/sections/address_sources', () => {
         expect(forms()).toEqual([]);
     });
 
-    it.each([
-        { description: 'postponed', postponed: { reason: null, revalidate: false }, expected: ['No longer postpone'] },
-        { description: 'which is not', postponed: null, expected: [] }
-    ])('has the decision postponing an OSM address $description, not collapsed', async ({ postponed, expected }) => {
-        await start({ content: { units: [fakeUnit({ ...EVERYWHERE, postponed })] } });
-        const buttons = () => texts('.section:not(.hide) .registry-postpone button');
-        expect(buttons()).toEqual(expected);
+    it('has the actions and notes, not collapsed, with what is saved on the units and the RQA addresses', async () => {
+        await start({ content: {
+            units: [fakeUnit({ ...EVERYWHERE, remarks: [{ kind: 'note', text: 'A note' }] })],
+            rqaPoints: [fakeRqaPoint({ remarks: [{ kind: 'report', text: null }] })]
+        } });
+        const saved = () => texts('.section:not(.hide) .registry-decisions li span');
+        expect(saved()).toEqual(['Note: A note', 'Reported to the RQA']);
         show(['n2']);
-        expect(buttons()).toEqual([]);
+        expect(saved()).toEqual([]);
     });
 
     it('is at the end of the panel of iD', async () => {
@@ -117,9 +117,9 @@ describe('ui/sections/address_sources', () => {
         {
             description: 'the property registry',
             content: { units: [fakeUnit({ addresses: [fakeAddress('12 Rue A', { sources: ['PR'] })] })], rqaPoints: [] },
-            expected: ['Property registry']
+            expected: ['Actions and notes', 'Property registry']
         },
-        { description: 'the RQA', content: { units: [] }, expected: ['RQA'] },
+        { description: 'the RQA', content: { units: [] }, expected: ['Actions and notes', 'RQA'] },
         { description: 'none of them', content: { units: [], rqaPoints: [] }, expected: [] }
     ])('has only the sections of $description when the others do not have the address', async ({ content, expected }) => {
         await start({ content });

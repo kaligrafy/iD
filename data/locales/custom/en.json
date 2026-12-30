@@ -308,7 +308,27 @@
                 "panel": {
                     "postponed": "{decision}. The address is to validate again once the property registry changes.",
                     "to_validate": "{decision}. The property registry changed since it was postponed."
+                }
+            },
+            "decisions": {
+                "title": "Actions and notes",
+                "choose": "Choose an action…",
+                "choices": {
+                    "note": "Note",
+                    "postpone": "Postpone: validate again later",
+                    "probably_demolished": "Building probably demolished: postpone",
+                    "report": "Report to the RQA",
+                    "report_missing": "Report to the RQA: missing address",
+                    "report_mamh": "Report to the MAMH: property registry error"
                 },
+                "text": "Reason or note",
+                "save": "Save",
+                "saved": {
+                    "note": "Note",
+                    "report": "Reported to the RQA",
+                    "report_mamh": "Reported to the MAMH"
+                },
+                "undo": "Undo",
                 "failed": "The decision is not saved: {error}"
             },
             "save_failed": "The points are not saved, they stay pending: {error}",
