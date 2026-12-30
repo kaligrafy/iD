@@ -96,8 +96,9 @@ export interface AddressValidation {
     /** Item of a unit with the others at its place, by id, undefined when it is not loaded. Its name is the one of the
      * other services of iD. */
     getError(id: string): RegistryItem | undefined;
-    /** Existing lot of a location, the smallest one when there are several */
-    lotAt(loc: Vec2): Lot | undefined;
+    /** Existing lot of a location, the smallest one when there are several, and the one of the former cadastre whose number
+     * no longer exists */
+    lotsAt(loc: Vec2): { existing?: Lot; former?: Lot };
     /** Existing lot of a location, as a single one with the others of the same house: the lot of its units, whose number it
      * has, and the ones without units touching it, with the same owners. A lot stays alone when it touches several of
      * these houses, has the RQA point of another number, or is longer than a yard. */
@@ -297,12 +298,13 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
 
     const search = <T>(tree: RBush<Boxed<T>>, extent: geoExtent) => tree.search(extent.bbox()).map(({ data }) => data);
 
-    function lotAt(loc: Vec2) {
+    function smallestLotAt(loc: Vec2, isGone: boolean) {
         const lots = search(_lotTree, new geoExtent(loc))
-            .filter((lot) => lot.state !== 'gone' && shapeContains(lot.shape, loc))
+            .filter((lot) => (lot.state === 'gone') === isGone && shapeContains(lot.shape, loc))
             .map((lot) => ({ lot, area: lotExtent(lot).area() }));
         return lots.sort((a, b) => a.area - b.area)[0]?.lot;
     }
+    const lotAt = (loc: Vec2) => smallestLotAt(loc, false);
 
     const inLot = <T extends { loc: Vec2 }>(tree: RBush<Boxed<T>>, lot: Lot) => (
         search(tree, lotExtent(lot)).filter(({ loc }) => shapeContains(lot.shape, loc))
@@ -427,7 +429,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             return new QAItem(unit.loc, { title: SERVICE }, '', id, { units } as any) as RegistryItem;
         },
 
-        lotAt,
+        lotsAt: (loc) => ({ existing: lotAt(loc), former: smallestLotAt(loc, true) }),
         propertyAt,
         lotPlace,
 
