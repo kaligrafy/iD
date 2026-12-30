@@ -1,9 +1,10 @@
-import { incompleteAddresses } from '../../../modules/behavior/incomplete_address';
+import { completeAddresses, incompleteAddresses } from '../../../modules/behavior/incomplete_address';
 import { setAddressApiUrl } from '../../../modules/core/address_api';
 import type { RqaPoint } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { osmNode } from '../../../modules/osm';
 import { services } from '../../../modules/services';
+import { addressMap } from '../../address_map';
 import { answerTiles, connectedAddressValidation, FAKE_LOC, fakeProjection, fakeRqaPoint, metersFrom } from '../../fake_address_api';
 
 describe('behavior/incomplete_address', () => {
@@ -61,5 +62,41 @@ describe('behavior/incomplete_address', () => {
         { description: 'two numbers, one not in the RQA', tags: { ...ADDRESS, 'addr:housenumber': '12;14' }, expected: undefined }
     ])('gives the tags missing from an OSM address having $description', async ({ tags, rqaPoints = [{ osmTags: WHOLE }], expected }) => {
         expect(await missingTags(tags, rqaPoints)).toEqual(expected);
+    });
+
+    describe('completeAddresses', () => {
+        const [FIRST, SECOND, FAR] = [0, 10, 80].map((east) => metersFrom(FAKE_LOC, east, 0));
+        const tagsOf = (number: string) => ({ ...WHOLE, 'addr:housenumber': number });
+        const incomplete = (number: string) => ({ ...ADDRESS, 'addr:housenumber': number });
+        let map: Awaited<ReturnType<typeof addressMap>>;
+
+        beforeEach(async () => {
+            map = await addressMap({
+                rqaPoints: ['12', '14', '16'].map((number) => fakeRqaPoint({ ids: [number], loc: FAKE_LOC, osmTags: tagsOf(number) }))
+            });
+        });
+        afterEach(() => { map.remove(); });
+
+        const allTags = () => (['n1', 'n2', 'n3'] as const).map((id) => map.context.hasEntity(id)?.tags);
+
+        it('adds the missing tags of the OSM addresses of the view, in one step to undo', () => {
+            const before = [{ ...incomplete('12'), entrance: 'yes' }, incomplete('14'), incomplete('16')];
+            [FIRST, SECOND, FAR].forEach((loc, i) => map.addNode(loc, before[i], `n${i + 1}`));
+            completeAddresses(map.context);
+            expect(allTags()).toEqual([{ ...tagsOf('12'), entrance: 'yes' }, tagsOf('14'), incomplete('16')]);
+            expect(map.message()).toBe('Addresses completed in OSM: 2, to send with the changeset.');
+            expect(map.context.history().undoAnnotation()).toBe('Complete the addresses');
+            map.context.undo();
+            expect(allTags()).toEqual(before);
+        });
+
+        it('changes nothing without any to complete', () => {
+            map.addNode(FIRST, tagsOf('12'), 'n1');
+            map.addNode(SECOND, incomplete('18'), 'n2');
+            completeAddresses(map.context);
+            expect(map.context.history().hasChanges()).toBe(false);
+            expect(map.context.history().undoAnnotation()).toBeUndefined();
+            expect(map.message()).toBe('No address to complete in this view.');
+        });
     });
 });
