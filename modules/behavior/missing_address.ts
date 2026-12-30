@@ -1,4 +1,4 @@
-import { unionBy } from 'es-toolkit';
+import { unionBy, uniqBy } from 'es-toolkit';
 
 import { actionAddEntity } from '../actions/add_entity';
 import { actionChangeTags } from '../actions/change_tags';
@@ -10,8 +10,8 @@ import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { osmNode, type OsmEntity } from '../osm';
 import { services } from '../services';
-import { addressSourcesAround, type SourcesOf } from './address_sources';
-import { isOsmLoaded } from './registry_links';
+import { addressSourcesAround, MAX_DISTANCE_M, type SourcesOf } from './address_sources';
+import { isOsmLoaded, linkedPlace } from './registry_links';
 
 /** Whether a lot has an OSM element with an address: a node, or a building with its center or a corner there */
 function hasOsmAddress(context: iD.Context, lot: Lot): boolean {
@@ -61,6 +61,48 @@ export function missingAddress(
     const [point, ...others] = unionBy(rqaPoints, inLot, ({ id }) => id);
     if (others.length || hasOsmAddress(context, lot)) return undefined;
     return sourcesOf(point.address).includes('OSM') ? undefined : point;
+}
+
+/** Tags of an address which are the same for its neighbours */
+const PLACE_TAGS = ['addr:city', 'addr:suburb', 'addr:borough'];
+
+/** The place tags that all the RQA addresses of a street around a location share */
+function placeTagsAround(loc: Vec2, street: string): Tags {
+    const neighbours = services.addressValidation.rqaPoints(new geoExtent(loc).padByMeters(MAX_DISTANCE_M))
+        .flatMap(({ address, osmTags }) => (address.street === street && osmTags ? [osmTags] : []));
+    return Object.fromEntries(PLACE_TAGS.flatMap((tag) => {
+        const [value, ...others] = new Set(neighbours.map((tags) => tags[tag]));
+        return value && !others.length ? [[tag, value]] : [];
+    }));
+}
+
+/**
+ * Tags of the address of units on their door which neither the RQA nor OSM has (fork), to add to OSM with its postal
+ * code, which is not known here. Undefined when it is not the only address of its lot, or not known: what the lot has is
+ * then for the user to tell.
+ * @param context The iD application context
+ * @param placeUnits Units at the same place
+ */
+export function addressNotInRqa(context: iD.Context, placeUnits: PlacedUnit[]): Tags | undefined {
+    const service = services.addressValidation;
+    const [{ loc }] = placeUnits;
+    const lot = service.lotPlace(loc)?.lot;
+    if (!lot || !isOsmLoaded(context, lot) || hasOsmAddress(context, lot)) return undefined;
+    const { units, rqaPoints } = linkedPlace(context, placeUnits);
+    if (!units.every(({ aligned, separated }) => aligned && !separated)) return undefined;
+    if (rqaPoints.length || service.rqaPoints(lotExtent(lot)).some((point) => shapeContains(lot.shape, point.loc))) return undefined;
+
+    const withNumber = units.flatMap(({ addresses }) => addresses).filter(({ civics }) => civics.length);
+    const [address, ...others] = uniqBy(withNumber, ({ civics, street }) => `${civics} ${street}`);
+    if (!address?.street || others.length || address.civics.length > 1) return undefined;
+    const sources = addressSourcesAround(context, new geoExtent(loc))(address);
+    if (sources.includes('RQA') || sources.includes('OSM')) return undefined;
+    return {
+        'addr:housenumber': address.civics[0],
+        // Without its section, e.g. `1re Rue (Chomedey)`
+        'addr:street': address.street.split(' (')[0],
+        ...placeTagsAround(loc, address.street)
+    };
 }
 
 /** Edit of OSM adding an address: to a door, or else as a node at a location */

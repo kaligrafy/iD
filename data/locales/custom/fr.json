@@ -284,6 +284,12 @@
                 "label": "{address} · détruite au RQA {date}",
                 "panel": "{address}, dans ce lot, est détruite selon le RQA depuis le {date}."
             },
+            "add_address": {
+                "title": "Ajouter dans OSM",
+                "description": "{address} n’est ni dans le RQA ni dans OSM. Vérifier que le bâtiment existe encore, et son code postal: rien n’est envoyé avant le changeset.",
+                "postal_code_format": "Code postal, p. ex. H7X 1A1",
+                "annotation": "Ajouter une adresse absente du RQA"
+            },
             "save_failed": "Les points ne sont pas enregistrés, ils restent en attente: {error}",
             "click": {
                 "not_loaded": "Les lots et les points ne sont pas encore chargés ici.",

@@ -64,6 +64,11 @@ export function renderRows<T>(tables: any, rows: (datum: T) => DetailRow[], pref
     lines.select('td').text(([, value]: DetailRow) => value);
 }
 
+/** Postal code as in OSM, e.g. `G4T 6A6` */
+export function formattedPostalCode(code: string): string {
+    return code.trim().toUpperCase().replace(/^(\w{3})(\w{3})$/, '$1 $2');
+}
+
 /** Destroyed RQA addresses in the lot of a location, by civic number */
 export function destroyedAt(loc: Vec2): DestroyedAddress[] {
     const service = services.addressValidation;

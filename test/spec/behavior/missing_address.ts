@@ -1,4 +1,5 @@
 import { behaviorAddressPoints, placeUnits } from '../../../modules/behavior/address_points';
+import { addressNotInRqa } from '../../../modules/behavior/missing_address';
 import { linkedPlace } from '../../../modules/behavior/registry_links';
 import { isSamePoint } from '../../../modules/core/registry_doors';
 import type { RegistryTile } from '../../../modules/core/registry_types';
@@ -149,5 +150,89 @@ describe('behavior/missing_address', () => {
         expect(map.positions().a.aligned).toBe(true);
         expect(edited()).toEqual([]);
         expect(map.message()).toMatch(expected);
+    });
+});
+
+describe('behavior/missing_address addressNotInRqa', () => {
+    const IN_LOT = metersFrom(FAKE_LOC, 6, 0);
+    const NEXT_LOT = metersFrom(FAKE_LOC, 20, 0);
+    const PLACE = { 'addr:city': 'Laval', 'addr:suburb': 'Fabreville' };
+    const ADDRESS = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+    let map: Awaited<ReturnType<typeof addressMap>>;
+
+    const notInRqa = (text: string) => ({ addresses: [fakeAddress(text, { sources: ['PR', 'DGEQ'] })] });
+    /** Aligned unit without RQA address */
+    const unit = (properties: Parameters<typeof fakeUnit>[0] = {}) => fakeUnit({ id: 'a', aligned: true, ...notInRqa('12 Rue A'), ...properties });
+    /** RQA address of a neighbour, in the next lot by default */
+    const neighbour = (civic: string, { street = 'Rue A', loc = NEXT_LOT, tags = PLACE }: { street?: string; loc?: Vec2; tags?: Tags } = {}) => fakeRqaPoint({
+        ids: [`rqa-${civic}`],
+        loc,
+        civic,
+        address: fakeAddress(`${civic} ${street}`),
+        osmTags: { 'addr:housenumber': civic, 'addr:street': street, 'addr:postcode': 'H7X 1A1', ...tags }
+    });
+
+    async function found(content: Partial<RegistryTile> = {}, prepare?: () => void) {
+        map = await addressMap({ lots: [fakeLot()], units: [unit()], rqaPoints: [neighbour('14')], ...content });
+        prepare?.();
+        return addressNotInRqa(map.context, map.service.getError('a')!.units);
+    }
+
+    afterEach(() => { map.remove(); });
+
+    it.each<{ description: string; content?: Partial<RegistryTile>; expected: Tags }>([
+        { description: 'the ones of its neighbour', expected: { ...ADDRESS, ...PLACE } },
+        {
+            description: 'only the ones all its neighbours have',
+            content: { rqaPoints: [neighbour('14'), neighbour('16', { tags: { ...PLACE, 'addr:suburb': 'Sainte-Rose' } })] },
+            expected: { ...ADDRESS, 'addr:city': 'Laval' }
+        },
+        {
+            description: 'none of another street',
+            content: { rqaPoints: [neighbour('14', { street: 'Rue B' })] },
+            expected: ADDRESS
+        },
+        {
+            description: 'none too far on its street',
+            content: { rqaPoints: [neighbour('14', { loc: metersFrom(FAKE_LOC, 160, 0) })] },
+            expected: ADDRESS
+        },
+        {
+            description: 'none of a neighbour whose tags are not known',
+            content: { rqaPoints: [{ ...neighbour('14'), osmTags: null }] },
+            expected: ADDRESS
+        }
+    ])('has as city, suburb and borough $description', async ({ content, expected }) => {
+        expect(await found(content)).toEqual(expected);
+    });
+
+    it('is the one of all the units of the place, with its suffix and without the section of its street', async () => {
+        const units = ['a', 'b'].map((id) => unit({ id, ...notInRqa('12A Rue A (Fatima)') }));
+        expect(await found({ units, rqaPoints: [] })).toEqual({ 'addr:housenumber': '12A', 'addr:street': 'Rue A' });
+    });
+
+    it('is the one with a number for a house on a corner', async () => {
+        const addresses = [...notInRqa('12 Rue A').addresses, fakeAddress('Rue B', { street: 'Rue B', civics: [], sources: ['PR'] })];
+        expect(await found({ units: [unit({ addresses })] })).toEqual({ ...ADDRESS, ...PLACE });
+    });
+
+    type NoneCase = { description: string; content?: Partial<RegistryTile>; prepare?: () => void };
+    it.each<NoneCase>([
+        { description: 'the unit is not on its door yet', content: { units: [unit({ aligned: null })] } },
+        { description: 'the unit was separated from OSM', content: { units: [unit({ separated: true })] } },
+        { description: 'the RQA has it on its street', content: { units: [unit({ addresses: [fakeAddress('12 Rue A')] })] } },
+        { description: 'the RQA has another number in the lot', content: { rqaPoints: [neighbour('14', { loc: IN_LOT })] } },
+        { description: 'the RQA declares its number in this lot, from another one', content: { rqaPoints: [{ ...neighbour('12', { street: 'Rue B' }), declaredLots: ['1'] }] } },
+        { description: 'its street is not a combined one', content: { units: [unit({ addresses: [fakeAddress('12 RUE A', { street: null, sources: [] })] })] } },
+        { description: 'it is a range', content: { units: [unit({ addresses: [fakeAddress('12 - 16 Rue A', { street: 'Rue A', civics: ['12', '16'], sources: ['PR'] })] })] } },
+        { description: 'it has no number', content: { units: [unit({ addresses: [fakeAddress('Rue A', { street: 'Rue A', civics: [], sources: ['PR'] })] })] } },
+        { description: 'the units have several addresses', content: { units: [unit(), unit({ id: 'b', ...notInRqa('14 Rue A') })] } },
+        { description: 'the lot has units elsewhere', content: { units: [unit(), unit({ id: 'b', loc: IN_LOT })] } },
+        { description: 'there is no cadastre', content: { lots: [] } },
+        { description: 'OSM has it around', prepare: () => { map.addNode(NEXT_LOT, ADDRESS, 'n1'); } },
+        { description: 'OSM has another address in the lot', prepare: () => { map.addNode(IN_LOT, { 'addr:housenumber': '14' }, 'n1'); } },
+        { description: 'the OSM data of the lot is not loaded', prepare: () => { map.isDataLoaded.mockReturnValue(false); } }
+    ])('is undefined when $description', async ({ content, prepare }) => {
+        expect(await found(content, prepare)).toBeUndefined();
     });
 });
