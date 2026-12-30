@@ -23,6 +23,11 @@ const presetsVersion = packageJson.devDependencies['@openstreetmap/id-tagging-sc
 const presetsUrl = (process.env.ID_PRESETS_CDN_URL || 'https://cdn.jsdelivr.net/npm/@openstreetmap/id-tagging-schema@{presets_version}').replace('{presets_version}', presetsVersion);
 /* eslint-enable no-process-env */
 
+// Where the Font Awesome icons are written, ignored by git, and read by `npm run dist:svg:fa`.
+// Upstream iD writes them in `svg/fontawesome`, which is tracked: a build would change it each
+// time the lists of icons read online change.
+const FA_ICONS_DIR = 'svg/fontawesome-build';
+
 let _currBuild = null;
 
 
@@ -58,7 +63,7 @@ async function buildData() {
   shell.rm('-f', [
     'dist/locales/en.json',
     'dist/data/*',
-    'svg/fontawesome/*.svg',
+    `${FA_ICONS_DIR}/*.svg`,
   ]);
 
   // compile Font Awesome icons
@@ -243,6 +248,7 @@ function writeEnJson() {
 
 
 function writeFaIcons(faIcons) {
+  fs.mkdirSync(FA_ICONS_DIR, { recursive: true });
   Array.from(faIcons).forEach(function(key) {
     const prefix = key.substring(0, 3);   // `fas`, `far`, `fab`
     const name = key.substring(4);
@@ -251,7 +257,7 @@ function writeFaIcons(faIcons) {
       const svg = fontawesome.icon(def, {
         attributes: { xmlns: 'http://www.w3.org/2000/svg' },
       }).html.toString();
-      fs.writeFileSync(`svg/fontawesome/${key}.svg`, svg);
+      fs.writeFileSync(`${FA_ICONS_DIR}/${key}.svg`, svg);
     } catch (error) {
       console.error(`Error: No FontAwesome icon for ${key}`);
       throw (error);
