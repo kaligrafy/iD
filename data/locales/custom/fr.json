@@ -272,6 +272,11 @@
                 "title": "Accepter le lot différent",
                 "description": "Garder cette adresse dans un autre lot que celui de son unité du rôle foncier: elle n’est plus à vérifier."
             },
+            "complete_address": {
+                "title": "Compléter l’adresse",
+                "description": "Ajouter à cette adresse ce que donne le RQA: {tags}.",
+                "annotation": "Compléter une adresse"
+            },
             "save_failed": "Les points ne sont pas enregistrés, ils restent en attente: {error}",
             "click": {
                 "not_loaded": "Les lots et les points ne sont pas encore chargés ici.",

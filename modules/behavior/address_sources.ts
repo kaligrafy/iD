@@ -63,8 +63,9 @@ const CHANGESET_SOURCES = [
 ] as const;
 
 /**
- * Sources having at least one of the addresses added to OSM by the edits of iD, or whose number or street they changed.
- * Only the addresses loaded with the map are searched.
+ * Sources having at least one of the addresses added to OSM by the edits of iD, or whose number or street they changed,
+ * and the RQA when they added other tags of its addresses, e.g. `addr:city`. Only the addresses loaded with the map are
+ * searched.
  * @returns Values for the `source` tag of the changeset
  */
 export function addedAddressSources(context: iD.Context): string[] {
@@ -74,13 +75,21 @@ export function addedAddressSources(context: iD.Context): string[] {
     const { created, modified } = history.changes();
     const sources = new Set<string>();
     for (const entity of [...created, ...modified] as OsmEntity[]) {
-        const former = osmKeys(history.base().hasEntity(entity.id)?.tags ?? {});
-        const added = osmKeys(entity.tags).filter((key) => !former.includes(key));
-        if (!added.length) continue;
+        const formerTags = history.base().hasEntity(entity.id)?.tags ?? {};
+        const former = osmKeys(formerTags);
+        const keys = osmKeys(entity.tags);
+        const added = keys.filter((key) => !former.includes(key));
+        if (!keys.length) continue;
         const extent = entity.extent(context.graph()).padByMeters(MAX_DISTANCE_M);
+        const rqaPoints = service.rqaPoints(extent);
+        const isCompleted = rqaPoints.some(({ osmTags }) => (
+            osmTags && osmKeys(osmTags).some((key) => keys.includes(key))
+            && Object.entries(osmTags).some(([tag, value]) => !(tag in formerTags) && entity.tags[tag] === value)
+        ));
+        if (isCompleted) sources.add('RQA');
         const around = [
             ...service.units(extent).flatMap(({ addresses }) => addresses),
-            ...service.rqaPoints(extent).map(({ address }) => address)
+            ...rqaPoints.map(({ address }) => address)
         ];
         for (const address of around) {
             const { civics, street } = address;

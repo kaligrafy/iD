@@ -119,9 +119,33 @@ describe('ui/commit', () => {
                 before: TAGS,
                 action: () => actionChangeTags('n1', { ...TAGS, note: 'a' }),
                 expected: undefined
+            },
+            {
+                description: 'has the RQA once an address gets one of its tags',
+                before: TAGS,
+                action: () => actionChangeTags('n1', { ...TAGS, 'addr:city': 'Laval' }),
+                expected: RQA
+            },
+            {
+                description: 'does not have it for a value which is not the one of the RQA',
+                before: TAGS,
+                action: () => actionChangeTags('n1', { ...TAGS, 'addr:city': 'Sainte-Rose' }),
+                expected: undefined
+            },
+            {
+                description: 'does not have it for the tag of an address of another number',
+                before: { ...TAGS, 'addr:housenumber': '14' },
+                action: () => actionChangeTags('n1', { ...TAGS, 'addr:housenumber': '14', 'addr:city': 'Laval' }),
+                expected: undefined
+            },
+            {
+                description: 'does not have it when the tag was already there',
+                before: { ...TAGS, 'addr:city': 'Laval' },
+                action: () => actionChangeTags('n1', { ...TAGS, 'addr:city': 'Laval', note: 'a' }),
+                expected: undefined
             }
         ])('$description', async ({ before, action, expected }) => {
-            await start();
+            await start({ rqaPoints: [fakeRqaPoint({ osmTags: { ...TAGS, 'addr:city': 'Laval' } })] });
             map.addNode(DOOR, before, 'n1');
             map.context.perform(action(), 'Edit');
             expect(source()).toBe(expected);
