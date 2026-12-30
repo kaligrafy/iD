@@ -84,6 +84,14 @@ describe('ui/address_bar', () => {
         expect(map.context.history().changes().created.map(({ tags }) => tags)).toEqual([osmTags]);
     });
 
+    it('completes the addresses of OSM', async () => {
+        const tags = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        await show(fakeSector(), [], { rqaPoints: [fakeRqaPoint({ osmTags: { ...tags, 'addr:city': 'Laval' } })] });
+        map.addNode(FAKE_LOC, tags, 'n1');
+        bar()!.querySelector<HTMLButtonElement>('.address-bar-complete')!.click();
+        expect(map.context.entity('n1').tags).toEqual({ ...tags, 'addr:city': 'Laval' });
+    });
+
     it('saves the points, once at a time', async () => {
         await show(fakeSector({ units: UNITS }));
         shiftClick();

@@ -7231,11 +7231,16 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 .over-map .address-bar {
     position: absolute;
     top: 10px;
-    left: 50%;
-    transform: translateX(-50%);
+    left: 0;
+    right: 0;
+    width: fit-content;
+    max-width: calc(100% - 120px);
+    margin: 0 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    justify-content: center;
+    gap: 5px 12px;
     padding: 5px 10px;
     border-radius: 4px;
     white-space: nowrap;
@@ -7249,6 +7254,7 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 }
 .address-bar .address-bar-to-check,
 .address-bar .address-bar-add,
+.address-bar .address-bar-complete,
 .address-bar .address-bar-save {
     height: 26px;
     padding: 0 10px;
