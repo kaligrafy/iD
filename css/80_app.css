@@ -7337,19 +7337,27 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 :is(.address-editor, .address-details) .registry-warning,
 :is(.address-editor, .address-details) .registry-destroyed,
 :is(.address-editor, .address-details) .registry-add-address,
+:is(.address-editor, .address-details) .registry-postpone,
 :is(.address-editor, .address-details) .registry-lot,
 :is(.address-editor, .address-details) .registry-unit {
     margin-bottom: 20px;
 }
 :is(.address-editor, .address-details) .registry-warning,
 :is(.address-editor, .address-details) .registry-destroyed,
-:is(.address-editor, .address-details) .registry-add-address {
+:is(.address-editor, .address-details) .registry-add-address,
+:is(.address-editor, .address-details) .registry-postpone {
     padding: 10px;
     border: 2px solid #ff8c00;
     border-radius: 4px;
 }
 :is(.address-editor, .address-details) .registry-destroyed {
     border-color: #ff6b6b;
+}
+:is(.address-editor, .address-details) .registry-postpone {
+    border-color: #ccc;
+}
+:is(.address-editor, .address-details) .registry-postpone button {
+    margin-inline-end: 5px;
 }
 :is(.address-editor, .address-details) .registry-add-address label {
     display: flex;
@@ -7366,7 +7374,8 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     font-weight: normal;
 }
 :is(.address-editor, .address-details) .registry-warning button,
-:is(.address-editor, .address-details) .registry-add-address button {
+:is(.address-editor, .address-details) .registry-add-address button,
+:is(.address-editor, .address-details) .registry-postpone button {
     height: 30px;
     margin-top: 5px;
     padding: 0 10px;

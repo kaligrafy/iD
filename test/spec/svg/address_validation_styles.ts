@@ -1,3 +1,5 @@
+import { localizer } from '../../../modules/core/localizer';
+import { registerCustomStrings } from '../../../modules/presets/custom_strings';
 import { ownersLabel, placeLabels, rqaColor, unitColor } from '../../../modules/svg/address_validation_styles';
 import type { PlacedUnit } from '../../../modules/core/registry_lots';
 import type { Lot, RegistryAddress, RegistryUnit } from '../../../modules/core/registry_types';
@@ -6,6 +8,8 @@ import { FAKE_LOC, fakeAddress, fakeLot, fakeUnit } from '../../fake_address_api
 const placed = (properties: Partial<RegistryUnit> = {}): PlacedUnit => ({ ...fakeUnit(properties), loc: FAKE_LOC });
 
 describe('svg/address_validation_styles', () => {
+    beforeAll(() => { registerCustomStrings(localizer); });
+
     it.each([
         { flats: null, expected: '#FF59D0' },
         { flats: 0, expected: '#FF59D0' },
@@ -86,6 +90,15 @@ describe('svg/address_validation_styles', () => {
             }
         ])('$description', ({ unit, expected }) => {
             expect(placeLabels([placed(unit)], sourcesOf).map(({ text, color }) => [text, color])).toEqual(expected);
+        });
+
+        it.each([
+            { postponed: { reason: null, revalidate: false }, expected: ['Postponed', '#cccccc'] },
+            { postponed: { reason: 'Demolished', revalidate: false }, expected: ['Postponed: Demolished', '#cccccc'] },
+            { postponed: { reason: 'Demolished', revalidate: true }, expected: ['To validate again: Demolished', '#ff8c00'] }
+        ])('postponed units: once after their addresses, $expected', ({ postponed, expected }) => {
+            const lines = placeLabels([placed({ postponed }), placed({ postponed }), placed()], sourcesOf);
+            expect(lines.map(({ text, color }) => [text, color])).toEqual([['12 Rue A · PR RQA', '#ffffff'], expected]);
         });
 
         it('several units: their addresses only, once each, by civic number', () => {

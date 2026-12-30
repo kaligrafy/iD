@@ -95,6 +95,17 @@ describe('ui/sections/address_sources', () => {
         expect(forms()).toEqual([]);
     });
 
+    it.each([
+        { description: 'postponed', postponed: { reason: null, revalidate: false }, expected: ['No longer postpone'] },
+        { description: 'which is not', postponed: null, expected: [] }
+    ])('has the decision postponing an OSM address $description, not collapsed', async ({ postponed, expected }) => {
+        await start({ content: { units: [fakeUnit({ ...EVERYWHERE, postponed })] } });
+        const buttons = () => texts('.section:not(.hide) .registry-postpone button');
+        expect(buttons()).toEqual(expected);
+        show(['n2']);
+        expect(buttons()).toEqual([]);
+    });
+
     it('is at the end of the panel of iD', async () => {
         await start();
         panel.html('');

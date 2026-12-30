@@ -13,6 +13,7 @@ describe('core/registry_sector', () => {
     const FAR = metersFrom(FAKE_LOC, 10000, 0);
 
     let positions: Map<string, UnitPosition>;
+    let postponed: Set<string>;
     let socket: FakeSocket;
     let sector: RegistrySector;
 
@@ -25,7 +26,8 @@ describe('core/registry_sector', () => {
         socket.accept();
         socket.answer = () => ({ status: 'ok', result: fakeSector({ units: UNITS }) });
         positions = new Map();
-        sector = createRegistrySector(api, (id) => positions.get(id));
+        postponed = new Set();
+        sector = createRegistrySector(api, (id) => positions.get(id), (id) => postponed.has(id));
     });
 
     afterEach(() => { setAddressApiUrl(''); });
@@ -50,6 +52,13 @@ describe('core/registry_sector', () => {
         place('b', MIDDLE, false);
         expect(sector.remaining()).toBe(2);
         expect(advance(3)).toEqual(['b', 'c', 'b']);
+    });
+
+    it('skips the postponed units', async () => {
+        await sector.follow(FAKE_LOC);
+        postponed.add('b');
+        expect(sector.remaining()).toBe(3);
+        expect(advance(3)).toEqual(['a1', 'c', 'a1']);
     });
 
     it('goes to the other units of a place once none is left elsewhere', async () => {

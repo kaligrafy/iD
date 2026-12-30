@@ -118,6 +118,46 @@ describe('ui/address_editor', () => {
         expect(all('.registry-destroyed, form')).toEqual([]);
     });
 
+    it.each([
+        {
+            description: 'an address the RQA does not have',
+            unit: { addresses: [fakeAddress('12 Rue A', { sources: ['PR'] })] },
+            expected: { text: [], buttons: ['Add to OSM', 'Postpone', 'Building probably demolished'] }
+        },
+        {
+            description: 'a postponed address',
+            unit: { postponed: { reason: 'Demolished', revalidate: false } },
+            expected: {
+                text: ['Postponed: Demolished. The address is to validate again once the property registry changes.'],
+                buttons: ['No longer postpone']
+            }
+        },
+        {
+            description: 'an address to validate again',
+            unit: { postponed: { reason: null, revalidate: true } },
+            expected: {
+                text: ['To validate again. The property registry changed since it was postponed.'],
+                buttons: ['Postpone', 'Building probably demolished', 'No longer postpone']
+            }
+        }
+    ])('has the decisions postponing $description', async ({ unit, expected }) => {
+        await show([fakeUnit({ aligned: true, ...unit })]);
+        expect({ text: texts('.registry-postpone p'), buttons: texts('button:not(.close)') }).toEqual(expected);
+    });
+
+    it('postpones the address with a click, and tells it at once', async () => {
+        const unit = fakeUnit({ aligned: true, addresses: [fakeAddress('12 Rue A', { sources: ['PR'] })] });
+        const editor = await show([unit]);
+        api.service.onChange(() => { editor.error(api.service.getError('unit-1')!); });
+        all('.registry-postpone button')[1].click();
+        await vi.waitFor(() => expect(texts('.registry-postpone p')[0]).toContain('Postponed: Building probably demolished.'));
+        expect(api.socket.requests.at(-1)).toEqual({
+            event: 'propertyRegistry.postpone',
+            arg: { ids: ['unit-1'], reason: 'Building probably demolished' }
+        });
+        expect(all('form')).toEqual([]);
+    });
+
     it('shows the former number of a new lot, which the RQA can still have', async () => {
         await show([fakeUnit()], [fakeLot({ number: '6 700 001', state: 'new' }), fakeLot({ number: '1 234 567', size: 60, state: 'gone' })]);
         expect(rows('.registry-lot')).toEqual([['Lot', '6 700 001'], ['Former lot', '1 234 567']]);

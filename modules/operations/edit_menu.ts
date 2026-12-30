@@ -4,12 +4,14 @@ import { areUnitsShown } from '../behavior/address_points';
 import { addressesOfDoor } from '../behavior/door_addresses';
 import { isDoorNode } from '../behavior/registry_links';
 import { warnedLoc, warningsAbout, warningsLeft } from '../behavior/registry_warnings';
+import type { PlacedUnit } from '../core/registry_lots';
 import type { Warning } from '../core/registry_types';
 import { geoVecLength, type Vec2 } from '../geo/vector';
 import type { osmNode } from '../osm';
 import { services } from '../services';
 import { operationAcceptLot } from './accept_lot';
 import { operationCompleteAddress } from './complete_address';
+import { operationsPostpone } from './postpone';
 import { operationsStreetLevel } from './street_level';
 
 /** Largest distance between a right click and an address to check, in pixels (chosen by us): about the size of its ring */
@@ -25,7 +27,7 @@ function warningsAt(context: iD.Context, point: Vec2): Warning[] {
 
 /** What a right click is about on an address: registry units or an OSM door, which it selects, or one to check. Undefined
  * elsewhere. */
-function addressAt(context: iD.Context, point: Vec2): { door?: osmNode; warnings: Warning[] } | undefined {
+function addressAt(context: iD.Context, point: Vec2): { door?: osmNode; units: PlacedUnit[]; warnings: Warning[] } | undefined {
     const [id, ...others] = context.selectedIDs();
     const entity = others.length ? undefined : context.hasEntity(id);
     const door = entity && isDoorNode(context, entity) ? entity : undefined;
@@ -33,13 +35,14 @@ function addressAt(context: iD.Context, point: Vec2): { door?: osmNode; warnings
     const isShown = areUnitsShown(context);
     const here = isShown ? warningsAt(context, point) : [];
     if (!door && !item && !here.length) return undefined;
+    if (!isShown) return { units: [], warnings: [] };
     const units = item?.units ?? (door ? addressesOfDoor(context, door).units : []);
-    return isShown ? { door, warnings: union(warningsAbout(context, units, door), here) } : { warnings: [] };
+    return { door, units, warnings: union(warningsAbout(context, units, door), here) };
 }
 
 /**
  * Operations of the edit menu (fork), before the ones of the mode: the street-level imageries, or on an address, only
- * accepting its lot when it is to check, and adding its missing tags
+ * accepting its lot when it is to check, adding its missing tags, and postponing it
  * @param context The iD application context
  * @param point Where the menu is, in pixels
  */
@@ -49,7 +52,8 @@ export function editMenuOperations(context: iD.Context, point: Vec2): any[] {
     const first = address
         ? [
             operationAcceptLot(context, address.warnings),
-            ...(address.door ? [operationCompleteAddress(context, address.door)] : [])
+            ...(address.door ? [operationCompleteAddress(context, address.door)] : []),
+            ...operationsPostpone(context, address.units)
         ].filter((operation) => operation.available())
         : operationsStreetLevel(context);
     return [...first, ...(mode.operations?.() ?? [])];

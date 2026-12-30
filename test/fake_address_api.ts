@@ -147,6 +147,7 @@ export function fakeUnit({ loc = FAKE_LOC, ...properties }: Partial<RegistryUnit
         useDescription: 'Logement',
         addresses: [fakeAddress('12 Rue A')],
         civic: '12',
+        postponed: null,
         ...properties
     };
 }

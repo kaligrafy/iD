@@ -10,6 +10,7 @@ import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
 import { t } from '../core/localizer';
 import { isSamePoint, roundedLoc } from '../core/registry_doors';
 import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
+import { isPostponed } from '../core/registry_postponed';
 import type { DestroyedAddress, Lot, RegistryAddress } from '../core/registry_types';
 import { geoExtent, geoMetersToLon, geoVecLength, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
@@ -93,8 +94,9 @@ const keyOf = (loc: Vec2) => roundedLoc(loc).join();
 /** Color of the units of a place, by their largest number of flats */
 const placeColor = ({ members }: Place<PlacedUnit>) => unitColor(Math.max(...members.map(({ flats }) => flats ?? 0)));
 
-/** Whether nothing is left to do at a place */
-const isAligned = ({ members }: Place<PlacedUnit>) => members.every(({ aligned }) => aligned);
+/** Whether nothing is left to do for a unit: it is on its door, or postponed */
+const isUnitSettled = (unit: PlacedUnit) => unit.aligned || isPostponed(unit);
+const isSettled = ({ members }: Place<PlacedUnit>) => members.every(isUnitSettled);
 
 /** Path of circles */
 function circles(centers: Vec2[], radius: number): string {
@@ -225,16 +227,16 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         return [{ className: 'rqa-destroyed', d: crosses.join(''), ...style }];
     }
 
-    /** Opacity of units, or of the texts at their place */
+    /** Opacity of units, or of the texts at their place: opaque while something is left to do or to save */
     const opacityOf = (units: PlacedUnit[]) => (
-        units.length && units.every(({ id, aligned }) => aligned && !getService()!.isPending(id)) ? ALIGNED_POINT.savedOpacity : 1
+        units.length && units.every((unit) => isUnitSettled(unit) && !unit.postponed?.revalidate && !getService()!.isPending(unit.id)) ? ALIGNED_POINT.savedOpacity : 1
     );
 
     /** Radius of what is drawn at a place of units, but for the rings which are there for a while */
     function outerRadiusOf(place: Place<PlacedUnit>): number {
         if (_missingKeys.has(keyOf(place.loc))) return _rings.notInOsm.outerRadius;
         if (_incompleteKeys.has(keyOf(place.loc))) return _rings.incomplete.outerRadius;
-        if (!isAligned(place)) return _rings.toAlign.outerRadius;
+        if (!isSettled(place)) return _rings.toAlign.outerRadius;
         return place.members.length > 1 ? COUNT.radius : ALIGNED_POINT.radius;
     }
 
@@ -259,7 +261,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
 
     function unitPaths(places: Place<PlacedUnit>[]): StyledPath[] {
         const selectedId = context.selectedErrorID();
-        const [aligned, toAlign] = partition(places, isAligned);
+        const [aligned, toAlign] = partition(places, isSettled);
         const having = (among: Place<PlacedUnit>[], test: (unit: PlacedUnit) => boolean) => (
             centersOf(among.filter(({ members }) => members.some(test)))
         );
@@ -436,7 +438,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const unitTextOf = (place: Place<PlacedUnit>) => (
             unitText(place, sourcesOf, osmOnUnits.filter(({ loc }) => isSamePoint(loc, place.loc)))
         );
-        const [aligned, toAlign] = partition(units, isAligned);
+        const [aligned, toAlign] = partition(units, isSettled);
         // The unit where the map is centered is the one being aligned: its texts are always written
         const center = viewCenter();
         const centered = minBy(toAlign, ({ loc }) => geoVecLength(projection(loc), center));
@@ -480,7 +482,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     /** Rings of the OSM addresses, one element for each: iD marks the elements with the id of the node under the mouse,
      * the selected ones and the highlighted ones (80_app.css). On aligned units, only these ones are visible. */
     function drawOsmAddresses(layer: d3.Selection<SVGGElement>, nodes: osmNode[], units: Place<PlacedUnit>[]) {
-        const alignedKeys = new Set(units.filter(isAligned).map(({ loc }) => keyOf(loc)));
+        const alignedKeys = new Set(units.filter(isSettled).map(({ loc }) => keyOf(loc)));
         const group = layer.selectAll<SVGGElement, string>('g.osm-addresses')
             .data(['osm-addresses'])
             .join('g')
@@ -609,7 +611,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const isWritten = isDetailed && !dragged;
         const sourcesOf = addressSourcesAround(context, extent);
         _missingKeys = new Set(units
-            .filter((place) => isAligned(place) && areMissingInOsm(context, place.members, sourcesOf))
+            .filter((place) => isSettled(place) && areMissingInOsm(context, place.members, sourcesOf))
             .map(({ loc }) => keyOf(loc)));
         _incompleteKeys = new Set(incompleteAddresses(osm).map(({ node }) => keyOf(node.loc)));
         const destroyed = isWritten ? service.destroyedAddresses(extent) : [];
