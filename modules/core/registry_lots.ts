@@ -7,7 +7,7 @@ import type { RqaPosition, UnitPosition } from './registry_moves';
 import type { Lot, RegistryUnit, RqaPoint } from './registry_types';
 
 /** Largest distance between units at the same place, in metres (chosen by us) */
-const STACKED_DISTANCE_M = 1;
+export const STACKED_DISTANCE_M = 1;
 
 /** Largest gap between two lots with a common limit, in degrees: about 30 cm. The API takes 1e-6 between the lots of the
  * cadastre, and gives each one with a shape simplified by up to as much. */

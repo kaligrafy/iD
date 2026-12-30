@@ -7,7 +7,7 @@ import { t } from '../core/localizer';
 import type { coreGraph } from '../core/graph';
 import { roundedLoc } from '../core/registry_doors';
 import type { LinkedPlace } from '../core/registry_lots';
-import type { LinkedMoves } from '../core/registry_moves';
+import { joinedMoves, type LinkedMoves } from '../core/registry_moves';
 import type { Warning } from '../core/registry_types';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
@@ -15,8 +15,9 @@ import { modeSelectError } from '../modes/select_error';
 import type { osmNode } from '../osm';
 import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
+import { addressNodesActions, movesToNodes, separatedNodes } from './address_nodes';
 import { keepPendingMoves } from './kept_moves';
-import { addressAction, missingAddress } from './missing_address';
+import { addressesToAdd } from './missing_address';
 import { doorUnder, isMovable, linkedPlace, placesOfDoor, type TouchTarget } from './registry_links';
 import { isSectorComplete, warnedLoc, warningsLeft } from './registry_warnings';
 
@@ -112,32 +113,43 @@ export function performMoves(
 
 /**
  * Place units with what follows them, as one step of the edits of iD: on a door, to which they are then linked, or else at
- * a location with their own door. A door on a building does not move, which would deform it: they go to it. The address
- * of their lot missing in OSM is added there, to the door if there is one (see `missingAddress`).
+ * a location with their own door. A door on a building does not move, which would deform it: they go to it. The addresses
+ * of the RQA missing in OSM are added there (see `addressesToAdd`), the first one to the door if there is one, the others
+ * on their own node beside, where the units with their number go.
  */
 export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, door?: osmNode) {
     const service = services.addressValidation;
     const own = place.door;
     const target = door ?? (own && !isMovable(context, own) ? own : undefined);
     const isLinked = target || !place.units.some(({ separated }) => separated);
-    const missing = isLinked ? missingAddress(context, place, target?.loc ?? loc) : undefined;
-    const tags = missing?.osmTags;
+    const added = isLinked ? addressesToAdd(context, place.units, target?.loc ?? loc) : [];
+    const unknown = added.find(({ osmTags }) => !osmTags);
+    const nodes = unknown || !added.length ? [] : separatedNodes(context, added.map(({ osmTags }) => osmTags!), place.units, {
+        loc: target?.loc ?? loc,
+        door: target ?? own,
+        lot: service.propertyAt(place.units[0].loc)
+    });
+    const [{ units: unitsThere } = place, ...others] = nodes;
+    const placeThere = { ...place, units: unitsThere };
 
     const actions: Action[] = [];
     if (!target && own) actions.push(actionMoveNode(own.id, roundedLoc(loc)));
-    if (tags) actions.push(addressAction(tags, loc, target ?? own));
+    actions.push(...addressNodesActions(nodes));
 
-    const moves = target
-        ? service.movesTo(place, target.loc, { door: target, separated: false })
-        : service.movesTo(place, loc, { door: own });
+    const moves = joinedMoves([
+        target
+            ? service.movesTo(placeThere, target.loc, { door: target, separated: false })
+            : service.movesTo(placeThere, loc, { door: own }),
+        movesToNodes(others)
+    ]);
     performMoves(context, moves, {
         // In a function: iD would animate the move of a node alone, with several steps
         action: actions.length ? (graph) => actions.reduce((edited, action) => action(edited), graph) : undefined,
-        annotation: tags ? t('address_validation.add_address_annotation') : undefined
+        annotation: nodes.length ? t('address_validation.add_address_annotation') : undefined
     });
-    if (!missing || tags) return;
-    const { address: { text: address } } = missing;
-    showMessage(context, tags === null
+    if (!unknown) return;
+    const { text: address, osmTags } = unknown;
+    showMessage(context, osmTags === null
         ? t('address_validation.address_not_added', { address })
         : t('address_validation.address_api_outdated', { address }));
 }
