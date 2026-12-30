@@ -2,6 +2,7 @@ import { civicOf, isInterpolationEnd } from '../core/registry_doors';
 import type { RegistryAddress } from '../core/registry_types';
 import type { geoExtent } from '../geo';
 import type { OsmEntity } from '../osm';
+import { services } from '../services';
 import { utilStripDiacritics } from '../util/util';
 
 /** Sources of the addresses of the property registry and of the RQA (fork): the ones given by the address API, and OSM
@@ -52,4 +53,46 @@ export function addressSourcesAround(context: iD.Context, extent: geoExtent): So
         const isInOsm = street && civics.length && civics.every((civic) => osm.has(addressKey(civic, street)));
         return isInOsm ? ['OSM', ...sources] : sources;
     };
+}
+
+/** Values of the `source` tag of a changeset for the sources of the addresses, by their name in the address API: the data
+ * and the ministry giving it. The DGEQ is not one: its addresses are only shown. */
+const CHANGESET_SOURCES = [
+    ['RQA', ['RQA', 'MRNF']],
+    ['PR', ['MAMH', 'Rôle d\'évaluation foncière']]
+] as const;
+
+/**
+ * Sources having at least one of the addresses added to OSM by the edits of iD, or whose number or street they changed.
+ * Only the addresses loaded with the map are searched.
+ * @returns Values for the `source` tag of the changeset
+ */
+export function addedAddressSources(context: iD.Context): string[] {
+    const service = services.addressValidation;
+    if (!service) return [];
+    const history = context.history();
+    const { created, modified } = history.changes();
+    const sources = new Set<string>();
+    for (const entity of [...created, ...modified] as OsmEntity[]) {
+        const former = osmKeys(history.base().hasEntity(entity.id)?.tags ?? {});
+        const added = osmKeys(entity.tags).filter((key) => !former.includes(key));
+        if (!added.length) continue;
+        const extent = entity.extent(context.graph()).padByMeters(MAX_DISTANCE_M);
+        const around = [
+            ...service.units(extent).flatMap(({ addresses }) => addresses),
+            ...service.rqaPoints(extent).map(({ address }) => address)
+        ];
+        for (const address of around) {
+            const { civics, street } = address;
+            if (!street || !civics.some((civic) => added.includes(addressKey(civic, street)))) continue;
+            for (const source of address.sources) sources.add(source);
+        }
+    }
+    return CHANGESET_SOURCES.flatMap(([source, values]) => (sources.has(source) ? values : []));
+}
+
+/** The `source` tag of the changeset without the sources of the addresses it adds: the next ones can have no address */
+export function withoutAddressSources(context: iD.Context, source: string): string {
+    const added = addedAddressSources(context);
+    return source.split(';').filter((value) => !added.includes(value.trim())).join(';');
 }

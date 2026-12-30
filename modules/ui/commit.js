@@ -2,6 +2,7 @@ import { dispatch as d3_dispatch } from 'd3-dispatch';
 import { select as d3_select } from 'd3-selection';
 import { deepEqual } from 'fast-equals';
 
+import { addedAddressSources, withoutAddressSources } from '../behavior/address_sources';
 import { prefs } from '../core/preferences';
 import { t, localizer } from '../core/localizer';
 import { osmChangeset } from '../osm';
@@ -56,6 +57,7 @@ export function uiCommit(context) {
 
         // Initialize changeset if one does not exist yet.
         if (!context.changeset) initChangeset();
+        addAddressSources();
 
         selection.call(render);
     }
@@ -127,6 +129,16 @@ export function uiCommit(context) {
         }
 
         context.changeset = new osmChangeset({ tags: tags });
+    }
+
+    /** Add the sources of the addresses added to OSM (fork), also to a changeset left before and opened again */
+    function addAddressSources() {
+        const { tags } = context.changeset;
+        const sources = (tags.source || '').split(';').filter(Boolean);
+        const missing = addedAddressSources(context).filter((source) => !sources.includes(source));
+        if (!missing.length) return;
+        const source = context.cleanTagValue([...sources, ...missing].join(';'));
+        context.changeset = context.changeset.update({ tags: { ...tags, source } });
     }
 
     // Calculates read-only metadata tags based on the user's editing session and applies
@@ -490,7 +502,7 @@ export function uiCommit(context) {
             if (changed.source === undefined) {
                 prefs('source', null);
             } else if (!onInput) {
-                prefs('source', changed.source);
+                prefs('source', withoutAddressSources(context, changed.source));
                 prefs('commentDate', Date.now());
             }
         }
