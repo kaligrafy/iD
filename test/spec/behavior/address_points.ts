@@ -270,6 +270,15 @@ describe('behavior/address_points', () => {
             expect(map.positions()).toEqual(before);
         });
 
+        it('does not place it when a lasso ends where it began', async () => {
+            await start();
+            const loc = metersFrom(FAKE_LOC, 6, 4);
+            map.mouse('mousedown', loc, { shiftKey: true, buttons: 1 });
+            for (const offset of [[40, 0], [40, 40], [2, 0]] as Vec2[]) map.mouse('mousemove', loc, { shiftKey: true, buttons: 1, offset });
+            map.mouse('mouseup', loc, { shiftKey: true, offset: [2, 0] });
+            expect(map.service.pendingCount()).toBe(0);
+        });
+
         it('is one move when the mouse moves a little', async () => {
             await start();
             map.mouse('mousedown', FAKE_LOC, { shiftKey: true, buttons: 1 });
