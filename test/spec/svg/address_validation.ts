@@ -394,6 +394,7 @@ describe('svg/address_validation', () => {
         });
         expect(all('path.registry-lots:not([stroke-dasharray])')).toHaveLength(1);
         expect(all('path.registry-lots[stroke-dasharray]')).toHaveLength(1);
+        expect(all('path.registry-lots').map((path) => path.getAttribute('opacity'))).toEqual(['0.3', '0.3']);
         expect(textsOf('registry-owners').sort()).toEqual([['<b>Proprio A</b>'], ['Proprio C']]);
         expect(all('b')).toEqual([]);
     });
