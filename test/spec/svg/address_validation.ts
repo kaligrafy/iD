@@ -310,6 +310,70 @@ describe('svg/address_validation', () => {
         });
     });
 
+    describe('the ring of an incomplete OSM address', () => {
+        const ADDRESS = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        const WHOLE = { ...ADDRESS, 'addr:postcode': 'H7X 1A1', 'addr:city': 'Laval' };
+        const rqaPoints = [fakeRqaPoint({ osmTags: WHOLE })];
+
+        it.each<{ description: string; tags: Tags; content?: Partial<RegistryTile>; expected: number }>([
+            { description: 'without its postal code and city', tags: ADDRESS, expected: 1 },
+            { description: 'without them, on units to align', tags: ADDRESS, content: { units: [fakeUnit()] }, expected: 1 },
+            { description: 'without them, on aligned units', tags: ADDRESS, content: { units: [fakeUnit({ aligned: true })] }, expected: 1 },
+            { description: 'with the whole address', tags: WHOLE, expected: 0 },
+            { description: 'without address', tags: { entrance: 'yes' }, expected: 0 }
+        ])('is drawn around a door $description: $expected', async ({ tags, content, expected }) => {
+            context.history().merge([new osmNode({ id: 'n1', loc: FAKE_LOC, tags })]);
+            await drawContent({ rqaPoints, ...content });
+            expect(circles('registry-incomplete')).toBe(expected);
+            expect(circles('registry-not-in-osm')).toBe(0);
+        });
+
+        it('is dotted and orange, outside the ones of the units', async () => {
+            context.history().merge([new osmNode({ id: 'n1', loc: FAKE_LOC, tags: ADDRESS })]);
+            await drawContent({ rqaPoints });
+            const [ring] = all('path.registry-incomplete');
+            expect(['stroke', 'stroke-dasharray', 'opacity'].map((name) => ring.getAttribute(name))).toEqual(['#ff8c00', '3,3', null]);
+            const outside = INNER_RADIUS + 7 + 5;
+            expect(edges('registry-incomplete')).toEqual([outside, outside + 3].map((edge) => expect.closeTo(edge, 1)));
+        });
+
+        it('goes once the address is completed in iD, and comes back once it is undone', async () => {
+            context.history().merge([new osmNode({ id: 'n1', loc: FAKE_LOC, tags: ADDRESS })]);
+            await drawContent({ rqaPoints });
+            const count = () => {
+                draw();
+                return circles('registry-incomplete');
+            };
+            expect(count()).toBe(1);
+            context.perform(actionChangeTags('n1', WHOLE), 'Complete an address');
+            expect(count()).toBe(0);
+            context.undo();
+            expect(count()).toBe(1);
+        });
+
+        it('keeps the texts of the address away', async () => {
+            const left = () => Number(all('text.osm-labels tspan')[0].getAttribute('x'));
+            context.history().merge([new osmNode({ id: 'n1', loc: FAKE_LOC, tags: WHOLE })]);
+            await drawContent({ rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 0, -30), osmTags: WHOLE })] });
+            const complete = left();
+            context.perform(actionChangeTags('n1', ADDRESS), 'Remove tags');
+            draw();
+            // From the ring of the OSM address, 2 px wide, to the outside of the one of the incomplete address
+            expect(left() - complete).toBeCloseTo(13, 1);
+        });
+
+        it('keeps the texts of the units away', async () => {
+            const left = () => Number(all('text.registry-labels tspan')[0].getAttribute('x'));
+            context.history().merge([new osmNode({ id: 'n1', loc: FAKE_LOC, tags: WHOLE })]);
+            await drawContent({ rqaPoints, units: [fakeUnit()] });
+            const complete = left();
+            context.perform(actionChangeTags('n1', ADDRESS), 'Remove tags');
+            draw();
+            // The gap between the two rings, and the width of the one of the incomplete address
+            expect(left() - complete).toBeCloseTo(5 + 3, 1);
+        });
+    });
+
     it('draws several units at the same place once, with their number', async () => {
         await drawContent({
             units: [
