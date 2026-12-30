@@ -7,9 +7,10 @@ import { incompleteAddresses } from '../behavior/incomplete_address';
 import { areMissingInOsm } from '../behavior/missing_address';
 import { doorsIn, placeDoor } from '../behavior/registry_links';
 import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
+import { t } from '../core/localizer';
 import { isSamePoint, roundedLoc } from '../core/registry_doors';
 import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
-import type { Lot, RegistryAddress } from '../core/registry_types';
+import type { DestroyedAddress, Lot, RegistryAddress } from '../core/registry_types';
 import { geoExtent, geoMetersToLon, geoVecLength, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
@@ -21,6 +22,7 @@ import {
     addressLabels,
     ALIGNED_POINT,
     COUNT,
+    DESTROYED,
     DOOR_LINK,
     DRAGGED_POINT,
     GONE_LOT,
@@ -213,6 +215,16 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         }));
     }
 
+    /** Crosses on the destroyed RQA addresses */
+    function destroyedPaths(addresses: DestroyedAddress[]): StyledPath[] {
+        const { radius: r, ...style } = DESTROYED;
+        const crosses = addresses.map(({ lon, lat }) => {
+            const [x, y] = projection([lon, lat]);
+            return `M${x - r},${y - r}L${x + r},${y + r}M${x - r},${y + r}L${x + r},${y - r}`;
+        });
+        return [{ className: 'rqa-destroyed', d: crosses.join(''), ...style }];
+    }
+
     /** Opacity of units, or of the texts at their place */
     const opacityOf = (units: PlacedUnit[]) => (
         units.length && units.every(({ id, aligned }) => aligned && !getService()!.isPending(id)) ? ALIGNED_POINT.savedOpacity : 1
@@ -403,7 +415,16 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
     }
 
-    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[], osm: osmNode[], sourcesOf: SourcesOf): PlacedText[] {
+    function destroyedText({ id, lon, lat, text, destroyedOn }: DestroyedAddress): TextBlock {
+        const lines = [{
+            text: t('address_validation.destroyed.label', { address: text, date: destroyedOn }),
+            color: DESTROYED.stroke
+        }];
+        const positions = positionsAround(projection([lon, lat]), lines, DESTROYED.radius);
+        return { id: `destroyed-${id}`, className: 'rqa-destroyed-labels', lines, positions };
+    }
+
+    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[], osm: osmNode[], destroyed: DestroyedAddress[], sourcesOf: SourcesOf): PlacedText[] {
         const unitsAt = new Map(units.map(({ loc, members }) => [loc.join(), members]));
         const addressesAt = groupBy([
             ...units.flatMap(({ members }) => members.map(({ loc, addresses }) => ({ loc, addresses }))),
@@ -432,6 +453,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             ...toAlign.filter((place) => place !== centered).map(unitTextOf),
             ...aligned.map(unitTextOf),
             ...osmAlone.map(osmText),
+            ...destroyed.map(destroyedText),
             ...lots.map(ownersText),
             ...rqa.map((place) => rqaText(place, unitsAt.get(place.loc.join()) ?? [], sourcesOf))
         ];
@@ -590,6 +612,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             .filter((place) => isAligned(place) && areMissingInOsm(context, place.members, sourcesOf))
             .map(({ loc }) => keyOf(loc)));
         _incompleteKeys = new Set(incompleteAddresses(osm).map(({ node }) => keyOf(node.loc)));
+        const destroyed = isWritten ? service.destroyedAddresses(extent) : [];
         const stacks = isWritten ? units.filter(({ members }) => members.length > 1) : [];
 
         drawOsmAddresses(selection, osm, units);
@@ -599,10 +622,11 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             ...incompletePaths(osm),
             ...(isWritten ? [...doorPaths(units), ...warningPaths(extent)] : []),
             ...rqaPaths(rqa.filter(({ loc }) => !ringed.has(keyOf(loc)))),
-            ...unitPaths(units)
+            ...unitPaths(units),
+            ...destroyedPaths(destroyed)
         ]);
         drawPaths(selection, 'registry-counts', countPaths(stacks));
-        drawTexts(selection, [...(isWritten ? texts(lots, units, rqa, osm, sourcesOf) : []), ...stacks.map(countText)]);
+        drawTexts(selection, [...(isWritten ? texts(lots, units, rqa, osm, destroyed, sourcesOf) : []), ...stacks.map(countText)]);
         drawDraggedPoint(selection, dragged);
         // The dragged ones too: their target takes the events of the mouse
         drawTargets(isDetailed ? places : []);

@@ -53,6 +53,8 @@ export const WARNING_LINK = { stroke: '#ff8c00', strokeWidth: 3, dash: '3,4' };
  * has this opacity, with its texts. It is only shown from this zoom. */
 export const ALIGNED_POINT = { radius: 2.5, stroke: '#ffffff', strokeWidth: 1, savedOpacity: 0.5, minZoom: 17 };
 export const RQA_POINT = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opacity: 0.5 };
+/** Cross on a destroyed RQA address, with half its width, and its text */
+export const DESTROYED = { radius: 4, stroke: '#ff6b6b', strokeWidth: 2 };
 /** Where a point is while it is dragged: the center of the cursor (`insert-waypoint.svg`), elsewhere once snapped */
 export const DRAGGED_POINT = { radius: 2, fill: '#ff0000', stroke: '#ffffff', strokeWidth: 1, strokeOpacity: 0.5 };
 /** Disc under the number of units at the same place */

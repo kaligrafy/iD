@@ -17,6 +17,7 @@ import {
     connectedAddressValidation,
     FAKE_LOC,
     fakeAddress,
+    fakeDestroyed,
     fakeLot,
     fakeOsmConnection,
     fakeProjection,
@@ -584,6 +585,18 @@ describe('svg/address_validation', () => {
             rqaPoints: ['12 Rue A', '14 Rue A'].map((text) => fakeRqaPoint({ ids: [text], address: fakeAddress(text) }))
         });
         expect(textsOf('rqa-labels')).toEqual([['14 Rue A · PR RQA']]);
+    });
+
+    it.each([
+        { atZoom: 18, crosses: 2, expected: [['10 Rue A · RQA destroyed 2026-02-01'], ['8 Rue A · RQA destroyed 2025-10-01']] },
+        { atZoom: 17.9, crosses: 0, expected: [] }
+    ])('marks the destroyed RQA addresses with their date from zoom 18: zoom $atZoom', async ({ atZoom, crosses, expected }) => {
+        zoom.mockReturnValue(atZoom);
+        const other = fakeDestroyed({ id: 'rqa-8', loc: metersFrom(FAKE_LOC, 0, 30), text: '8 Rue A', destroyedOn: '2025-10-01' });
+        await drawContent({ units: [fakeUnit({ loc: metersFrom(FAKE_LOC, 0, 60) })], destroyedAddresses: [fakeDestroyed(), other] });
+        expect(textsOf('rqa-destroyed-labels').sort()).toEqual(expected);
+        // Two lines for each cross
+        expect(circles('rqa-destroyed')).toBe(2 * crosses);
     });
 
     it('writes OSM with the addresses which are there, as edited', async () => {

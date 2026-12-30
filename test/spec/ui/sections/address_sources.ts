@@ -7,6 +7,7 @@ import { addressMap } from '../../../address_map';
 import {
     FAKE_LOC,
     fakeAddress,
+    fakeDestroyed,
     fakeDgeqDetails,
     fakeLot,
     fakeRqaDetails,
@@ -68,6 +69,13 @@ describe('ui/sections/address_sources', () => {
         expect(all('details').map((node) => (node as HTMLDetailsElement).open)).toEqual([false, false, false]);
         expect(all('table')).toEqual([]);
         expect(detailsRequests()).toEqual([]);
+    });
+
+    it('shows the destroyed RQA addresses of the lot, not collapsed', async () => {
+        await start({ content: { destroyedAddresses: [fakeDestroyed()] } });
+        expect(texts('.registry-destroyed')).toEqual([t('address_validation.destroyed.panel', { address: '10 Rue A', date: '2026-02-01' })]);
+        show(['n2']);
+        expect(texts('.section:not(.hide) .registry-destroyed')).toEqual([]);
     });
 
     it('is at the end of the panel of iD', async () => {

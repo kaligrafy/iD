@@ -3,11 +3,11 @@ import { t } from '../core/localizer';
 import { modeBrowse } from '../modes/browse';
 import type { RegistryItem } from '../services/address_validation';
 import { svgIcon } from '../svg/icon';
-import { renderLot, renderUnits, renderWarnings } from './registry_units';
+import { renderDestroyed, renderLot, renderUnits, renderWarnings } from './registry_units';
 
 /**
- * Panel of the property registry units at the same place (fork): the addresses to check, the number of their lot, then
- * each unit. Nothing is edited there.
+ * Panel of the property registry units at the same place (fork): the addresses to check, the destroyed ones of their lot,
+ * its number, then each unit. Nothing is edited there.
  * @param context The iD application context
  * @returns The panel, to give the item to with `error`, named as in the panels of the QA services: already shown, it
  * follows the changes of the item
@@ -33,6 +33,7 @@ export function uiAddressEditor(context: iD.Context) {
         renderHeader(_selection);
         const body = _selection.selectAll('.body').data([0]).join('div').attr('class', 'body address-editor');
         renderWarnings(context, body, warningsAbout(context, units));
+        renderDestroyed(body, loc);
         renderLot(body, loc);
         renderUnits(context, body, units);
     }
