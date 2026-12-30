@@ -12,7 +12,7 @@ export const MIN_DETAIL_ZOOM = 18;
 const MAX_ADDRESSES = 5;
 const MAX_OWNERS = 3;
 
-export const LOT = { stroke: '#c69ace', strokeWidth: 2 };
+export const LOT = { stroke: '#c69ace', strokeWidth: 2, opacity: 0.3 };
 export const GONE_LOT = { ...LOT, dash: '6,4' };
 
 /**
