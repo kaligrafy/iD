@@ -1,5 +1,5 @@
 import { setAddressApiUrl } from '../../../modules/core/address_api';
-import type { LotClick, PlacedUnit } from '../../../modules/core/registry_lots';
+import { shapeContains, type LotClick, type PlacedUnit } from '../../../modules/core/registry_lots';
 import type { RegistryTile } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
 import type { Vec2 } from '../../../modules/geo/vector';
@@ -13,7 +13,8 @@ import {
     fakeProjection,
     fakeRqaPoint,
     fakeUnit,
-    metersFrom
+    metersFrom,
+    rectangleRing
 } from '../../fake_address_api';
 
 describe('services/address_validation', () => {
@@ -189,6 +190,61 @@ describe('services/address_validation', () => {
             service.replay(service.movesTo(placeOf(service.units(everywhere)), outside), 'to');
             expect(service.lotClick(FAKE_LOC)).toEqual({ blocker: 'no_unit' });
             expect(service.units(everywhere).map(({ loc }) => loc[0])).toEqual([expect.closeTo(outside[0], 7)]);
+        });
+    });
+
+    describe('second lot of a house', () => {
+        /** Lots of 20 m from west to east, all of the same owner but the last one: of a house, beside it, and beside this one */
+        const [HOME, SECOND, THIRD, OTHER] = [0, 20, 40, 60].map((x) => metersFrom(FAKE_LOC, x, 0));
+        const owners = ['Proprio A'];
+        const LOTS = [
+            fakeLot({ owners }),
+            fakeLot({ number: '2', loc: SECOND, owners }),
+            fakeLot({ number: '3', loc: THIRD, owners }),
+            fakeLot({ number: '4', loc: OTHER })
+        ];
+        const unit = fakeUnit({ id: 'a' });
+        const propertyNumber = (loc: Vec2) => service.propertyAt(loc)?.number;
+
+        it('is with the one of its unit, not the ones farther nor of another owner', async () => {
+            await load({ lots: LOTS, units: [unit] });
+            expect([HOME, SECOND, THIRD, OTHER].map(propertyNumber)).toEqual(['1', '1', '3', '4']);
+            const { shape } = service.propertyAt(SECOND)!;
+            expect([HOME, SECOND, THIRD].map((loc) => shapeContains(shape, loc))).toEqual([true, true, false]);
+            expect(service.lotPlace(SECOND)).toEqual(service.lotPlace(HOME));
+            expect(service.lotClick(SECOND)).toEqual({ units: [expect.objectContaining({ id: 'a' })] });
+            expect(service.lotAt(SECOND)!.number).toBe('2');
+        });
+
+        it.each<{ description: string; content: Partial<RegistryTile> }>([
+            { description: 'with a unit', content: { units: [unit, fakeUnit({ id: 'b', loc: SECOND, civic: null })] } },
+            { description: 'between two houses', content: { units: [unit, fakeUnit({ id: 'c', loc: THIRD })] } },
+            { description: 'with the RQA point of another number', content: { rqaPoints: [fakeRqaPoint({ loc: SECOND, civic: '14' })] } },
+            {
+                description: 'longer than 100 m, from west to east',
+                content: { lots: [LOTS[0], fakeLot({ number: '2', shape: [[rectangleRing(metersFrom(FAKE_LOC, 61, 0), 102, 20)]], owners })] }
+            },
+            {
+                description: 'longer than 100 m, from south to north',
+                content: { lots: [LOTS[0], fakeLot({ number: '2', shape: [[rectangleRing(SECOND, 20, 102)]], owners })] }
+            }
+        ])('is a lot of its own $description', async ({ content }) => {
+            await load({ lots: LOTS, units: [unit], ...content });
+            expect([HOME, SECOND].map(propertyNumber)).toEqual(['1', '2']);
+            expect(shapeContains(service.propertyAt(HOME)!.shape, SECOND)).toBe(false);
+        });
+
+        it('is with the unit once it is moved there', async () => {
+            await load({ lots: LOTS.slice(0, 2), units: [unit], rqaPoints: [fakeRqaPoint()] });
+            service.replay(service.movesTo(placeOf(service.units(everywhere)), SECOND), 'to');
+            expect([HOME, SECOND].map(propertyNumber)).toEqual(['2', '2']);
+        });
+
+        it('has the RQA point following the unit, which tells nothing more than it', async () => {
+            await load({ lots: LOTS, units: [unit], rqaPoints: [fakeRqaPoint({ loc: SECOND })] });
+            const [point] = service.rqaPointsOf(service.units(everywhere));
+            expect(point.id).toBe('rqa-1');
+            expect(service.isRepeated(point)).toBe(true);
         });
     });
 

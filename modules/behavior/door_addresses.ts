@@ -24,7 +24,7 @@ export interface DoorAddresses {
 export function addressesOfDoor(context: iD.Context, node: OsmEntity): DoorAddresses {
     if (!areUnitsShown(context) || !isDoorNode(context, node)) return { units: [], rqaPoints: [], civics: [] };
     const service = services.addressValidation;
-    const lot = service.lotAt(node.loc);
+    const lot = service.propertyAt(node.loc);
     const inLot = <T extends { loc: Vec2 }>(points: T[]) => points.filter(({ loc }) => shapeContains(lot!.shape, loc));
 
     const places = placesOfDoor(context, node);
