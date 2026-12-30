@@ -8,7 +8,18 @@ import type { AddressDetails, DgeqDetails, RqaDetails, Warning } from '../../cor
 import type { EntityId } from '../../osm';
 import { services } from '../../services';
 import { renderAddAddress } from '../add_address';
-import { destroyedAt, formattedPostalCode, renderDestroyed, renderLot, renderRows, renderUnits, renderWarnings, type DetailRow } from '../registry_units';
+import {
+    destroyedAt,
+    formattedPostalCode,
+    hasPostpone,
+    renderDestroyed,
+    renderLot,
+    renderPostpone,
+    renderRows,
+    renderUnits,
+    renderWarnings,
+    type DetailRow
+} from '../registry_units';
 import { uiSection } from '../section';
 
 /** Largest number of values of a row, e.g. the numbers of the units of a tower (chosen by us) */
@@ -57,9 +68,9 @@ const dgeqRows = (addresses: DgeqDetails[]) => sharedRows(addresses, [
 
 /**
  * Sections of the panel of an OSM address or entrance (fork): the addresses to check of its property registry units,
- * the destroyed ones of their lot, and the form adding to an entrance the address the RQA does not have, then what the
- * property registry, the RQA and the DGEQ know of it, collapsed by default. There is none for a source without this
- * address, nor for another element.
+ * the destroyed ones of their lot, the form adding to an entrance the address the RQA does not have, and the decisions
+ * postponing them, then what the property registry, the RQA and the DGEQ know of it, collapsed by default. There is none
+ * for a source without this address, nor for another element.
  * @param context The iD application context
  * @returns The sections, in their order
  */
@@ -160,6 +171,14 @@ export function uiSectionsAddressSources(context: iD.Context) {
             })
             .content((selection: any) => {
                 renderAddAddress(context, selection.classed('address-details', true), addresses().units);
+            }),
+        newSection('registry-postpone')
+            .shouldDisplay(() => {
+                const { units } = addresses();
+                return units.length > 0 && hasPostpone(context, units);
+            })
+            .content((selection: any) => {
+                renderPostpone(context, selection.classed('address-details', true), addresses().units);
             }),
         newSection('registry-units')
             .label(() => t.append('address_validation.panel_title'))

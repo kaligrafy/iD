@@ -28,10 +28,11 @@ import {
     type RqaPosition,
     type UnitPosition
 } from '../core/registry_moves';
+import { isPostponed } from '../core/registry_postponed';
 import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
 import { createRegistryWarnings, type RegistryWarnings } from '../core/registry_warnings';
 import { t } from '../core/localizer';
-import type { AddressDetails, DestroyedAddress, Lot, RegistryTile } from '../core/registry_types';
+import type { AddressDetails, DestroyedAddress, Lot, Postponed, RegistryTile } from '../core/registry_types';
 import { geoExtent, geoRawMercator, geoSphericalDistance, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
@@ -131,6 +132,15 @@ export interface AddressValidation {
     /** Save the moved points, after the save already started. Rejects, all of them staying pending, when the API refuses
      * or does not answer. Without any, sends nothing. */
     save(): Promise<void>;
+    /**
+     * Postpone the addresses of loaded units, until the property registry changes them. Their moves are saved before: the
+     * API compares them with the units as they are then. Rejects, nothing being postponed, when the API refuses or does not
+     * answer.
+     * @param reason null without any: the one of units postponed before is kept
+     */
+    postpone(ids: string[], reason: string | null): Promise<void>;
+    /** No longer postpone the addresses of loaded units. Rejects as `postpone`. */
+    undoPostpone(ids: string[]): Promise<void>;
     /** Where a unit is now, undefined when it is not loaded */
     unitLoc(id: string): Vec2 | undefined;
     /** Where an RQA point is now, by the first of its ids, undefined when it is not loaded */
@@ -205,7 +215,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _rqaIds = new Map<string, string[]>();
     const _unitMoves = createRegistryMoves<UnitPosition>();
     const _rqaMoves = createRegistryMoves<RqaPosition>();
-    const _sector = createRegistrySector(api, _unitMoves.position);
+    const _sector = createRegistrySector(api, _unitMoves.position, (id) => _units.has(id) && isPostponed(_units.get(id)!));
     const _warnings = createRegistryWarnings(api);
     let _hasLots: boolean | null = null;
     let _formerYear: number | null = null;
@@ -400,6 +410,35 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         saves.forEach(({ accept }) => accept());
     }
 
+    function save() {
+        _savesInProgress++;
+        tellChange();
+        const saving = _lastSave.then(sendPending).finally(() => {
+            _savesInProgress--;
+            tellChange();
+        });
+        _lastSave = saving.catch(() => {});
+        return saving;
+    }
+
+    /** Send a decision on units, then keep it in them */
+    async function decide(event: string, { ids, ...arg }: { ids: string[]; reason?: string | null }, decisionOf: (unit: PlacedUnit) => Postponed | null) {
+        const units = () => ids.map((id) => _units.get(id)!);
+        // An older API would never answer
+        if (units().some(({ postponed }) => postponed === undefined)) throw new Error(t('address_validation.details.no_answer'));
+        if (ids.some(_unitMoves.isPending)) await save();
+        await api.request(event, { ids, ...arg });
+        for (const unit of units()) placeUnit({ ...unit, postponed: decisionOf(unit) });
+        tellChange();
+    }
+
+    const postponing: Pick<AddressValidation, 'postpone' | 'undoPostpone'> = {
+        postpone: (ids, reason) => decide('propertyRegistry.postpone', { ids, reason }, ({ postponed }) => (
+            { reason: reason ?? postponed?.reason ?? null, revalidate: false }
+        )),
+        undoPostpone: (ids) => decide('propertyRegistry.undoPostpone', { ids }, () => null)
+    };
+
     return {
         init() {
             api.onStatus(onStatus);
@@ -420,6 +459,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         formerYear: () => _formerYear,
         error: () => _error,
         ...inExtent,
+        ...postponing,
         rqaPointsOf,
 
         isRepeated({ loc, address }) {
@@ -518,16 +558,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
 
         isSaving: () => _savesInProgress > 0,
 
-        save() {
-            _savesInProgress++;
-            tellChange();
-            const save = _lastSave.then(sendPending).finally(() => {
-                _savesInProgress--;
-                tellChange();
-            });
-            _lastSave = save.catch(() => {});
-            return save;
-        },
+        save,
 
         unitLoc: (id) => _unitMoves.position(id)?.loc,
         rqaLoc: (id) => _rqaMoves.position(id)?.loc,

@@ -279,7 +279,8 @@ describe('svg/address_validation', () => {
 
         it.each([
             { description: 'to align', units: [fakeUnit()] },
-            { description: 'to align, with an aligned one at the same place', units: [fakeUnit(), fakeUnit({ id: 'b', aligned: true })] }
+            { description: 'to align, with an aligned one at the same place', units: [fakeUnit(), fakeUnit({ id: 'b', aligned: true })] },
+            { description: 'postponed', units: [fakeUnit({ aligned: true, postponed: { reason: null, revalidate: false } })] }
         ])('is not drawn around units $description', async ({ units }) => {
             await drawContent({ lots: [fakeLot()], units });
             expect(circles('registry-not-in-osm')).toBe(0);
@@ -538,6 +539,14 @@ describe('svg/address_validation', () => {
         });
 
         it.each([
+            { revalidate: false, expected: [0.5, 0.5] },
+            { revalidate: true, expected: [1, 1] }
+        ])('is opaque once its postponed address is to validate again: $revalidate', async ({ revalidate, expected }) => {
+            await drawContent({ units: [fakeUnit({ aligned: true, postponed: { reason: null, revalidate } })] });
+            expect(opacityOf('path.registry-aligned, text.registry-labels')).toEqual(expected);
+        });
+
+        it.each([
             { atZoom: 17, dots: 1 },
             { atZoom: 16.9, dots: 0 }
         ])('is there from zoom 17: zoom $atZoom', async ({ atZoom, dots }) => {
@@ -684,6 +693,14 @@ describe('svg/address_validation', () => {
         const enter = vi.spyOn(context, 'enter').mockImplementation(() => {});
         layer.enabled(false);
         expect(enter.mock.calls.map(([mode]) => (mode as any).id)).toEqual(modes);
+    });
+
+    it.each([
+        { revalidate: false, expected: [0, 1] },
+        { revalidate: true, expected: [1, 0] }
+    ])('draws a postponed unit to align as an aligned one, until it is to validate again: $revalidate', async ({ revalidate, expected }) => {
+        await drawContent({ units: [fakeUnit({ postponed: { reason: null, revalidate } })] });
+        expect(['registry-to-align', 'registry-aligned'].map(circles)).toEqual(expected);
     });
 
     it('draws a moved unit where it is, aligned, without request', async () => {

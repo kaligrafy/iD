@@ -1,8 +1,13 @@
+import { uniq } from 'es-toolkit';
+
 import { checkWarning } from '../behavior/address_points';
 import { addressSourcesAround } from '../behavior/address_sources';
+import { addressNotInRqa } from '../behavior/missing_address';
+import { decidePostpone, postponeDecisions, type PostponeDecision } from '../behavior/postpone';
 import { placeDoor } from '../behavior/registry_links';
 import { localizer, t } from '../core/localizer';
 import { lotExtent, shapeContains, type PlacedUnit } from '../core/registry_lots';
+import { postponedText } from '../core/registry_postponed';
 import type { DestroyedAddress, Lot, RegistryAddress, Warning } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
@@ -119,6 +124,30 @@ export function renderWarnings(context: iD.Context, body: any, warnings: Warning
     sections.select('p').text(({ kind, source, text }: Warning) => (
         t(`address_validation.warning.${kind}`, { address: text, source: source.toUpperCase() })
     ));
+}
+
+/** Whether the decisions on units are in their panel: they are postponed, or they may no longer be there, the RQA not having
+ * their address. The menu of a right click has them for all of them. */
+export function hasPostpone(context: iD.Context, units: PlacedUnit[]): boolean {
+    return units.some(({ postponed }) => postponed) || addressNotInRqa(context, units) !== undefined;
+}
+
+/** Whether units are postponed, with the buttons to postpone them or no longer */
+export function renderPostpone(context: iD.Context, body: any, units: PlacedUnit[]) {
+    const section = body.selectAll('.registry-postpone')
+        .data(units.length && hasPostpone(context, units) ? [units] : [])
+        .join('div')
+        .attr('class', 'registry-postpone');
+    const texts = uniq(units.flatMap(({ postponed }) => (postponed ? [
+        t(`address_validation.postpone.panel.${postponed.revalidate ? 'to_validate' : 'postponed'}`, { decision: postponedText(postponed) })
+    ] : [])));
+    section.selectAll('p').data(texts).join('p').text((text: string) => text);
+    section.selectAll('button')
+        .data(postponeDecisions(units), (decision: PostponeDecision) => decision)
+        .join('button')
+        .attr('title', (decision: PostponeDecision) => t(`address_validation.postpone.${decision}.description`))
+        .text((decision: PostponeDecision) => t(`address_validation.postpone.${decision}.title`))
+        .on('click', (_: Event, decision: PostponeDecision) => { decidePostpone(context, units, decision); });
 }
 
 /** Units of a lot by civic number, with their addresses and what is known of them */

@@ -290,6 +290,27 @@
                 "postal_code_format": "Code postal, p. ex. H7X 1A1",
                 "annotation": "Ajouter une adresse absente du RQA"
             },
+            "postpone": {
+                "postpone": {
+                    "title": "Reporter",
+                    "description": "Revalider cette adresse plus tard, quand le rôle foncier changera."
+                },
+                "probably_demolished": {
+                    "title": "Bâtiment probablement démoli",
+                    "description": "Reporter cette adresse avec cette raison, jusqu’à ce que le rôle foncier change."
+                },
+                "undo_postpone": {
+                    "title": "Annuler le report",
+                    "description": "Valider cette adresse comme les autres."
+                },
+                "postponed": "Reportée",
+                "to_validate": "À revalider",
+                "panel": {
+                    "postponed": "{decision}. L’adresse sera à revalider quand le rôle foncier changera.",
+                    "to_validate": "{decision}. Le rôle foncier a changé depuis le report."
+                },
+                "failed": "La décision n’est pas sauvegardée: {error}"
+            },
             "save_failed": "Les points ne sont pas enregistrés, ils restent en attente: {error}",
             "click": {
                 "not_loaded": "Les lots et les points ne sont pas encore chargés ici.",

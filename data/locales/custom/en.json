@@ -290,6 +290,27 @@
                 "postal_code_format": "Postal code, e.g. H7X 1A1",
                 "annotation": "Add an address the RQA does not have"
             },
+            "postpone": {
+                "postpone": {
+                    "title": "Postpone",
+                    "description": "Validate this address again later, once the property registry changes."
+                },
+                "probably_demolished": {
+                    "title": "Building probably demolished",
+                    "description": "Postpone this address with this reason, until the property registry changes."
+                },
+                "undo_postpone": {
+                    "title": "No longer postpone",
+                    "description": "Validate this address as the others."
+                },
+                "postponed": "Postponed",
+                "to_validate": "To validate again",
+                "panel": {
+                    "postponed": "{decision}. The address is to validate again once the property registry changes.",
+                    "to_validate": "{decision}. The property registry changed since it was postponed."
+                },
+                "failed": "The decision is not saved: {error}"
+            },
             "save_failed": "The points are not saved, they stay pending: {error}",
             "click": {
                 "not_loaded": "The lots and points here are not loaded yet.",

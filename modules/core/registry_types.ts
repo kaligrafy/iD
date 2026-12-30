@@ -56,6 +56,15 @@ export interface RegistryUnit {
     addresses: RegistryAddress[];
     /** Civic number of its addresses with its suffix, e.g. `12A`, null without one, or when they have several */
     civic: string | null;
+    /** null when its addresses are not postponed, undefined with an API older than this decision */
+    postponed?: Postponed | null;
+}
+
+/** Decision to validate the addresses of a unit again later */
+export interface Postponed {
+    reason: string | null;
+    /** Whether the property registry changed the unit since: it is to validate again */
+    revalidate: boolean;
 }
 
 /** What was at the point of an RQA address when it was placed there by hand */

@@ -1,5 +1,8 @@
+import { uniqBy } from 'es-toolkit';
+
 import type { SourcesOf } from '../behavior/address_sources';
 import type { PlacedUnit } from '../core/registry_lots';
+import { postponedText } from '../core/registry_postponed';
 import type { Lot, RegistryAddress } from '../core/registry_types';
 import type { Line } from './text_placement';
 
@@ -57,6 +60,8 @@ export const RQA_POINT = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opaci
 export const DESTROYED = { radius: 4, stroke: '#ff6b6b', strokeWidth: 2 };
 /** Where a point is while it is dragged: the center of the cursor (`insert-waypoint.svg`), elsewhere once snapped */
 export const DRAGGED_POINT = { radius: 2, fill: '#ff0000', stroke: '#ffffff', strokeWidth: 1, strokeOpacity: 0.5 };
+/** Text of the postponed units, and once they are to validate again */
+const POSTPONED_COLORS = { postponed: '#cccccc', toValidate: '#ff8c00' };
 /** Disc under the number of units at the same place */
 export const COUNT = { radius: 8, fill: '#000000' };
 
@@ -158,10 +163,19 @@ function detailLabels(unit: PlacedUnit): Line[] {
     return lines;
 }
 
-/** Texts of the units at the same place: only the addresses when there are several */
+/** Decisions postponing units, once each */
+function postponedLabels(units: PlacedUnit[]): Line[] {
+    const lines = units.flatMap(({ postponed }) => (postponed ? [{
+        text: postponedText(postponed),
+        color: postponed.revalidate ? POSTPONED_COLORS.toValidate : POSTPONED_COLORS.postponed
+    }] : []));
+    return uniqBy(lines, ({ text }) => text);
+}
+
+/** Texts of the units at the same place: only the addresses, and whether they are postponed, when there are several */
 export function placeLabels(units: PlacedUnit[], sourcesOf: SourcesOf): Line[] {
-    const addresses = addressLabels(units.flatMap((unit) => unit.addresses), sourcesOf);
-    return units.length === 1 ? [...addresses, ...detailLabels(units[0])] : addresses;
+    const lines = [...addressLabels(units.flatMap((unit) => unit.addresses), sourcesOf), ...postponedLabels(units)];
+    return units.length === 1 ? [...lines, ...detailLabels(units[0])] : lines;
 }
 
 /**

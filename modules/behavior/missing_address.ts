@@ -5,6 +5,7 @@ import { actionChangeTags } from '../actions/change_tags';
 import type { Action } from '../core/history';
 import { isInterpolationEnd, roundedLoc } from '../core/registry_doors';
 import { lotExtent, shapeContains, type LinkedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
+import { isPostponed } from '../core/registry_postponed';
 import type { Lot } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
@@ -25,14 +26,16 @@ function hasOsmAddress(context: iD.Context, lot: Lot): boolean {
 
 /**
  * Whether none of the addresses of units at the same place is in OSM. When their street is not a combined one, any address
- * in their lot is taken as theirs. False when it is not known: without civic number, or before the OSM data is loaded.
+ * in their lot is taken as theirs. False when it is not known: without civic number, or before the OSM data is loaded; and
+ * when they are postponed.
  * @param context The iD application context
  * @param units Units at the same place
  * @param sourcesOf Sources of the addresses around
  */
 export function areMissingInOsm(context: iD.Context, units: PlacedUnit[], sourcesOf: SourcesOf): boolean {
     const [{ loc }] = units;
-    const addresses = units.flatMap((unit) => unit.addresses).filter(({ civics }) => civics.length);
+    const addresses = units.filter((unit) => !isPostponed(unit))
+        .flatMap((unit) => unit.addresses).filter(({ civics }) => civics.length);
     if (!addresses.length || !context.connection().isDataLoaded(loc)) return false;
     if (addresses.some((address) => sourcesOf(address).includes('OSM'))) return false;
     if (addresses.every(({ street }) => street)) return true;
@@ -42,7 +45,7 @@ export function areMissingInOsm(context: iD.Context, units: PlacedUnit[], source
 
 /**
  * RQA address to add to OSM where a unit is put in its lot (fork), when OSM has none there, nor this one around. Only for
- * a lot with one unit and one RQA point: with more, which one goes where is for the user to tell.
+ * a lot with one unit, not postponed, and one RQA point: with more, which one goes where is for the user to tell.
  * @param context The iD application context
  * @param place Units, before they are moved, with their RQA points
  * @param loc Where they are put
@@ -56,7 +59,7 @@ export function missingAddress(
 ): PlacedRqaPoint | undefined {
     const service = services.addressValidation;
     const lot = service.lotPlace(units[0].loc)?.lot;
-    if (!lot || units.length > 1 || !rqaPoints.length || !shapeContains(lot.shape, loc) || !isOsmLoaded(context, lot)) return undefined;
+    if (!lot || units.length > 1 || isPostponed(units[0]) || !rqaPoints.length || !shapeContains(lot.shape, loc) || !isOsmLoaded(context, lot)) return undefined;
     const inLot = service.rqaPoints(lotExtent(lot)).filter((point) => shapeContains(lot.shape, point.loc));
     const [point, ...others] = unionBy(rqaPoints, inLot, ({ id }) => id);
     if (others.length || hasOsmAddress(context, lot)) return undefined;
@@ -78,8 +81,8 @@ function placeTagsAround(loc: Vec2, street: string): Tags {
 
 /**
  * Tags of the address of units on their door which neither the RQA nor OSM has (fork), to add to OSM with its postal
- * code, which is not known here. Undefined when it is not the only address of its lot, or not known: what the lot has is
- * then for the user to tell.
+ * code, which is not known here. Undefined when it is postponed, and when it is not the only address of its lot, or not
+ * known: what the lot has is then for the user to tell.
  * @param context The iD application context
  * @param placeUnits Units at the same place
  */
@@ -89,7 +92,7 @@ export function addressNotInRqa(context: iD.Context, placeUnits: PlacedUnit[]): 
     const lot = service.lotPlace(loc)?.lot;
     if (!lot || !isOsmLoaded(context, lot) || hasOsmAddress(context, lot)) return undefined;
     const { units, rqaPoints } = linkedPlace(context, placeUnits);
-    if (!units.every(({ aligned, separated }) => aligned && !separated)) return undefined;
+    if (!units.every((unit) => unit.aligned && !unit.separated && !isPostponed(unit))) return undefined;
     if (rqaPoints.length || service.rqaPoints(lotExtent(lot)).some((point) => shapeContains(lot.shape, point.loc))) return undefined;
 
     const withNumber = units.flatMap(({ addresses }) => addresses).filter(({ civics }) => civics.length);
