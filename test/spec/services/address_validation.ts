@@ -9,6 +9,7 @@ import {
     connectedAddressValidation,
     FAKE_LOC,
     fakeAddress,
+    fakeDestroyed,
     fakeLot,
     fakeProjection,
     fakeRqaPoint,
@@ -79,6 +80,13 @@ describe('services/address_validation', () => {
                 expect.objectContaining({ id: 'rqa-1', loc: FAKE_LOC, link: null, address: fakeAddress('12 Rue A') })
             ]);
             expect(service.formerYear()).toBe(2025);
+        });
+
+        it('gives the destroyed RQA addresses of an extent', async () => {
+            const far = fakeDestroyed({ id: 'rqa-7', loc: metersFrom(FAKE_LOC, 100, 0) });
+            await load({ lots: [fakeLot()], units: [fakeUnit()], destroyedAddresses: [fakeDestroyed(), far] });
+            const extent = new geoExtent(metersFrom(FAKE_LOC, -30, -30), metersFrom(FAKE_LOC, 30, 30));
+            expect(service.destroyedAddresses(extent)).toEqual([fakeDestroyed()]);
         });
 
         it('tells whether the API has the cadastre once it answers', async () => {

@@ -280,6 +280,10 @@
                 "description": "Add to this address what the RQA gives: {tags}.",
                 "annotation": "Complete an address"
             },
+            "destroyed": {
+                "label": "{address} · RQA destroyed {date}",
+                "panel": "{address}, in this lot, was destroyed according to the RQA on {date}."
+            },
             "save_failed": "The points are not saved, they stay pending: {error}",
             "click": {
                 "not_loaded": "The lots and points here are not loaded yet.",

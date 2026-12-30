@@ -7335,14 +7335,19 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     padding: 20px;
 }
 :is(.address-editor, .address-details) .registry-warning,
+:is(.address-editor, .address-details) .registry-destroyed,
 :is(.address-editor, .address-details) .registry-lot,
 :is(.address-editor, .address-details) .registry-unit {
     margin-bottom: 20px;
 }
-:is(.address-editor, .address-details) .registry-warning {
+:is(.address-editor, .address-details) .registry-warning,
+:is(.address-editor, .address-details) .registry-destroyed {
     padding: 10px;
     border: 2px solid #ff8c00;
     border-radius: 4px;
+}
+:is(.address-editor, .address-details) .registry-destroyed {
+    border-color: #ff6b6b;
 }
 :is(.address-editor, .address-details) .registry-sources {
     margin-inline-start: 10px;

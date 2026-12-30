@@ -6,7 +6,7 @@ import { t } from '../../core/localizer';
 import type { AddressDetails, DgeqDetails, RqaDetails, Warning } from '../../core/registry_types';
 import type { EntityId } from '../../osm';
 import { services } from '../../services';
-import { renderLot, renderRows, renderUnits, renderWarnings, type DetailRow } from '../registry_units';
+import { destroyedAt, renderDestroyed, renderLot, renderRows, renderUnits, renderWarnings, type DetailRow } from '../registry_units';
 import { uiSection } from '../section';
 
 /** Largest number of values of a row, e.g. the numbers of the units of a tower (chosen by us) */
@@ -58,8 +58,8 @@ const dgeqRows = (addresses: DgeqDetails[]) => sharedRows(addresses, [
 
 /**
  * Sections of the panel of an OSM address or entrance (fork): the addresses to check of its property registry units,
- * then what the property registry, the RQA and the DGEQ know of it, collapsed by default. There is none for a source
- * without this address, nor for another element.
+ * the destroyed ones of their lot, then what the property registry, the RQA and the DGEQ know of it, collapsed by
+ * default. There is none for a source without this address, nor for another element.
  * @param context The iD application context
  * @returns The sections, in their order
  */
@@ -144,6 +144,14 @@ export function uiSectionsAddressSources(context: iD.Context) {
             .shouldDisplay(() => warnings().length > 0)
             .content((selection: any) => {
                 renderWarnings(context, selection.classed('address-details', true), warnings());
+            }),
+        newSection('registry-destroyed')
+            .shouldDisplay(() => {
+                const [unit] = addresses().units;
+                return unit !== undefined && destroyedAt(unit.loc).length > 0;
+            })
+            .content((selection: any) => {
+                renderDestroyed(selection.classed('address-details', true), addresses().units[0].loc);
             }),
         newSection('registry-units')
             .label(() => t.append('address_validation.panel_title'))

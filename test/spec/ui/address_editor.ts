@@ -2,7 +2,7 @@ import { select as d3_select } from 'd3-selection';
 
 import { setAddressApiUrl } from '../../../modules/core/address_api';
 import { localizer, t } from '../../../modules/core/localizer';
-import type { Lot, RegistryUnit } from '../../../modules/core/registry_types';
+import type { Lot, RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
 import { modeSelectError } from '../../../modules/modes/select_error';
 import { osmNode } from '../../../modules/osm';
 import { registerCustomStrings } from '../../../modules/presets/custom_strings';
@@ -14,6 +14,7 @@ import {
     connectedAddressValidation,
     FAKE_LOC,
     fakeAddress,
+    fakeDestroyed,
     fakeLot,
     fakeOsmConnection,
     fakeSector,
@@ -44,15 +45,15 @@ describe('ui/address_editor', () => {
     });
 
     /** Load units, then give the item of the first one */
-    async function load(units: RegistryUnit[], lots: Lot[] | null = [fakeLot()]) {
-        answerTiles(api.socket, { units, lots });
+    async function load(units: RegistryUnit[], lots: Lot[] | null = [fakeLot()], content: Partial<RegistryTile> = {}) {
+        answerTiles(api.socket, { units, lots, ...content });
         api.service.loadTilesAround(FAKE_LOC);
         await vi.waitFor(() => expect(api.service.lotClick(FAKE_LOC)).not.toEqual({ blocker: 'not_loaded' }));
         return api.service.getError(units[0].id)!;
     }
 
-    async function show(units: RegistryUnit[], lots?: Lot[] | null) {
-        const item = await load(units, lots);
+    async function show(units: RegistryUnit[], lots?: Lot[] | null, content?: Partial<RegistryTile>) {
+        const item = await load(units, lots, content);
         const editor = uiAddressEditor(context).error(item);
         container.call(editor as any);
         return editor;
@@ -98,6 +99,16 @@ describe('ui/address_editor', () => {
             [title('building_value'), '1,250,000 $']
         ]);
         expect(texts('button:not(.close)')).toEqual([]);
+    });
+
+    it('shows the destroyed RQA addresses of the lot', async () => {
+        // The last one is beside this lot in the shape of a triangle
+        const corners = [[-10, -10], [10, -10], [-10, 15], [-10, -10]].map(([east, north]) => metersFrom(FAKE_LOC, east, north));
+        const others = [fakeDestroyed({ id: 'rqa-8', text: '8 Rue A' }), fakeDestroyed({ id: 'rqa-7', loc: metersFrom(FAKE_LOC, 8, 8) })];
+        await show([fakeUnit()], [fakeLot({ shape: [[corners]] })], { destroyedAddresses: [fakeDestroyed(), ...others] });
+        expect(texts('.registry-destroyed')).toEqual(['8 Rue A', '10 Rue A'].map((address) => (
+            t('address_validation.destroyed.panel', { address, date: '2026-02-01' })
+        )));
     });
 
     it('shows the former number of a new lot, which the RQA can still have', async () => {

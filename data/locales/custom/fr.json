@@ -280,6 +280,10 @@
                 "description": "Ajouter à cette adresse ce que donne le RQA: {tags}.",
                 "annotation": "Compléter une adresse"
             },
+            "destroyed": {
+                "label": "{address} · détruite au RQA {date}",
+                "panel": "{address}, dans ce lot, est détruite selon le RQA depuis le {date}."
+            },
             "save_failed": "Les points ne sont pas enregistrés, ils restent en attente: {error}",
             "click": {
                 "not_loaded": "Les lots et les points ne sont pas encore chargés ici.",

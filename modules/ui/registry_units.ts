@@ -2,8 +2,8 @@ import { checkWarning } from '../behavior/address_points';
 import { addressSourcesAround } from '../behavior/address_sources';
 import { placeDoor } from '../behavior/registry_links';
 import { localizer, t } from '../core/localizer';
-import type { PlacedUnit } from '../core/registry_lots';
-import type { Lot, RegistryAddress, Warning } from '../core/registry_types';
+import { lotExtent, shapeContains, type PlacedUnit } from '../core/registry_lots';
+import type { DestroyedAddress, Lot, RegistryAddress, Warning } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { services } from '../services';
@@ -62,6 +62,27 @@ export function renderRows<T>(tables: any, rows: (datum: T) => DetailRow[], pref
         .order();
     lines.select('th').text(([key]: DetailRow) => t(`${prefix}.${key}`));
     lines.select('td').text(([, value]: DetailRow) => value);
+}
+
+/** Destroyed RQA addresses in the lot of a location, by civic number */
+export function destroyedAt(loc: Vec2): DestroyedAddress[] {
+    const service = services.addressValidation;
+    const lot = service.propertyAt(loc);
+    if (!lot) return [];
+    return service.destroyedAddresses(lotExtent(lot))
+        .filter(({ lon, lat }) => shapeContains(lot.shape, [lon, lat]))
+        .sort((a, b) => byNumber.compare(a.text, b.text));
+}
+
+/** Destroyed RQA addresses in the lot of a location, each with its date */
+export function renderDestroyed(body: any, loc: Vec2) {
+    body.selectAll('.registry-destroyed')
+        .data(destroyedAt(loc), ({ id }: DestroyedAddress) => id)
+        .join('p')
+        .attr('class', 'registry-destroyed')
+        .text(({ text, destroyedOn }: DestroyedAddress) => (
+            t('address_validation.destroyed.panel', { address: text, date: destroyedOn })
+        ));
 }
 
 /** Number of the lot of a location, and of the former one there: the RQA can still declare it */

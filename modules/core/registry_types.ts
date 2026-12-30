@@ -88,6 +88,19 @@ export interface RqaPoint {
     osmTags?: Record<string, string> | null;
 }
 
+/** RQA addresses with the same point, civic number and street name, whose building was destroyed: the RQA no longer has
+ * them elsewhere. It only keeps the ones destroyed in the last year. */
+export interface DestroyedAddress {
+    /** First `identifiant_unique_adresse` of the addresses */
+    id: string;
+    lon: number;
+    lat: number;
+    /** Civic number and street name in the RQA */
+    text: string;
+    /** e.g. `2026-01-31` */
+    destroyedOn: string;
+}
+
 /** Answer of `propertyRegistry.tile` */
 export interface RegistryTile {
     /** null without cadastre in the database of the API */
@@ -96,6 +109,8 @@ export interface RegistryTile {
     formerYear: number | null;
     units: RegistryUnit[];
     rqaPoints: RqaPoint[];
+    /** Undefined with an API older than this module */
+    destroyedAddresses?: DestroyedAddress[];
 }
 
 /** RQA address with the values of its columns, null when they are empty */

@@ -31,7 +31,7 @@ import {
 import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
 import { createRegistryWarnings, type RegistryWarnings } from '../core/registry_warnings';
 import { t } from '../core/localizer';
-import type { AddressDetails, Lot, RegistryTile } from '../core/registry_types';
+import type { AddressDetails, DestroyedAddress, Lot, RegistryTile } from '../core/registry_types';
 import { geoExtent, geoRawMercator, geoSphericalDistance, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
@@ -86,6 +86,7 @@ export interface AddressValidation {
     units(extent: geoExtent): PlacedUnit[];
     /** RQA points where they are now, moved or not */
     rqaPoints(extent: geoExtent): PlacedRqaPoint[];
+    destroyedAddresses(extent: geoExtent): DestroyedAddress[];
     /** RQA points following these units of a place: the ones placed with them. Otherwise the ones of their lot, when it
      * (see `propertyAt`) has units and RQA points at one place each, with the same civic number. An RQA point is of the
      * lot where it is when a unit there has its number, or else of the one it declares. */
@@ -199,6 +200,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _unitTree = new RBush<Boxed<PlacedUnit>>();
     const _rqaPoints = new Map<string, PlacedRqaPoint>();
     const _rqaTree = new RBush<Boxed<PlacedRqaPoint>>();
+    const _destroyedTree = new RBush<Boxed<DestroyedAddress>>();
     /** All the ids of each RQA point, by the first one, loaded or not */
     const _rqaIds = new Map<string, string[]>();
     const _unitMoves = createRegistryMoves<UnitPosition>();
@@ -249,7 +251,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         place(_rqaPoints, _rqaTree, { ...point, ..._rqaMoves.position(point.id)! })
     );
 
-    function addTile({ lots, formerYear, units, rqaPoints }: RegistryTile) {
+    function addTile({ lots, formerYear, units, rqaPoints, destroyedAddresses = [] }: RegistryTile) {
         _hasLots = lots !== null;
         _formerYear = formerYear;
         // A lot over several tiles is in each of them
@@ -266,6 +268,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             _rqaMoves.load(id, { loc: [lon, lat], link });
             placeRqaPoint({ ...point, id });
         }
+        _destroyedTree.load(destroyedAddresses.map((address) => pointBox(address, [address.lon, address.lat])));
     }
 
     async function loadTile({ id, extent }: Tile) {
@@ -297,6 +300,13 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     }
 
     const search = <T>(tree: RBush<Boxed<T>>, extent: geoExtent) => tree.search(extent.bbox()).map(({ data }) => data);
+
+    const inExtent: Pick<AddressValidation, 'lots' | 'units' | 'rqaPoints' | 'destroyedAddresses'> = {
+        lots: (extent) => search(_lotTree, extent),
+        units: (extent) => search(_unitTree, extent),
+        rqaPoints: (extent) => search(_rqaTree, extent),
+        destroyedAddresses: (extent) => search(_destroyedTree, extent)
+    };
 
     function smallestLotAt(loc: Vec2, isGone: boolean) {
         const lots = search(_lotTree, new geoExtent(loc))
@@ -409,9 +419,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         hasLots: () => _hasLots,
         formerYear: () => _formerYear,
         error: () => _error,
-        lots: (extent) => search(_lotTree, extent),
-        units: (extent) => search(_unitTree, extent),
-        rqaPoints: (extent) => search(_rqaTree, extent),
+        ...inExtent,
         rqaPointsOf,
 
         isRepeated({ loc, address }) {
