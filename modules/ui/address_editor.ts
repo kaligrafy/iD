@@ -1,4 +1,4 @@
-import { warningsLeft } from '../behavior/registry_warnings';
+import { warningsAbout } from '../behavior/registry_warnings';
 import { t } from '../core/localizer';
 import { modeBrowse } from '../modes/browse';
 import type { RegistryItem } from '../services/address_validation';
@@ -32,7 +32,7 @@ export function uiAddressEditor(context: iD.Context) {
         const { loc, units } = _item;
         renderHeader(_selection);
         const body = _selection.selectAll('.body').data([0]).join('div').attr('class', 'body address-editor');
-        renderWarnings(context, body, (warningsLeft(context) ?? []).filter(({ unitId }) => units.some(({ id }) => id === unitId)));
+        renderWarnings(context, body, warningsAbout(context, units));
         renderLot(body, loc);
         renderUnits(context, body, units);
     }

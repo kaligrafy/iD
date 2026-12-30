@@ -1,7 +1,7 @@
 import { uniq } from 'es-toolkit';
 
 import { addressesOfDoor, type DoorAddresses } from '../../behavior/door_addresses';
-import { warningsLeft } from '../../behavior/registry_warnings';
+import { warningsAbout } from '../../behavior/registry_warnings';
 import { t } from '../../core/localizer';
 import type { AddressDetails, DgeqDetails, RqaDetails, Warning } from '../../core/registry_types';
 import type { EntityId } from '../../osm';
@@ -80,10 +80,7 @@ export function uiSectionsAddressSources(context: iD.Context) {
 
     function warnings(): Warning[] {
         const node = selectedNode();
-        const { units } = addresses();
-        return node ? (warningsLeft(context) ?? []).filter(({ source, ids, unitId }) => (
-            units.some(({ id }) => id === unitId) || (source === 'osm' && ids.includes(`${node.type}/${node.osmId()}`))
-        )) : [];
+        return node ? warningsAbout(context, addresses().units, node) : [];
     }
 
     /** Details of the addresses, asked when they are not the last ones */

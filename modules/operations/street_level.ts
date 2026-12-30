@@ -42,9 +42,3 @@ function operationOf(context: iD.Context, provider: StreetLevelProvider, isSelec
     operation.group = 'street_level';
     return operation;
 }
-
-/** Operations of the edit menu: the street-level imageries, then the ones of the mode */
-export function editMenuOperations(context: iD.Context): any[] {
-    const mode: any = context.mode();
-    return [...operationsStreetLevel(context), ...(mode.operations?.() ?? [])];
-}

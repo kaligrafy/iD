@@ -5,7 +5,8 @@ import * as pictures from '../../../modules/core/street_level_pictures';
 import type { RegistryTile } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { modeAddPoint, modeSelect, modeSelectError } from '../../../modules/modes';
-import { editMenuOperations } from '../../../modules/operations/street_level';
+import { editMenuOperations } from '../../../modules/operations/edit_menu';
+import { operationsStreetLevel } from '../../../modules/operations/street_level';
 import { osmNode, osmWay } from '../../../modules/osm';
 import { addressMap } from '../../address_map';
 import { FAKE_LOC, fakeLot, fakeUnit, metersFrom } from '../../fake_address_api';
@@ -145,7 +146,7 @@ describe('behavior/street_level', () => {
     describe('choices of the menu', () => {
         /** Imageries of the menu of a right click in the center of the map */
         function choices() {
-            const operations: any[] = editMenuOperations(map.context).filter(({ id }: { id: string }) => id.startsWith('street_level_'));
+            const operations = operationsStreetLevel(map.context);
             operations.forEach((operation) => { operation.point(map.context.projection(FAKE_LOC)); });
             return Object.fromEntries(operations.map((operation) => [operation.id.replace('street_level_', ''), operation]));
         }
@@ -160,22 +161,42 @@ describe('behavior/street_level', () => {
 
         const isWaiting = () => map.container.classed('tracing-heading');
 
+        const IMAGERIES = ['street_level_panoramax', 'street_level_mapillary', 'street_level_custom'];
+        const operationIds = (): string[] => editMenuOperations(map.context, map.context.projection(FAKE_LOC)).map(({ id }) => id);
+        const selectNode = (tags: Tags) => {
+            map.context.enter(modeSelect(map.context, [map.addNode(FAKE_LOC, tags).id]) as any);
+        };
+
         it.each([
             { description: 'on nothing', enter: () => {}, others: ['paste'] },
-            { description: 'on an OSM door', enter: () => {
-                const { id } = map.addNode(FAKE_LOC, { 'addr:housenumber': '12' });
-                map.context.enter(modeSelect(map.context, [id]) as any);
-            }, others: expect.arrayContaining(['copy', 'delete']) },
-            { description: 'on a registry unit', enter: () => {
-                map.context.enter(modeSelectError(map.context, 'unit-1', 'addressValidation') as any);
-            }, others: [] }
+            {
+                description: 'on an OSM shop',
+                enter: () => selectNode({ shop: 'bakery', 'addr:housenumber': '12' }),
+                others: expect.arrayContaining(['copy', 'delete'])
+            }
         ])('are the three imageries, before the other operations, $description', async ({ enter, others }) => {
             await start({ units: [fakeUnit()] });
             enter();
-            const operations = editMenuOperations(map.context);
-            const ids = operations.map(({ id }: { id: string }) => id);
-            expect(ids.slice(0, 3)).toEqual(['street_level_panoramax', 'street_level_mapillary', 'street_level_custom']);
-            expect(ids.slice(3)).toEqual(others);
+            expect(operationIds().slice(0, 3)).toEqual(IMAGERIES);
+            expect(operationIds().slice(3)).toEqual(others);
+        });
+
+        it.each([
+            {
+                description: 'an OSM address',
+                enter: () => selectNode({ 'addr:housenumber': '12' }),
+                expected: expect.arrayContaining(['copy', 'delete'])
+            },
+            {
+                description: 'a registry unit',
+                enter: () => { map.context.enter(modeSelectError(map.context, 'unit-1', 'addressValidation') as any); },
+                expected: []
+            }
+        ])('are not on $description', async ({ enter, expected }) => {
+            await start({ units: [fakeUnit()] });
+            enter();
+            expect(operationIds()).toEqual(expected);
+            expect(operationIds().filter((id) => IMAGERIES.includes(id))).toEqual([]);
         });
 
         it.each([
