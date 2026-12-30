@@ -1,0 +1,396 @@
+import { behaviorAddressPoints } from '../../../modules/behavior/address_points';
+import { addressChoices, createAddress, groupAddresses, separateAddresses, type AddressChoices } from '../../../modules/behavior/address_groups';
+import { isSamePoint } from '../../../modules/core/registry_doors';
+import type { RegistryTile } from '../../../modules/core/registry_types';
+import { geoSphericalDistance } from '../../../modules/geo';
+import type { Vec2 } from '../../../modules/geo/vector';
+import { osmRelation, osmWay, type NodeId, type osmNode } from '../../../modules/osm';
+import { addressMap } from '../../address_map';
+import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
+
+describe('behavior/address_groups', () => {
+    const at = (east: number, north: number) => metersFrom(FAKE_LOC, east, north);
+    const NEXT_LOT = at(20, 0);
+    const PLACE = { 'addr:street': 'Rue A', 'addr:postcode': 'H7X 1A1', 'addr:city': 'Laval' };
+    const tagsOf = (housenumber: string, tags: Tags = {}): Tags => ({ 'addr:housenumber': housenumber, ...PLACE, ...tags });
+    const unit = (id: string, civic = '12', properties: Parameters<typeof fakeUnit>[0] = {}) => (
+        fakeUnit({ id, civic, aligned: true, addresses: [fakeAddress(`${civic} Rue A`)], ...properties })
+    );
+    const rqa = (civic: string, properties: Parameters<typeof fakeRqaPoint>[0] = {}) => fakeRqaPoint({
+        ids: [`rqa-${civic}`], loc: at(5, 5), civic, address: fakeAddress(`${civic} Rue A`), osmTags: tagsOf(civic), unitCount: 0, ...properties
+    });
+    /** RQA address without unit, with this number of units */
+    const rqaWithUnits = (unitCount: number) => rqa('12', { ids: Array.from({ length: unitCount + 1 }, (_, i) => `rqa-${i}`), unitCount });
+    let map: Awaited<ReturnType<typeof addressMap>>;
+
+    /** Map with OSM nodes, whose ids are n1, n2, etc. */
+    async function start(content: Partial<RegistryTile>, nodes: { loc?: Vec2; tags: Tags }[] = []) {
+        map = await addressMap({ lots: [fakeLot(), fakeLot({ number: '2', loc: NEXT_LOT })], units: [unit('a')], ...content });
+        nodes.forEach(({ loc = FAKE_LOC, tags }, i) => { map.addNode(loc, tags, `n${i + 1}`); });
+        behaviorAddressPoints(map.context)();
+    }
+
+    afterEach(() => { map.remove(); });
+
+    const choices = (ids: string[] = [], unitId: string | null = ids.length ? null : 'a') => addressChoices(
+        map.context,
+        ids.map((id) => map.context.entity(id as NodeId)),
+        unitId ? map.service.getError(unitId)!.units : []
+    );
+    /** All the addresses of OSM, with their location from the unit in tenths of a metre, to the east and to the north */
+    const nodes = () => (map.context.history().intersects(new iD.geoExtent(at(-50, -50), at(50, 50))) as osmNode[])
+        .filter(({ tags }) => tags['addr:housenumber'])
+        .sort((a, b) => a.tags['addr:housenumber'].localeCompare(b.tags['addr:housenumber'], undefined, { numeric: true }));
+    const numbers = () => nodes().map(({ tags }) => tags['addr:housenumber']);
+    const distances = () => nodes().map(({ loc }) => Math.round(geoSphericalDistance(loc, FAKE_LOC) * 10) / 10);
+
+    const summary = (found: AddressChoices | undefined) => found && {
+        ...(found.missing.length > 0 && { missing: found.missing.map(({ civic }) => civic) }),
+        ...(found.isCreation && { isCreation: true }),
+        ...(found.separate && { separate: found.separate }),
+        ...(found.group && { group: found.group })
+    };
+
+    type ChoicesCase = {
+        description: string;
+        content: Partial<RegistryTile>;
+        nodes?: { loc?: Vec2; tags: Tags }[];
+        selected?: string[];
+        expected: ReturnType<typeof summary>;
+    };
+    it.each<ChoicesCase>([
+        { description: 'one address is missing in OSM', content: { rqaPoints: [rqa('12')] }, expected: { missing: ['12'], isCreation: true } },
+        {
+            description: 'an address with units is missing',
+            content: { rqaPoints: [rqaWithUnits(3)] },
+            expected: { missing: ['12'], isCreation: true, separate: 'units' }
+        },
+        {
+            description: 'suffixes are missing',
+            content: { rqaPoints: ['12', '12A', '12B'].map((civic) => rqa(civic)) },
+            expected: { missing: ['12', '12A', '12B'], separate: 'suffixes', group: 'suffixes' }
+        },
+        {
+            description: 'civic numbers are missing',
+            content: { rqaPoints: ['12', '14'].map((civic) => rqa(civic)) },
+            expected: { missing: ['12', '14'], separate: 'numbers', group: 'numbers' }
+        },
+        {
+            description: 'suffixes and civic numbers are missing',
+            content: { rqaPoints: ['12', '12A', '14'].map((civic) => rqa(civic)) },
+            expected: { missing: ['12', '12A', '14'], separate: 'addresses', group: 'addresses' }
+        },
+        {
+            description: 'the missing addresses are on two postal codes: they cannot be on the same node',
+            content: { rqaPoints: [rqa('12'), rqa('14', { osmTags: tagsOf('14', { 'addr:postcode': 'H7X 1A2' }) })] },
+            expected: { missing: ['12', '14'], separate: 'numbers' }
+        },
+        {
+            description: 'the addresses are separated',
+            content: { rqaPoints: ['12', '12A'].map((civic) => rqa(civic)) },
+            nodes: [{ tags: tagsOf('12') }, { loc: at(3, 0), tags: tagsOf('12A') }],
+            selected: ['n2'],
+            expected: { group: 'suffixes' }
+        },
+        {
+            description: 'the addresses are grouped',
+            content: { rqaPoints: ['12', '12A'].map((civic) => rqa(civic)) },
+            nodes: [{ tags: tagsOf('12;12A') }],
+            selected: ['n1'],
+            expected: { separate: 'suffixes' }
+        },
+        {
+            description: 'OSM only has some of them',
+            content: { rqaPoints: ['12', '14'].map((civic) => rqa(civic)) },
+            nodes: [{ tags: tagsOf('12') }],
+            selected: ['n1'],
+            expected: { missing: ['14'], separate: 'numbers', group: 'numbers' }
+        },
+        {
+            description: 'the units are on one node',
+            content: { rqaPoints: [rqaWithUnits(1)] },
+            nodes: [{ tags: tagsOf('12') }],
+            selected: ['n1'],
+            expected: { separate: 'units' }
+        },
+        {
+            description: 'the units are separated, on fewer nodes than in the RQA',
+            content: { rqaPoints: [rqaWithUnits(3)] },
+            nodes: [{ tags: tagsOf('12') }, { loc: at(5, 0), tags: tagsOf('12') }],
+            selected: ['n1'],
+            expected: { group: 'units' }
+        },
+        {
+            description: 'the units and numbers are separated',
+            content: { rqaPoints: [rqaWithUnits(2), rqa('14')] },
+            nodes: [{ tags: tagsOf('12') }, { loc: at(5, 0), tags: tagsOf('12') }, { loc: at(7, 0), tags: tagsOf('14') }],
+            selected: ['n1'],
+            expected: { group: 'addresses' }
+        },
+        {
+            description: 'the address of the entrance of the unit is missing',
+            content: { rqaPoints: [rqa('12')] },
+            nodes: [{ tags: { entrance: 'main' } }],
+            selected: ['n1'],
+            expected: { missing: ['12'], isCreation: true }
+        },
+        {
+            description: 'the address of a unit is missing beside the one of another building of the lot',
+            content: { units: [unit('a'), unit('b', '14', { loc: at(6, 0) })], rqaPoints: ['12', '14'].map((civic) => rqa(civic)) },
+            nodes: [{ loc: at(6, 0), tags: tagsOf('14') }],
+            expected: { missing: ['12'], isCreation: true, group: 'numbers' }
+        },
+        {
+            description: 'an address of the lot which is not the one of the unit is selected',
+            content: { rqaPoints: ['12', '12A', '12B'].map((civic) => rqa(civic)) },
+            nodes: [{ loc: at(3, 0), tags: tagsOf('12A') }],
+            selected: ['n1'],
+            expected: { missing: ['12', '12B'], separate: 'suffixes', group: 'suffixes' }
+        },
+        {
+            description: 'nodes of the lot are selected, with the corner of a building',
+            content: {},
+            nodes: [{ tags: tagsOf('12') }, { loc: at(3, 0), tags: tagsOf('14') }, { loc: at(6, 0), tags: tagsOf('16') }, { loc: at(6, 3), tags: {} }],
+            selected: ['n1', 'n2', 'n4'],
+            expected: { group: 'numbers' }
+        }
+    ])('are given when $description', async ({ content, nodes: osmNodes, selected, expected }) => {
+        await start(content, osmNodes);
+        expect(summary(choices(selected))).toEqual(expected);
+    });
+
+    it.each<Omit<ChoicesCase, 'expected'>>([
+        { description: 'the address without unit is in OSM', content: { rqaPoints: [rqa('12')] }, nodes: [{ tags: tagsOf('12') }], selected: ['n1'] },
+        { description: 'the unit is not on its door yet', content: { units: [unit('a', '12', { aligned: null })], rqaPoints: [rqa('12')] } },
+        { description: 'the unit is separated from OSM', content: { units: [unit('a', '12', { separated: true })], rqaPoints: [rqa('12')] } },
+        { description: 'the unit is postponed', content: { units: [unit('a', '12', { postponed: { reason: null, revalidate: false } })], rqaPoints: [rqa('12')] } },
+        { description: 'the RQA does not have the address', content: { rqaPoints: [] } },
+        { description: 'the tags of the address are not all known', content: { rqaPoints: [rqa('12', { osmTags: null })] } },
+        { description: 'a tower has too many units', content: { rqaPoints: [rqaWithUnits(11)] }, nodes: [{ tags: tagsOf('12') }], selected: ['n1'] },
+        {
+            description: 'the doors of the units are in two lots',
+            content: { rqaPoints: [rqaWithUnits(2)] },
+            nodes: [{ tags: tagsOf('12') }, { loc: NEXT_LOT, tags: tagsOf('12') }],
+            selected: ['n1']
+        },
+        {
+            description: 'the selected nodes are in two lots',
+            content: {},
+            nodes: [{ tags: tagsOf('12') }, { loc: NEXT_LOT, tags: tagsOf('14') }],
+            selected: ['n1', 'n2']
+        },
+        {
+            description: 'the selected nodes are on two streets',
+            content: {},
+            nodes: [{ tags: tagsOf('12') }, { loc: at(3, 0), tags: tagsOf('12', { 'addr:street': 'Rue B' }) }],
+            selected: ['n1', 'n2']
+        },
+        {
+            description: 'their numbers are too long for a tag',
+            content: { rqaPoints: [] },
+            nodes: Array.from({ length: 52 }, (_, i) => ({ loc: at(0, i / 10), tags: tagsOf(`${1000 + 2 * i}`) })),
+            selected: ['n1']
+        },
+        {
+            description: 'only one of the selected nodes is an address',
+            content: {},
+            nodes: [{ tags: tagsOf('12') }, { loc: at(3, 0), tags: tagsOf('14', { shop: 'yes' }) }],
+            selected: ['n1', 'n2']
+        }
+    ])('are none when $description', async ({ content, nodes: osmNodes, selected }) => {
+        await start(content, osmNodes);
+        expect(summary(choices(selected))).toEqual(undefined);
+    });
+
+    it('createAddress makes one node, whatever the number of units, and selects it', async () => {
+        await start({ rqaPoints: [rqaWithUnits(3)] });
+        createAddress(map.context, choices()!);
+        expect(nodes().map(({ loc, tags }) => ({ loc, tags }))).toEqual([{ loc: FAKE_LOC, tags: tagsOf('12') }]);
+        expect(map.context.selectedIDs()).toEqual([nodes()[0].id]);
+    });
+
+    it('createAddress gives the address to the entrance of the unit', async () => {
+        await start({ rqaPoints: [rqa('12')] }, [{ tags: { entrance: 'main' } }]);
+        createAddress(map.context, choices(['n1'])!);
+        expect(nodes().map(({ id, tags }) => ({ id, tags }))).toEqual([{ id: 'n1', tags: tagsOf('12', { entrance: 'main' }) }]);
+    });
+
+    describe('separateAddresses', () => {
+        it('makes one node for each address, the first one where the unit is, and selects it', async () => {
+            await start({ rqaPoints: ['12', '12A', '12B'].map((civic) => rqa(civic)) });
+            separateAddresses(map.context, choices()!);
+            expect(nodes().map(({ tags }) => tags)).toEqual(['12', '12A', '12B'].map((civic) => tagsOf(civic)));
+            expect(distances()).toEqual([0, 1.1, 2.2]);
+            expect(map.context.selectedIDs()).toEqual([nodes()[0].id]);
+            map.context.undo();
+            expect(nodes()).toEqual([]);
+        });
+
+        it('makes one node for each unit, all with the same tags', async () => {
+            await start({ rqaPoints: [rqaWithUnits(3)] });
+            separateAddresses(map.context, choices()!);
+            expect(nodes().map(({ tags }) => tags)).toEqual(Array.from({ length: 3 }, () => tagsOf('12')));
+        });
+
+        it('keeps the node of a group with its first number, and gives its place tags to the others', async () => {
+            const content = { units: [unit('a'), unit('b', '14')], rqaPoints: ['12', '14'].map((civic) => rqa(civic)) };
+            await start(content, [{ tags: tagsOf('12;14', { 'addr:city': 'Chomedey', note: 'Two doors' }) }]);
+            separateAddresses(map.context, choices(['n1'])!);
+            expect(nodes().map(({ tags }) => tags)).toEqual([
+                tagsOf('12', { 'addr:city': 'Chomedey', note: 'Two doors' }),
+                tagsOf('14', { 'addr:city': 'Chomedey' })
+            ]);
+            expect(nodes()[0]).toMatchObject({ id: 'n1', loc: FAKE_LOC });
+            expect(isSamePoint(map.positions().b.loc, nodes()[1].loc)).toBe(true);
+            expect(map.positions().a.loc).toEqual(FAKE_LOC);
+        });
+
+        it('adds the missing addresses beside the ones of OSM, which stay as they are', async () => {
+            await start({ rqaPoints: ['12', '14', '16'].map((civic) => rqa(civic)) }, [{ tags: tagsOf('12') }, { loc: at(0, -1.1), tags: tagsOf('14') }]);
+            separateAddresses(map.context, choices(['n1'])!);
+            expect(numbers()).toEqual(['12', '14', '16']);
+            expect(map.context.history().changes()).toMatchObject({ created: [{ tags: tagsOf('16') }], modified: [], deleted: [] });
+            expect(distances()).toEqual([0, 1.1, 2.2]);
+        });
+
+        it('puts the missing address of the unit where it is, when another address of the lot is selected', async () => {
+            await start({ rqaPoints: ['12', '12A', '12B'].map((civic) => rqa(civic)) }, [{ loc: at(5, 0), tags: tagsOf('12A') }]);
+            separateAddresses(map.context, choices(['n1'])!);
+            expect(numbers()).toEqual(['12', '12A', '12B']);
+            expect(distances()).toEqual([0, 5, 1.1]);
+            expect(map.positions().a.loc).toEqual(FAKE_LOC);
+            expect(map.context.selectedIDs()).toEqual(['n1']);
+        });
+
+        it('keeps the new nodes away from the ones of the selected node', async () => {
+            await start({ rqaPoints: ['12', '12A', '12B', '14'].map((civic) => rqa(civic)) }, [{ loc: at(0, -1.1), tags: tagsOf('12A;14') }]);
+            separateAddresses(map.context, choices(['n1'])!);
+            expect(numbers()).toEqual(['12', '12A', '12B', '14']);
+            const locs = nodes().map(({ loc }) => loc);
+            const gaps = locs.flatMap((loc, i) => locs.slice(i + 1).map((other) => geoSphericalDistance(loc, other)));
+            expect(Math.min(...gaps)).toBeGreaterThan(1);
+        });
+
+        it('takes each unit of the registry with the same number to its own node', async () => {
+            await start({ units: [unit('a'), unit('b')], rqaPoints: [rqaWithUnits(2)] });
+            separateAddresses(map.context, choices()!);
+            const { a, b } = map.positions();
+            expect(nodes().map(({ loc }) => [a, b].filter((position) => isSamePoint(position.loc, loc)).length)).toEqual([1, 1]);
+        });
+
+        it.each([
+            { description: 'the north, near its south limit', loc: at(0, 9.5), size: 20, isNorth: true },
+            { description: 'the south', loc: FAKE_LOC, size: 20, isNorth: false }
+        ])('puts the nodes in the lot: to $description', async ({ loc, size, isNorth }) => {
+            await start({ lots: [fakeLot({ loc, size })], rqaPoints: ['12', '14', '16'].map((civic) => rqa(civic)) });
+            separateAddresses(map.context, choices()!);
+            expect(nodes().slice(1).map(({ loc: [, lat] }) => lat > FAKE_LOC[1])).toEqual([isNorth, isNorth]);
+        });
+    });
+
+    describe('groupAddresses', () => {
+        it('makes one node with all the missing addresses', async () => {
+            await start({ rqaPoints: ['12', '14'].map((civic) => rqa(civic)) });
+            groupAddresses(map.context, choices()!);
+            expect(nodes().map(({ tags }) => tags)).toEqual([tagsOf('12;14')]);
+            expect(map.context.selectedIDs()).toEqual([nodes()[0].id]);
+        });
+
+        it('puts the selected nodes at their center, where their units go, and keeps the others', async () => {
+            const units = [unit('a'), unit('b', '14', { loc: at(4, 0) }), unit('c', '16', { loc: at(8, 0) })];
+            await start({ units, rqaPoints: [] }, [
+                { loc: at(4, 0), tags: tagsOf('14', { 'addr:flats': '1' }) },
+                { tags: tagsOf('12', { 'addr:flats': '2', note: 'Blue door' }) },
+                { loc: at(8, 0), tags: tagsOf('16') }
+            ]);
+            groupAddresses(map.context, choices(['n1', 'n2'])!);
+            expect(nodes().map(({ id, tags }) => ({ id, tags }))).toEqual([
+                { id: 'n1', tags: tagsOf('12;14', { 'addr:flats': '1;2', note: 'Blue door' }) },
+                { id: 'n3', tags: tagsOf('16') }
+            ]);
+            expect(distances()).toEqual([2, 8]);
+            const { a, b, c } = map.positions();
+            expect([a, b].map(({ loc }) => isSamePoint(loc, nodes()[0].loc))).toEqual([true, true]);
+            expect(isSamePoint(c.loc, at(8, 0))).toBe(true);
+            expect(map.context.selectedIDs()).toEqual(['n1']);
+
+            map.context.undo();
+            expect(numbers()).toEqual(['12', '14', '16']);
+            expect(isSamePoint(map.positions().b.loc, at(4, 0))).toBe(true);
+        });
+
+        it('gives them to the entrance of the unit, which has no address yet', async () => {
+            await start({ rqaPoints: ['12', '14'].map((civic) => rqa(civic)) }, [{ tags: { entrance: 'yes' } }]);
+            groupAddresses(map.context, choices(['n1'])!);
+            expect(nodes().map(({ id, tags }) => ({ id, tags }))).toEqual([{ id: 'n1', tags: tagsOf('12;14', { entrance: 'yes' }) }]);
+        });
+
+        it.each([
+            { description: 'separated from OSM', properties: { separated: true } },
+            { description: 'not on its door yet', properties: { aligned: null } }
+        ])('leaves the unit $description where it is', async ({ properties }) => {
+            await start({ units: [unit('a', '12', properties)], rqaPoints: [] }, ['12', '14'].map((civic, i) => ({ loc: at(5, i * 3), tags: tagsOf(civic) })));
+            groupAddresses(map.context, choices(['n1'])!);
+            expect(numbers()).toEqual(['12;14']);
+            expect(map.positions().a).toEqual({ loc: FAKE_LOC, aligned: properties.separated ? true : null });
+        });
+
+        it('takes the unit to another address of its lot with its missing one, not a unit without any of them', async () => {
+            await start({ rqaPoints: ['12', '12A'].map((civic) => rqa(civic)) }, [{ loc: at(5, 0), tags: tagsOf('12A') }]);
+            groupAddresses(map.context, choices(['n1'])!);
+            expect(numbers()).toEqual(['12;12A']);
+            expect(isSamePoint(map.positions().a.loc, at(5, 0))).toBe(true);
+            map.remove();
+
+            await start({ units: [unit('a', '10')], rqaPoints: [] }, ['12', '14'].map((civic, i) => ({ loc: at(5, i * 3), tags: tagsOf(civic) })));
+            groupAddresses(map.context, choices(['n1'])!);
+            expect(numbers()).toEqual(['12;14']);
+            expect(map.positions().a.loc).toEqual(FAKE_LOC);
+        });
+
+        it('puts them on the entrance, which does not move, and takes the address off the other entrances', async () => {
+            await start({ rqaPoints: [] }, [
+                { tags: tagsOf('12') },
+                { loc: at(4, 0), tags: tagsOf('14', { entrance: 'main' }) },
+                { loc: at(8, 0), tags: tagsOf('16', { entrance: 'yes' }) }
+            ]);
+            groupAddresses(map.context, choices(['n1', 'n2', 'n3'])!);
+            expect(nodes().map(({ id, tags }) => ({ id, tags }))).toEqual([{ id: 'n2', tags: tagsOf('12;14;16', { entrance: 'main' }) }]);
+            expect(map.context.hasEntity('n1')).toBeUndefined();
+            expect(map.context.entity('n3').tags).toEqual({ entrance: 'yes' });
+            expect(isSamePoint(map.positions().a.loc, at(4, 0))).toBe(true);
+        });
+
+        it('gives the unit of a range, the postal code of the missing address and no address to a node in a relation', async () => {
+            const units = [unit('a', '12', { civic: null, addresses: [fakeAddress('12 - 16 Rue A', { street: 'Rue A', civics: ['12', '16'] })] })];
+            const street = { 'addr:street': 'Rue A' };
+            await start({ units, rqaPoints: ['12', '14', '16'].map((civic) => rqa(civic)) }, [
+                { loc: at(5, 0), tags: { 'addr:housenumber': '14', ...street } },
+                { loc: at(7, 0), tags: { 'addr:housenumber': '16', ...street } }
+            ]);
+            map.context.history().merge([new osmRelation({ id: 'r1', members: [{ id: 'n2', type: 'node', role: '' }], tags: { type: 'site' } })]);
+            groupAddresses(map.context, choices(['n1'])!);
+            expect(nodes().map(({ id, tags }) => ({ id, tags }))).toEqual([{ id: 'n1', tags: tagsOf('12;14;16') }]);
+            expect(map.context.entity('n2').tags).toEqual({});
+            expect(isSamePoint(map.positions().a.loc, nodes()[0].loc)).toBe(true);
+        });
+
+        it('keeps the building with the corner of one of them', async () => {
+            await start({ rqaPoints: [] }, [{ tags: tagsOf('12') }, { loc: at(4, 0), tags: tagsOf('14') }, { loc: at(4, 4), tags: {} }]);
+            map.context.history().merge([new osmWay({ id: 'w1', nodes: ['n2', 'n3', 'n2'], tags: { building: 'yes' } })]);
+            groupAddresses(map.context, choices(['n1', 'n2'])!);
+            expect(nodes().map(({ id, loc, tags }) => ({ id, loc, tags }))).toEqual([{ id: 'n2', loc: at(4, 0), tags: tagsOf('12;14') }]);
+            expect(map.context.entity('w1').nodes).toEqual(['n2', 'n3', 'n2']);
+        });
+
+        it('is undone by separating them again, and the other way', async () => {
+            await start({ rqaPoints: ['12', '12A'].map((civic) => rqa(civic)) });
+            separateAddresses(map.context, choices()!);
+            groupAddresses(map.context, choices([nodes()[1].id])!);
+            expect(numbers()).toEqual(['12;12A']);
+            expect(summary(choices([nodes()[0].id]))).toEqual({ separate: 'suffixes' });
+            separateAddresses(map.context, choices([nodes()[0].id])!);
+            expect(numbers()).toEqual(['12', '12A']);
+        });
+    });
+});

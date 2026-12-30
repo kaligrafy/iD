@@ -114,6 +114,20 @@ describe('ui/address_editor', () => {
         expect(all('form.registry-add-address')).toHaveLength(1);
     });
 
+    it('has the buttons making the OSM nodes of the addresses the RQA has, in the lot of the unit', async () => {
+        const rqaPoints = ['12', '12A'].map((civic) => fakeRqaPoint({
+            ids: [civic],
+            civic,
+            address: fakeAddress(`${civic} Rue A`),
+            osmTags: { 'addr:housenumber': civic, 'addr:street': 'Rue A' }
+        }));
+        await show([fakeUnit({ aligned: true })], undefined, { rqaPoints });
+        expect(texts('.registry-groups button')).toEqual([
+            'Separate the suffixes into distinct address nodes',
+            'Group the suffixes into a single address node'
+        ]);
+    });
+
     it('has neither of them for an address the RQA has', async () => {
         await show([fakeUnit({ aligned: true })]);
         expect(all('.registry-destroyed, .registry-add-address')).toEqual([]);
