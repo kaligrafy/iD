@@ -11,6 +11,7 @@ import type { osmNode } from '../osm';
 import { services } from '../services';
 import { operationAcceptLot } from './accept_lot';
 import { operationCompleteAddress } from './complete_address';
+import { operationsEntrance } from './entrance';
 import { operationsStreetLevel } from './street_level';
 
 /** Largest distance between a right click and an address to check, in pixels (chosen by us): about the size of its ring */
@@ -41,7 +42,7 @@ function addressAt(context: iD.Context, point: Vec2): { door?: osmNode; units: P
 
 /**
  * Operations of the edit menu (fork), before the ones of the mode: the street-level imageries, or on an address, only
- * accepting its lot when it is to check, and adding its missing tags
+ * accepting its lot when it is to check, adding its missing tags, and giving it a value of `entrance`
  * @param context The iD application context
  * @param point Where the menu is, in pixels
  */
@@ -51,7 +52,8 @@ export function editMenuOperations(context: iD.Context, point: Vec2): any[] {
     const first = address
         ? [
             operationAcceptLot(context, address.warnings),
-            ...(address.door ? [operationCompleteAddress(context, address.door)] : [])
+            ...(address.door ? [operationCompleteAddress(context, address.door)] : []),
+            ...operationsEntrance(context, address.door, address.units)
         ].filter((operation) => operation.available())
         : operationsStreetLevel(context);
     return [...first, ...(mode.operations?.() ?? [])];
