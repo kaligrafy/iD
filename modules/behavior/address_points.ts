@@ -5,10 +5,11 @@ import { actionMoveNode } from '../actions/move_node';
 import type { Action } from '../core/history';
 import { t } from '../core/localizer';
 import type { coreGraph } from '../core/graph';
-import { isSamePoint, roundedLoc } from '../core/registry_doors';
-import type { LinkedPlace } from '../core/registry_lots';
+import { civicOf, isSamePoint, roundedLoc } from '../core/registry_doors';
+import type { LinkedPlace, PlacedRqaPoint } from '../core/registry_lots';
 import { joinedMoves, type LinkedMoves } from '../core/registry_moves';
 import type { Warning } from '../core/registry_types';
+import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
 import { modeSelectError } from '../modes/select_error';
@@ -17,7 +18,8 @@ import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
 import { addressNodesActions, movesToNodes, separatedNodes } from './address_nodes';
 import { keepPendingMoves } from './kept_moves';
-import { addressesToAdd } from './missing_address';
+import { addressSourcesAround } from './address_sources';
+import { addressAction, addressesToAdd } from './missing_address';
 import { doorUnder, isMovable, linkedPlace, placesOfDoor, type TouchTarget } from './registry_links';
 import { isSectorComplete, warnedLoc, warningsLeft } from './registry_warnings';
 
@@ -147,11 +149,35 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
         action: actions.length ? (graph) => actions.reduce((edited, action) => action(edited), graph) : undefined,
         annotation: nodes.length ? t('address_validation.add_address_annotation') : undefined
     });
-    if (!unknown) return;
-    const { text: address, osmTags } = unknown;
+    if (unknown) tellNotAdded(context, unknown.text, unknown.osmTags);
+}
+
+/** Tell why an address of the RQA is not added to OSM, when its tags are not known */
+function tellNotAdded(context: iD.Context, address: string, osmTags: Tags | null | undefined) {
     showMessage(context, osmTags === null
         ? t('address_validation.address_not_added', { address })
         : t('address_validation.address_api_outdated', { address }));
+}
+
+/**
+ * Place an RQA point which no unit follows, as one step of the edits of iD: on a door, or else at a location. Its address
+ * is added there when OSM does not have it: to this door, unless it already has another one, or on a new node.
+ */
+export function placeRqaPoint(context: iD.Context, point: PlacedRqaPoint, loc: Vec2, door?: osmNode) {
+    const { address, civic, osmTags } = point;
+    const to = door?.loc ?? loc;
+    const isMissing = civic !== null && context.connection().isDataLoaded(to)
+        && !addressSourcesAround(context, new geoExtent(to))(address).includes('OSM');
+    const { 'addr:housenumber': doorNumber, 'addr:street': doorStreet } = door?.tags ?? {};
+    const isTaken = Boolean(doorNumber) && (Boolean(doorStreet) || civicOf(doorNumber) !== civic);
+    const action = isMissing && osmTags && !isTaken ? addressAction(osmTags, to, door) : undefined;
+    performMoves(context, services.addressValidation.movesTo({ units: [], rqaPoints: [point] }, to, { door }), {
+        action,
+        annotation: t(action ? 'address_validation.add_rqa_address_annotation' : 'address_validation.move_rqa_annotation')
+    });
+    if (!isMissing || action) return;
+    if (isTaken) showMessage(context, t('address_validation.door_has_address', { address: address.text }));
+    else tellNotAdded(context, address.text, osmTags);
 }
 
 /**

@@ -661,19 +661,20 @@ describe('svg/address_validation', () => {
             expect(groups.indexOf('registry-units')).toBeLessThan(groups.indexOf('points'));
         });
 
-        it('are also on the RQA point of units, when it is drawn elsewhere', async () => {
+        it('are also on the RQA point of units, when it is drawn elsewhere, and on the ones without unit', async () => {
             const [beside, next] = [5, 20].map((east) => metersFrom(FAKE_LOC, east, 0));
+            const alone = metersFrom(next, 0, 5);
             await drawContent({
                 lots: [fakeLot(), fakeLot({ number: '2', loc: next })],
                 units: [fakeUnit({ id: 'a' }), fakeUnit({ id: 'b', loc: next, civic: '14' })],
                 rqaPoints: [
                     fakeRqaPoint({ ids: ['x'], loc: beside, address: fakeAddress('12 Rue B') }),
                     fakeRqaPoint({ ids: ['y'], loc: next, civic: '14' }),
-                    fakeRqaPoint({ ids: ['other'], loc: metersFrom(next, 0, 5), civic: '16' })
+                    fakeRqaPoint({ ids: ['other'], loc: alone, civic: '16' })
                 ]
             });
             const rqaTargets = surface.selectAll<SVGElement, RegistryItem>('.layer-touch.rqa-points .target');
-            expect(rqaTargets.data().map(({ id, loc }) => [id, loc])).toEqual([['a', beside]]);
+            expect(rqaTargets.data().map(({ id, loc }) => [id, loc])).toEqual([['a', beside], ['other', alone]]);
             const groups = all('.layer-touch').map((group) => group.classList[1]);
             expect(groups.indexOf('rqa-points')).toBe(groups.indexOf('registry-units') - 1);
         });

@@ -88,10 +88,10 @@ export interface SavedDecisions {
 
 /** What was at the point of an RQA address when it was placed there by hand */
 export interface RqaLink {
-    /** Property registry unit it follows */
-    unitId: string;
-    /** Number of their lot */
-    lot: string;
+    /** Property registry unit it follows, null when it was placed alone: the registry does not have the building yet */
+    unitId: string | null;
+    /** Number of their lot, null outside any lot */
+    lot: string | null;
     /** Door, null without one in OSM, or when its node was not sent to OSM yet */
     osmNodeId: number | null;
 }

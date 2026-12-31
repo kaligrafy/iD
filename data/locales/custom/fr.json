@@ -257,6 +257,8 @@
             "no_lots": "Sans cadastre dans la base de l’API, Maj+clic ne place pas les points.",
             "move_annotation": "Déplacer un point du rôle foncier",
             "add_address_annotation": "Déplacer un point du rôle foncier et ajouter son adresse dans OSM",
+            "move_rqa_annotation": "Déplacer un point du RQA",
+            "add_rqa_address_annotation": "Déplacer un point du RQA et ajouter son adresse dans OSM",
             "add_addresses_annotation": "Ajouter les adresses manquantes dans OSM",
             "addresses_added": "Adresses ajoutées dans OSM: {count}, à envoyer avec le changeset. Points alignés encore sans adresse: {left}.",
             "no_address_to_add": "Aucune adresse à ajouter dans cette vue. Points alignés encore sans adresse: {left}.",
@@ -264,6 +266,7 @@
             "addresses_completed": "Adresses complétées dans OSM: {count}, à envoyer avec le changeset.",
             "no_address_to_complete": "Aucune adresse à compléter dans cette vue.",
             "address_not_added": "{address} n’est pas ajoutée dans OSM: sa rue n’est pas combinée, ou son code postal ou sa ville est à choisir dans address_integrator.",
+            "door_has_address": "{address} n’est pas ajoutée dans OSM: cette porte a déjà une autre adresse.",
             "address_api_outdated": "{address} n’est pas ajoutée dans OSM: l’API d’adresses est plus ancienne que cette version d’iD. Il faut la relancer (yarn start:api), puis recharger iD.",
             "restore_annotation": "Remettre les points déplacés avant le rechargement",
             "separate": {
@@ -385,6 +388,7 @@
             "save_points": "Enregistrer les points ({count})",
             "save_points_title": "Enregistrer dans le rôle foncier seulement, rien n’est envoyé à OSM ({shortcut})",
             "panel_title": "Rôle foncier",
+            "rqa_panel_title": "Adresse du RQA",
             "warning": {
                 "other_lot": "{address} ({source}) est dans le lot d’un autre numéro.",
                 "check": "Vérifié, garder tel quel",

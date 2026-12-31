@@ -60,8 +60,8 @@ const MAX_DECLARED_DISTANCE_M = 100;
  * field of a farm, whose tiles would all have to be loaded before anything is linked in the lot of the house. */
 const MAX_SECOND_LOT_M = 100;
 
-/** Units with exactly the same location, selected in iD like the items of the QA services */
-export type RegistryItem = QAItem & { units: PlacedUnit[] };
+/** Units with exactly the same location, or else an RQA point alone, selected in iD like the items of the QA services */
+export type RegistryItem = QAItem & { units: PlacedUnit[]; rqaPoint?: PlacedRqaPoint };
 
 /** Name of the service in the items of iD */
 const SERVICE = 'addressValidation';
@@ -91,13 +91,17 @@ export interface AddressValidation {
     destroyedAddresses(extent: geoExtent): DestroyedAddress[];
     /** RQA points following these units of a place: the ones placed with them. Otherwise the ones of their lot, when it
      * (see `propertyAt`) has units and RQA points at one place each, with the same civic number. An RQA point is of the
-     * lot where it is when a unit there has its number, or else of the one it declares. */
+     * lot where it is when a unit there has its number, or else of the one it declares. One placed alone is not placed
+     * with a unit yet: it follows the one the registry then has. */
     rqaPointsOf(units: PlacedUnit[]): PlacedRqaPoint[];
+    /** Whether no unit follows an RQA point nor is followed by it, e.g. for a new building: it is then placed by itself.
+     * False while the units of its lot are not all loaded. */
+    isAlone(point: PlacedRqaPoint): boolean;
     /** Whether an RQA point tells nothing more than the units of its lot: it is the only one there, and they have its address
      * with the RQA among its sources */
     isRepeated(point: PlacedRqaPoint): boolean;
-    /** Item of a unit with the others at its place, by id, undefined when it is not loaded. Its name is the one of the
-     * other services of iD. */
+    /** Item of a unit with the others at its place, or of an RQA point, by id, undefined when it is not loaded. Its name is
+     * the one of the other services of iD. */
     getError(id: string): RegistryItem | undefined;
     /** Existing lot of a location, the smallest one when there are several, and the one of the former cadastre whose number
      * no longer exists */
@@ -112,8 +116,8 @@ export interface AddressValidation {
     /** Units placed by a click at this location, in their lot as in `propertyAt`. Without request, unless this lot is not
      * all loaded: the missing tiles are then asked for. */
     lotClick(loc: Vec2): LotClick;
-    /** Moves placing units on their door at this location, with the RQA points following them, not applied yet: none for
-     * a point already there.
+    /** Moves placing units on their door at this location, with the RQA points following them, or RQA points without units,
+     * not applied yet: none for a point already there.
      * @param options.separated Whether the units are separated from their OSM door, as they are by default
      * @param options.door OSM node at this location */
     movesTo(place: LinkedPlace, loc: Vec2, options?: { separated?: boolean; door?: osmNode }): LinkedMoves;
@@ -335,7 +339,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     /** Whether units there were put on a door in this lot from another existing one: the RQA point placed with them keeps
      * the lot they were in */
     const areFromOtherLot = (loc: Vec2, lot: Lot) => search(_rqaTree, new geoExtent(loc)).some(({ link }) => (
-        link !== null && link.lot !== lot.number && (_lots.get(link.lot)?.state ?? 'gone') !== 'gone'
+        link?.unitId && link.lot && link.lot !== lot.number && (_lots.get(link.lot)?.state ?? 'gone') !== 'gone'
     ));
 
     /** Units of a lot: without the ones whose house is on two lots, with its door in this one, unless there are only them */
@@ -378,7 +382,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         const [{ loc }] = units;
         const place = lotPlace(loc);
         const extent = (place ? lotExtent(place.lot) : new geoExtent(loc)).padByMeters(MAX_DECLARED_DISTANCE_M);
-        const [linked, others] = partition(search(_rqaTree, extent), ({ link }) => link !== null);
+        const [linked, others] = partition(search(_rqaTree, extent), ({ link }) => Boolean(link?.unitId));
         const own = linked.filter(({ link }) => units.some(({ id }) => id === link!.unitId));
         const civic = place && sharedCivic(place.units);
         if (own.length || !civic) return own;
@@ -394,6 +398,16 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             );
         });
         return points.every((point) => point.loc.join() === points[0].loc.join()) ? points : [];
+    }
+
+    function isAlone({ id, loc, civic, link }: PlacedRqaPoint) {
+        if (link?.unitId) return false;
+        const lot = propertyAt(loc);
+        if (missingTiles(loc, lot).length) return false;
+        const extent = (lot ? lotExtent(lot) : new geoExtent(loc)).padByMeters(MAX_DECLARED_DISTANCE_M);
+        return !search(_unitTree, extent).some((unit) => (
+            unit.civic === civic && rqaPointsOf([unit]).some((point) => point.id === id)
+        ));
     }
 
     async function sendPending() {
@@ -482,6 +496,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         ...inExtent,
         ...deciding,
         rqaPointsOf,
+        isAlone,
 
         isRepeated({ loc, address }) {
             const lot = propertyAt(loc);
@@ -492,10 +507,15 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         },
 
         getError(id) {
+            const itemOf = (loc: Vec2, props: Pick<RegistryItem, 'units' | 'rqaPoint'>) => (
+                new QAItem(loc, { title: SERVICE }, '', id, props as any) as RegistryItem
+            );
+            const rqaPoint = _rqaPoints.get(id);
+            if (rqaPoint) return itemOf(rqaPoint.loc, { units: [], rqaPoint });
             const unit = _units.get(id);
             if (!unit) return undefined;
             const units = search(_unitTree, new geoExtent(unit.loc)).sort((a, b) => (a.id < b.id ? -1 : 1));
-            return new QAItem(unit.loc, { title: SERVICE }, '', id, { units } as any) as RegistryItem;
+            return itemOf(unit.loc, { units });
         },
 
         lotsAt: (loc) => ({ existing: lotAt(loc), former: smallestLotAt(loc, true) }),
@@ -532,8 +552,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
 
         movesTo({ units, rqaPoints }, location, { separated, door } = {}) {
             const loc = roundedLoc(location);
-            const unitId = units.map(({ id }) => id).sort()[0];
-            const lot = lotAt(units[0].loc)?.number;
+            const unitId = units.map(({ id }) => id).sort()[0] ?? null;
+            const lot = lotAt([...units, ...rqaPoints][0].loc)?.number ?? null;
             return {
                 units: changed(units.map(({ id, ...unit }) => ({
                     id,
@@ -543,8 +563,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
                 rqaPoints: changed(rqaPoints.map(({ id, link, ...point }) => ({
                     id,
                     from: { loc: point.loc, link },
-                    // Without link yet, it follows the units because of their lot: they have one
-                    to: { loc, link: { unitId, lot: link?.lot ?? lot!, osmNodeId: sentNodeId(door) } }
+                    // Not placed with units yet, it follows them because of their lot
+                    to: { loc, link: { unitId, lot: link?.unitId ? link.lot : lot, osmNodeId: sentNodeId(door) } }
                 })))
             };
         },

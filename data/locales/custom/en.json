@@ -257,6 +257,8 @@
             "no_lots": "Without cadastre in the database of the API, Shift+click does not place the points.",
             "move_annotation": "Move a property registry point",
             "add_address_annotation": "Move a property registry point and add its address to OSM",
+            "move_rqa_annotation": "Move an RQA point",
+            "add_rqa_address_annotation": "Move an RQA point and add its address to OSM",
             "add_addresses_annotation": "Add the missing addresses to OSM",
             "addresses_added": "Addresses added to OSM: {count}, to send with the changeset. Aligned points still without address: {left}.",
             "no_address_to_add": "No address to add in this view. Aligned points still without address: {left}.",
@@ -264,6 +266,7 @@
             "addresses_completed": "Addresses completed in OSM: {count}, to send with the changeset.",
             "no_address_to_complete": "No address to complete in this view.",
             "address_not_added": "{address} is not added to OSM: its street is not combined, or its postal code or its city is to choose in address_integrator.",
+            "door_has_address": "{address} is not added to OSM: this door already has another address.",
             "address_api_outdated": "{address} is not added to OSM: the address API is older than this version of iD. Restart it (yarn start:api), then reload iD.",
             "restore_annotation": "Put back the points moved before the page was loaded again",
             "separate": {
@@ -385,6 +388,7 @@
             "save_points": "Save the points ({count})",
             "save_points_title": "Save in the property registry only, nothing is sent to OSM ({shortcut})",
             "panel_title": "Property registry",
+            "rqa_panel_title": "RQA address",
             "warning": {
                 "other_lot": "{address} ({source}) is in the lot of another number.",
                 "check": "Checked, keep as is",

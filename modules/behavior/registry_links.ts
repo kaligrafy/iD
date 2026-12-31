@@ -1,7 +1,7 @@
 import { unionBy } from 'es-toolkit';
 
 import { civicOf, isDoor, isSamePoint, sharedCivic } from '../core/registry_doors';
-import { lotExtent, shapeContains, type LinkedPlace, type PlacedUnit } from '../core/registry_lots';
+import { lotExtent, shapeContains, type LinkedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import type { LinkedMoves } from '../core/registry_moves';
 import type { Lot } from '../core/registry_types';
 import { geoChooseEdge, geoExtent } from '../geo';
@@ -39,6 +39,11 @@ export function isOsmLoaded(context: iD.Context, lot: Lot): boolean {
     return [...extent.polygon(), extent.center()].every((loc) => context.connection().isDataLoaded(loc));
 }
 
+/** Door at exactly this location */
+export function doorAt(context: iD.Context, loc: Vec2): osmNode | undefined {
+    return doorsIn(context, around(loc)).find((node) => isSamePoint(node.loc, loc));
+}
+
 /** Door of units at the same place: the one at the same point, or else the only one of their lot with an address, when it
  * has their civic number and the lot has no other place of units */
 function doorOf(
@@ -48,7 +53,7 @@ function doorOf(
 ): osmNode | undefined {
     if (units.some(({ separated }) => separated)) return undefined;
     const [{ loc }] = units;
-    const door = doorsIn(context, around(loc)).find((node) => isSamePoint(node.loc, loc));
+    const door = doorAt(context, loc);
     const civic = lotPlace && sharedCivic(lotPlace.units);
     if (door || !civic || !isOsmLoaded(context, lotPlace.lot)) return door;
     const { lot } = lotPlace;
@@ -72,7 +77,8 @@ export function placeDoor(context: iD.Context, units: PlacedUnit[]): osmNode | u
  * them, and anything else as it is */
 export function doorInstead<T>(context: iD.Context, datum: T): T | osmNode {
     if (!(datum instanceof QAItem) || datum.service !== 'addressValidation') return datum;
-    return placeDoor(context, (datum as unknown as RegistryItem).units) ?? datum;
+    const { units } = datum as unknown as RegistryItem;
+    return (units.length ? placeDoor(context, units) : undefined) ?? datum;
 }
 
 /** Units of a place, with the others at less than 1 m in their lot when it has only them, and what follows them */
@@ -104,6 +110,13 @@ export function placesOfDoor(context: iD.Context, node: OsmEntity): LinkedPlace[
         .filter((units) => units.length)
         .map((units) => linkedPlace(context, units))
         .filter(({ door }) => door?.id === node.id);
+}
+
+/** RQA points at a door which follow no unit */
+export function rqaPointsAloneAt(context: iD.Context, node: OsmEntity): PlacedRqaPoint[] {
+    if (!isDoorNode(context, node)) return [];
+    const service = services.addressValidation;
+    return service.rqaPoints(around(node.loc)).filter((point) => isSamePoint(point.loc, node.loc) && service.isAlone(point));
 }
 
 /** Moves separating the units of these places from their door, without moving them */
