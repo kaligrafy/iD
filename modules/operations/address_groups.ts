@@ -1,0 +1,42 @@
+import { addressActions, addressChoices, type AddressActionId } from '../behavior/address_groups';
+import type { PlacedUnit } from '../core/registry_lots';
+import type { osmNode } from '../osm';
+
+/** Icons in the menu */
+const ICONS: Record<AddressActionId, string> = {
+    create: '#iD-icon-point',
+    separate: '#iD-operation-disconnect',
+    group: '#iD-operation-merge'
+};
+
+/** Operation of the edit menu with its name beside its icon */
+function addressOperation(id: AddressActionId, title: string, description: string, perform: () => void) {
+    const operation = () => { perform(); };
+
+    operation.available = () => true;
+    operation.disabled = () => false as const;
+    operation.tooltip = () => (selection: d3.Selection) => { selection.text(description); };
+    operation.icon = () => ICONS[id];
+    operation.id = `${id}_addresses`;
+    operation.keys = [] as string[];
+    operation.title = (selection: d3.Selection) => { selection.text(title); };
+    operation.hasLabel = true;
+    operation.group = 'address';
+
+    return operation;
+}
+
+/**
+ * Operations creating the OSM address of a place, separating its addresses or grouping them (fork), as the buttons of its
+ * panel.
+ * @param context The iD application context
+ * @param door OSM door, undefined when units are selected
+ * @param units Units at the same place
+ */
+export function operationsAddressGroups(context: iD.Context, door: osmNode | undefined, units: PlacedUnit[]) {
+    const choices = door ? addressChoices(context, [door]) : addressChoices(context, [], units);
+    if (!choices) return [];
+    return addressActions(choices).map(({ id, name, description, perform }) => (
+        addressOperation(id, name, description, () => { perform(context, choices); })
+    ));
+}

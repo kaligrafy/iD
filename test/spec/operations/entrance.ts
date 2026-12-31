@@ -86,6 +86,6 @@ describe('operations/entrance', () => {
     ])('are not there for a unit $description', async ({ content }) => {
         await start(content);
         selectUnit();
-        expect(menu()).toEqual([]);
+        expect(operations()).toEqual([]);
     });
 });

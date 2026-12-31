@@ -10,6 +10,7 @@ import { geoVecLength, type Vec2 } from '../geo/vector';
 import type { osmNode } from '../osm';
 import { services } from '../services';
 import { operationAcceptLot } from './accept_lot';
+import { operationsAddressGroups } from './address_groups';
 import { operationCompleteAddress } from './complete_address';
 import { operationsEntrance } from './entrance';
 import { operationsStreetLevel } from './street_level';
@@ -42,7 +43,8 @@ function addressAt(context: iD.Context, point: Vec2): { door?: osmNode; units: P
 
 /**
  * Operations of the edit menu (fork), before the ones of the mode: the street-level imageries, or on an address, only
- * accepting its lot when it is to check, adding its missing tags, and giving it a value of `entrance`
+ * accepting its lot when it is to check, adding its missing tags, creating, separating or grouping its OSM addresses, and
+ * giving it a value of `entrance`
  * @param context The iD application context
  * @param point Where the menu is, in pixels
  */
@@ -53,6 +55,7 @@ export function editMenuOperations(context: iD.Context, point: Vec2): any[] {
         ? [
             operationAcceptLot(context, address.warnings),
             ...(address.door ? [operationCompleteAddress(context, address.door)] : []),
+            ...operationsAddressGroups(context, address.door, address.units),
             ...operationsEntrance(context, address.door, address.units)
         ].filter((operation) => operation.available())
         : operationsStreetLevel(context);
