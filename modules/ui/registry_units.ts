@@ -3,7 +3,7 @@ import { addressSourcesAround } from '../behavior/address_sources';
 import { placeDoor } from '../behavior/registry_links';
 import { localizer, t } from '../core/localizer';
 import { lotExtent, shapeContains, type PlacedUnit } from '../core/registry_lots';
-import type { DestroyedAddress, Lot, RegistryAddress, Warning } from '../core/registry_types';
+import type { DestroyedAddress, RegistryAddress, Warning } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { services } from '../services';
@@ -90,12 +90,19 @@ export function renderDestroyed(body: any, loc: Vec2) {
         ));
 }
 
-/** Number of the lot of a location, and of the former one there: the RQA can still declare it */
+/** Number of the lot of a location, of the former one there, which the RQA can still declare, and of the one from which the
+ * units there were put on their door, when it is another one */
 export function renderLot(body: any, loc: Vec2) {
-    const { existing, former } = services.addressValidation.lotsAt(loc);
-    const lots: [key: string, lot: Lot | undefined][] = [['lot', existing], ['former_lot', former]];
+    const service = services.addressValidation;
+    const { existing, former } = service.lotsAt(loc);
+    const origin = service.rqaPoints(new geoExtent(loc)).find(({ link }) => link && link.lot !== existing?.number)?.link?.lot;
+    const lots: [key: string, number: string | undefined][] = [
+        ['lot', existing?.number],
+        ['former_lot', former?.number],
+        ['original_lot', origin]
+    ];
     const tables = body.selectAll('.registry-lot')
-        .data([lots.flatMap(([key, lot]) => (lot ? [[key, lot.number]] : []))])
+        .data([lots.flatMap(([key, number]) => (number ? [[key, number]] : []))])
         .join((enter: any) => {
             const table = enter.append('table').attr('class', 'registry-lot');
             table.append('tbody');
