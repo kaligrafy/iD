@@ -391,6 +391,25 @@ describe('behavior/address_points', () => {
             expect(door!.id).toBe('n1');
         });
 
+        it.each([
+            { description: 'nothing selected', isSelected: false },
+            { description: 'the door selected', isSelected: true }
+        ])('moves the units already on their door with it, a little beside on the same door, with $description', async ({ isSelected }) => {
+            await startWithDoor();
+            shiftClick(BESIDE_DOOR, { on: map.nodeTarget('n1') });
+            expect(locations()).toEqual([DOOR, DOOR, DOOR].map(clicked));
+            if (isSelected) map.click(DOOR, { on: map.nodeTarget('n1') });
+            shiftClick(BESIDE_DOOR, { on: map.nodeTarget('n1') });
+            expect(locations()).toEqual([BESIDE_DOOR, BESIDE_DOOR, BESIDE_DOOR].map(clicked));
+        });
+
+        it('keeps the units on their door when it is on a building, which does not move', async () => {
+            await startWithDoor({}, true);
+            shiftClick(BESIDE_DOOR, { on: map.nodeTarget('n1') });
+            shiftClick(BESIDE_DOOR, { on: map.nodeTarget('n1') });
+            expect(locations()).toEqual([DOOR, DOOR, DOOR].map(clicked));
+        });
+
         it('makes no step when everything is already there', async () => {
             await startWithDoor();
             shiftClick(BESIDE_DOOR, { on: map.nodeTarget('n1') });

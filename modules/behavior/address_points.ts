@@ -5,14 +5,14 @@ import { actionMoveNode } from '../actions/move_node';
 import type { Action } from '../core/history';
 import { t } from '../core/localizer';
 import type { coreGraph } from '../core/graph';
-import { roundedLoc } from '../core/registry_doors';
+import { isSamePoint, roundedLoc } from '../core/registry_doors';
 import type { LinkedPlace } from '../core/registry_lots';
 import { joinedMoves, type LinkedMoves } from '../core/registry_moves';
 import type { Warning } from '../core/registry_types';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
 import { modeSelectError } from '../modes/select_error';
-import type { osmNode } from '../osm';
+import type { osmNode, OsmEntity } from '../osm';
 import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
 import { addressNodesActions, movesToNodes, separatedNodes } from './address_nodes';
@@ -133,7 +133,7 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
     const placeThere = { ...place, units: unitsThere };
 
     const actions: Action[] = [];
-    if (!target && own) actions.push(actionMoveNode(own.id, roundedLoc(loc)));
+    if (!target && own && !isSamePoint(own.loc, loc)) actions.push(actionMoveNode(own.id, roundedLoc(loc)));
     actions.push(...addressNodesActions(nodes));
 
     const moves = joinedMoves([
@@ -155,7 +155,7 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
 }
 
 /**
- * Place the units of the lot under a click, or tell why they are not.
+ * Place the units of the lot under a click, or tell why they are not. On their own door, they move with it to the click.
  * @param target What iD has under the mouse
  * @returns false when the click is for iD: the gestures do not apply, it adds to the selected OSM elements, or there is no
  * cadastre
@@ -163,11 +163,18 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
 export function shiftClickLot(context: iD.Context, loc: Vec2, target: TouchTarget | undefined): boolean {
     const service = services.addressValidation;
     if (!isShiftForUnits(context) || service.hasLots() === false) return false;
-    const { type } = target?.properties?.entity ?? target ?? {};
-    if (context.mode()!.id === 'select' && type === 'node') return false;
+    const { type, id } = (target?.properties?.entity ?? target ?? {}) as Partial<OsmEntity>;
+    if (context.mode()!.id === 'select' && type === 'node' && !context.selectedIDs().includes(id!)) return false;
     const click = service.lotClick(loc);
-    if ('units' in click) placeUnits(context, linkedPlace(context, click.units), loc, doorUnder(context, target ?? {}));
-    else showMessage(context, t(`address_validation.click.${click.blocker}`));
+    if ('units' in click) {
+        const place = linkedPlace(context, click.units);
+        const door = doorUnder(context, target ?? {});
+        // Already on the door under the mouse, which is larger than its point: they move with it to the exact location
+        const isThere = door !== undefined && door.id === place.door?.id && isSamePoint(place.units[0].loc, door.loc);
+        placeUnits(context, place, loc, isThere ? undefined : door);
+    } else {
+        showMessage(context, t(`address_validation.click.${click.blocker}`));
+    }
     return true;
 }
 
