@@ -3,6 +3,7 @@ import { union } from 'es-toolkit';
 import { areUnitsShown } from '../behavior/address_points';
 import { addressesOfDoor } from '../behavior/door_addresses';
 import { isDoorNode } from '../behavior/registry_links';
+import { areSeveralSelected } from '../behavior/selected_units';
 import { warnedLoc, warningsAbout, warningsLeft } from '../behavior/registry_warnings';
 import type { PlacedUnit } from '../core/registry_lots';
 import type { Warning } from '../core/registry_types';
@@ -10,7 +11,7 @@ import { geoVecLength, type Vec2 } from '../geo/vector';
 import type { osmNode } from '../osm';
 import { services } from '../services';
 import { operationAcceptLot } from './accept_lot';
-import { operationsAddressGroups } from './address_groups';
+import { operationsAddressGroups, operationsSelectedAddresses } from './address_groups';
 import { operationCompleteAddress } from './complete_address';
 import { operationsEntrance } from './entrance';
 import { operationsStreetLevel } from './street_level';
@@ -44,13 +45,16 @@ function addressAt(context: iD.Context, point: Vec2): { door?: osmNode; units: P
 /**
  * Operations of the edit menu (fork), before the ones of the mode: the street-level imageries, or on an address, only
  * accepting its lot when it is to check, adding its missing tags, creating, separating or grouping its OSM addresses, and
- * giving it a value of `entrance`
+ * giving it a value of `entrance`. The addresses of several selected places are created or
+ * grouped at once.
  * @param context The iD application context
  * @param point Where the menu is, in pixels
  */
 export function editMenuOperations(context: iD.Context, point: Vec2): any[] {
     const mode: any = context.mode();
-    const address = addressAt(context, point);
+    const selected = areUnitsShown(context) && areSeveralSelected(context) ? operationsSelectedAddresses(context) : [];
+    // In a lasso, the panel is the one of its first units
+    const address = selected.length ? undefined : addressAt(context, point);
     const first = address
         ? [
             operationAcceptLot(context, address.warnings),
@@ -58,6 +62,6 @@ export function editMenuOperations(context: iD.Context, point: Vec2): any[] {
             ...operationsAddressGroups(context, address.door, address.units),
             ...operationsEntrance(context, address.door, address.units)
         ].filter((operation) => operation.available())
-        : operationsStreetLevel(context);
+        : [...selected, ...operationsStreetLevel(context)];
     return [...first, ...(mode.operations?.() ?? [])];
 }

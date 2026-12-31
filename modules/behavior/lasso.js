@@ -1,10 +1,10 @@
 import { select as d3_select } from 'd3-selection';
 
 import { geoExtent, geoPointInPolygon } from '../geo';
-import { modeSelect } from '../modes/select';
 import { uiLasso } from '../ui/lasso';
 import { utilArrayIntersection } from '../util/array';
 import { utilGetAllNodes } from '../util/util';
+import { selectTogether, unitIdsInside } from './selected_units';
 
 
 export function behaviorLasso(context) {
@@ -49,7 +49,7 @@ export function behaviorLasso(context) {
 
 
         function lassoed() {
-            if (!lasso) return [];
+            if (!lasso) return { ids: [], unitIds: [] };
 
             var graph = context.graph();
             var limitToNodes;
@@ -58,7 +58,7 @@ export function behaviorLasso(context) {
                 // only select from the visible nodes
                 limitToNodes = new Set(utilGetAllNodes(context.selectedIDs(), graph));
             } else if (!context.map().editableDataEnabled()) {
-                return [];
+                return { ids: [], unitIds: [] };
             }
 
             var bounds = lasso.extent().map(context.projection.invert);
@@ -98,7 +98,12 @@ export function behaviorLasso(context) {
                 return node1.loc[0] - node2.loc[0];
             });
 
-            return intersects.map(function(entity) { return entity.id; });
+            // the property registry units (fork), unless only the nodes of the selection are visible
+            var unitIds = limitToNodes ? [] : unitIdsInside(context, extent, function(loc) {
+                return geoPointInPolygon(context.projection(loc), lasso.coordinates);
+            });
+
+            return { ids: intersects.map(function(entity) { return entity.id; }), unitIds: unitIds };
         }
 
 
@@ -109,12 +114,10 @@ export function behaviorLasso(context) {
 
             if (!lasso) return;
 
-            var ids = lassoed();
+            var { ids, unitIds } = lassoed();
             lasso.close();
 
-            if (ids.length) {
-                context.enter(modeSelect(context, ids));
-            }
+            if (ids.length || unitIds.length) selectTogether(context, ids, unitIds);
         }
 
         selection

@@ -1,4 +1,6 @@
 import { addressActions, addressChoices, type AddressActionId } from '../behavior/address_groups';
+import { createSelectedAddresses, groupSelectedAddresses, selectedCreations, selectedGroups } from '../behavior/selected_addresses';
+import { t } from '../core/localizer';
 import type { PlacedUnit } from '../core/registry_lots';
 import type { osmNode } from '../osm';
 
@@ -39,4 +41,25 @@ export function operationsAddressGroups(context: iD.Context, door: osmNode | und
     return addressActions(choices).map(({ id, name, description, perform }) => (
         addressOperation(id, name, description, () => { perform(context, choices); })
     ));
+}
+
+/** Operations creating the OSM addresses of several selected places, or grouping them as the shortcut does (fork): only the
+ * ones with something to do */
+export function operationsSelectedAddresses(context: iD.Context) {
+    const createCount = selectedCreations(context).creations.length;
+    const groupCount = selectedGroups(context).groups.length;
+    return [
+        ...(createCount ? [addressOperation(
+            'create',
+            t('address_validation.groups.selection.create', { count: createCount }),
+            t('address_validation.groups.selection.create_description'),
+            () => { createSelectedAddresses(context); }
+        )] : []),
+        ...(groupCount ? [addressOperation(
+            'group',
+            t('address_validation.groups.selection.title'),
+            t('address_validation.groups.selection.button', { count: groupCount }),
+            () => { groupSelectedAddresses(context); }
+        )] : [])
+    ];
 }

@@ -1,4 +1,5 @@
 import { addressActions, type AddressAction, type AddressChoices } from '../behavior/address_groups';
+import { groupSelectedAddresses, selectedGroups } from '../behavior/selected_addresses';
 import { t } from '../core/localizer';
 
 /** What the buttons are about: the addresses missing in OSM, the units and the nodes to group */
@@ -40,4 +41,20 @@ export function renderAddressGroups(context: iD.Context, body: any, choicesOf: (
             if (current && addressActions(current).some((action) => action.description === description)) perform(context, current);
             else renderAddressGroups(context, body, choicesOf);
         });
+}
+
+/**
+ * Draw the button grouping at once the addresses close to each other in the selection (fork). Nothing when they are a single
+ * group, which has its own button.
+ * @param context The iD application context
+ * @param body Selection of the element with the button
+ */
+export function renderSelectedGroups(context: iD.Context, body: any) {
+    const { groups, isByDistance } = selectedGroups(context);
+    const isShown = groups.length > 0 && isByDistance;
+    body.selectAll('.registry-selected-groups').data(isShown ? [groups.length] : [])
+        .join('button')
+        .attr('class', 'registry-selected-groups')
+        .text((count: number) => t('address_validation.groups.selection.button', { count }))
+        .on('click', () => { groupSelectedAddresses(context); });
 }

@@ -8,7 +8,7 @@ import type { RegistryItem } from '../services/address_validation';
 import { svgIcon } from '../svg/icon';
 import { renderAddAddress } from './add_address';
 import { renderDecisions } from './address_decisions';
-import { renderAddressGroups } from './address_groups';
+import { renderAddressGroups, renderSelectedGroups } from './address_groups';
 import { renderDestroyed, renderLot, renderRqaPoint, renderUnits, renderWarnings } from './registry_units';
 
 /**
@@ -41,6 +41,7 @@ export function uiAddressEditor(context: iD.Context) {
         const { loc, units, rqaPoint } = _item;
         renderHeader(_selection);
         const body = _selection.selectAll('.body').data([0]).join('div').attr('class', 'body address-editor');
+        renderSelectedGroups(context, body);
         renderWarnings(context, body, warningsAbout(context, units));
         renderDestroyed(body, loc);
         renderAddAddress(context, body, units);

@@ -4,6 +4,7 @@ import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 import { addressSourcesAround, isAmong, osmAddressSourcesAround, type SourcesOf } from '../behavior/address_sources';
 import { draggedLoc } from '../behavior/dragged_point';
 import { incompleteAddresses } from '../behavior/incomplete_address';
+import { selectedPlaces } from '../behavior/selected_units';
 import { areMissingInOsm } from '../behavior/missing_address';
 import { doorsIn, placeDoor } from '../behavior/registry_links';
 import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
@@ -262,8 +263,8 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     }
 
     function unitPaths(places: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[]): StyledPath[] {
-        const selectedId = context.selectedErrorID();
-        const selected = [...places, ...rqa].filter(({ members }) => members.some(({ id }) => id === selectedId));
+        const selectedIds = new Set([context.selectedErrorID(), ...(selectedPlaces(context) ?? []).flat().map(({ id }) => id)]);
+        const selected = [...places, ...rqa].filter(({ members }) => members.some(({ id }) => selectedIds.has(id)));
         const [aligned, toAlign] = partition(places, isSettled);
         const having = (among: Place<PlacedUnit>[], test: (unit: PlacedUnit) => boolean) => (
             centersOf(among.filter(({ members }) => members.some(test)))

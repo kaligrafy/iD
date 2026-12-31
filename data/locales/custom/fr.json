@@ -329,7 +329,16 @@
                 "missing": "Dans le RQA, pas dans OSM: {addresses}. Rien n’est envoyé avant le changeset.",
                 "units": "Les unités ne sont pas écrites dans OSM: séparées, elles ont {count} nœuds avec la même adresse.",
                 "nodes": "Nœuds OSM à agréger: {addresses}.",
-                "other_postcode": "Code postal différent sur au moins un des points d’adresse du groupe."
+                "other_postcode": "Code postal différent sur au moins un des points d’adresse du groupe.",
+                "selection": {
+                    "create": "Créer les adresses OSM ({count})",
+                    "create_description": "Créer l’adresse manquante de chaque emplacement sélectionné. Rien n’est envoyé avant le changeset.",
+                    "title": "Agréger les adresses sélectionnées",
+                    "button": "Agréger les adresses de la sélection ({count})",
+                    "grouped": "Groupes d’adresses créés: {count}.",
+                    "blocked": "Non agrégés, avec des codes postaux différents: {count}.",
+                    "none": "Aucune adresse à agréger dans la sélection."
+                }
             },
             "entrance": {
                 "title": "Convertir en entrance={value}",

@@ -10,6 +10,7 @@ import { OsmAbstractEntity, osmNote, QAItem } from '../osm';
 import { utilFastMouse } from '../util/util';
 import { shiftClickLot } from './address_points';
 import { doorInstead } from './registry_links';
+import { areUnitsSelected, isInSelection, toggleSelected } from './selected_units';
 import { behaviorTraceHeading } from './trace_heading';
 
 
@@ -246,8 +247,8 @@ export function behaviorSelect(context) {
             }
         }
 
-        // support multiselect if data is already selected
-        var isMultiselect = context.mode().id === 'select' && (
+        // support multiselect if data is already selected, or property registry units (fork)
+        var isMultiselect = (context.mode().id === 'select' || (!_showMenu && areUnitsSelected(context))) && (
             // and shift key is down
             (lastEvent && lastEvent.shiftKey) ||
             // or we're lasso-selecting
@@ -313,11 +314,18 @@ export function behaviorSelect(context) {
             datum = datum.parents[0];
         }
 
+        // the menu is the one of everything selected with it (fork)
+        var isMenuOfSelection = showMenu && isInSelection(context, datum);
+
         datum = doorInstead(context, datum);
 
         var newMode;
 
-        if (datum instanceof OsmAbstractEntity) {
+        if (isMenuOfSelection) {
+            // don't change the selection
+        } else if (isMultiselect && !showMenu && toggleSelected(context, datum)) {
+            // property registry units are among the selection (fork)
+        } else if (datum instanceof OsmAbstractEntity) {
             // targeting an entity
             var selectedIDs = context.selectedIDs();
             context.selectedNoteID(null);

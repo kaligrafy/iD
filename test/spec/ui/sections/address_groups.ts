@@ -1,14 +1,16 @@
+import { modeSelect } from '../../../../modules/modes/select';
 import type { NodeId } from '../../../../modules/osm';
 import { uiEntityEditor } from '../../../../modules/ui/entity_editor';
 import { addressMap } from '../../../address_map';
 import { FAKE_LOC, fakeLot, fakeUnit, metersFrom } from '../../../fake_address_api';
 
 describe('ui/sections/address_groups', () => {
+    const NEXT_LOT = metersFrom(FAKE_LOC, 20, 0);
     let map: Awaited<ReturnType<typeof addressMap>>;
     let panel: any;
 
     beforeEach(async () => {
-        map = await addressMap({ lots: [fakeLot()], units: [fakeUnit()] });
+        map = await addressMap({ lots: [fakeLot(), fakeLot({ number: '2', loc: NEXT_LOT })], units: [fakeUnit()] });
         ['12', '14'].forEach((housenumber, i) => {
             map.addNode(metersFrom(FAKE_LOC, 0, 1.2 * i), { 'addr:housenumber': housenumber, 'addr:street': 'Rue A' }, `n${i + 1}`);
         });
@@ -34,6 +36,17 @@ describe('ui/sections/address_groups', () => {
         expect(map.context.entity('n1').tags['addr:housenumber']).toBe('12;14');
         show(['n1']);
         expect(texts()).toEqual(['Separate the civic numbers into distinct address nodes']);
+    });
+
+    it('has one button for the addresses of several lots', () => {
+        map.addNode(metersFrom(NEXT_LOT, 0, 0), { 'addr:housenumber': '20', 'addr:street': 'Rue A' }, 'n4');
+        map.addNode(metersFrom(NEXT_LOT, 0, 1.2), { 'addr:housenumber': '22', 'addr:street': 'Rue A' }, 'n5');
+        const ids: NodeId[] = ['n1', 'n2', 'n4', 'n5'];
+        map.context.enter(modeSelect(map.context, ids) as any);
+        show(ids);
+        expect(texts()).toEqual(['Group the addresses of the selection (2)']);
+        buttons()[0].click();
+        expect(['n1', 'n4'].map((id) => map.context.entity(id as NodeId).tags['addr:housenumber'])).toEqual(['12;14', '20;22']);
     });
 
     it('is hidden for another element', () => {
