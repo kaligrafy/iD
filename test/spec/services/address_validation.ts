@@ -1,4 +1,5 @@
 import { setAddressApiUrl } from '../../../modules/core/address_api';
+import { roundedLoc } from '../../../modules/core/registry_doors';
 import { shapeContains, type LotClick, type PlacedUnit } from '../../../modules/core/registry_lots';
 import type { RegistryTile } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
@@ -631,7 +632,7 @@ describe('services/address_validation', () => {
                 const { moves: { units: [{ to }] }, kept } = await movesBefore();
                 const loc = metersFrom(FAKE_LOC, 3, 0);
                 await load({ ...content, units: [fakeUnit({ loc })] });
-                expect(service.keptMoves(kept).units).toEqual([{ id: 'unit-1', from: { loc, aligned: null, separated: false }, to }]);
+                expect(service.keptMoves(kept).units).toEqual([{ id: 'unit-1', from: { loc: roundedLoc(loc), aligned: null, separated: false }, to }]);
             });
 
             it('are none for a point saved there since', async () => {

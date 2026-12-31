@@ -278,14 +278,16 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         const newLots = (lots ?? []).filter(({ number }) => !_lots.has(number));
         for (const lot of newLots) _lots.set(lot.number, lot);
         _lotTree.load(newLots.map((lot) => boxed(lot, lotExtent(lot))));
+        // The API can give points placed together with coordinates differing by their last binary digit: rounded, they are
+        // at the same place
         for (const { lon, lat, aligned, separated, ...unit } of units) {
-            _unitMoves.load(unit.id, { loc: [lon, lat], aligned, separated });
+            _unitMoves.load(unit.id, { loc: roundedLoc([lon, lat]), aligned, separated });
             placeUnit(unit);
         }
         for (const { lon, lat, link, ...point } of rqaPoints) {
             const [id] = point.ids;
             _rqaIds.set(id, point.ids);
-            _rqaMoves.load(id, { loc: [lon, lat], link });
+            _rqaMoves.load(id, { loc: roundedLoc([lon, lat]), link });
             placeRqaPoint({ ...point, id });
         }
         _destroyedTree.load(destroyedAddresses.map((address) => pointBox(address, [address.lon, address.lat])));
