@@ -7350,7 +7350,8 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 }
 :is(.address-editor, .address-details) .registry-warning,
 :is(.address-editor, .address-details) .registry-destroyed,
-:is(.address-editor, .address-details) .registry-add-address {
+:is(.address-editor, .address-details) .registry-add-address,
+:is(.address-editor, .address-details) .registry-groups-blocker {
     padding: 10px;
     border: 2px solid #ff8c00;
     border-radius: 4px;
@@ -7392,6 +7393,9 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     width: 100px;
 }
 :is(.address-editor, .address-details) .registry-groups {
+    margin-bottom: 10px;
+}
+:is(.address-editor, .address-details) .registry-groups-blocker {
     margin-bottom: 10px;
 }
 :is(.address-editor, .address-details) .registry-sources {

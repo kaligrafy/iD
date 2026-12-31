@@ -1,14 +1,5 @@
-import { createAddress, groupAddresses, separateAddresses, type AddressChoices } from '../behavior/address_groups';
+import { addressActions, type AddressAction, type AddressChoices } from '../behavior/address_groups';
 import { t } from '../core/localizer';
-
-/** Buttons making these choices, with their text */
-function buttonsOf({ isCreation, separate, group }: AddressChoices): { text: string; perform: typeof createAddress }[] {
-    return [
-        ...(isCreation ? [{ text: t('address_validation.groups.create.title'), perform: createAddress }] : []),
-        ...(separate ? [{ text: t(`address_validation.groups.separate.title.${separate}`), perform: separateAddresses }] : []),
-        ...(group ? [{ text: t(`address_validation.groups.group.title.${group}`), perform: groupAddresses }] : [])
-    ];
-}
 
 /** What the buttons are about: the addresses missing in OSM, the units and the nodes to group */
 function textOf({ missing, separate, unitDoorCount, group, grouped }: AddressChoices): string {
@@ -24,7 +15,7 @@ function textOf({ missing, separate, unitDoorCount, group, grouped }: AddressCho
 
 /**
  * Draw the buttons creating the OSM address, putting the addresses of a lot on distinct nodes, or on a single one (fork).
- * Nothing without choice.
+ * A warning tells when only a postal code prevents from grouping them. Nothing without choice.
  * @param context The iD application context
  * @param body Selection of the element with the buttons
  * @param choicesOf What can be done, asked again on a click: the map can have changed since the buttons were drawn
@@ -36,12 +27,17 @@ export function renderAddressGroups(context: iD.Context, body: any, choicesOf: (
         .attr('class', 'registry-groups');
     // One paragraph, even empty: more ones drawn later would be under the buttons
     group.selectAll('p').data((drawn: AddressChoices) => [textOf(drawn)]).join('p').text((text: string) => text);
-    group.selectAll('button').data(buttonsOf)
+    group.selectAll('.registry-groups-blocker')
+        .data(({ hasOtherPostcode }: AddressChoices) => (hasOtherPostcode ? [t('address_validation.groups.other_postcode')] : []))
+        // Above the buttons already drawn
+        .join((enter: any) => enter.insert('div', 'button').attr('class', 'registry-groups-blocker'))
+        .text((text: string) => text);
+    group.selectAll('button').data(addressActions)
         .join('button')
-        .text(({ text }: { text: string }) => text)
-        .on('click', (_: Event, { text, perform }: ReturnType<typeof buttonsOf>[number]) => {
+        .text(({ description }: AddressAction) => description)
+        .on('click', (_: Event, { description, perform }: AddressAction) => {
             const current = choicesOf();
-            if (current && buttonsOf(current).some((button) => button.text === text)) perform(context, current);
+            if (current && addressActions(current).some((action) => action.description === description)) perform(context, current);
             else renderAddressGroups(context, body, choicesOf);
         });
 }

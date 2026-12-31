@@ -15,7 +15,7 @@ describe('ui/address_groups', () => {
 
     async function start(rqaPoints: RqaPoint[], housenumbers: string[] = []) {
         map = await addressMap({ lots: [fakeLot()], units: [fakeUnit({ aligned: true })], rqaPoints });
-        housenumbers.forEach((housenumber, i) => { map.addNode(metersFrom(FAKE_LOC, 0, -3 * i), tagsOf(housenumber), `n${i + 1}`); });
+        housenumbers.forEach((housenumber, i) => { map.addNode(metersFrom(FAKE_LOC, 0, -1.2 * i), tagsOf(housenumber), `n${i + 1}`); });
         panel = map.container.append('div');
     }
 
@@ -56,7 +56,7 @@ describe('ui/address_groups', () => {
             }
         },
         {
-            description: 'several nodes of the lot',
+            description: 'several nodes close to each other',
             rqaPoints: [],
             housenumbers: ['12', '12A', '14'],
             selected: ['n1'],
@@ -83,10 +83,28 @@ describe('ui/address_groups', () => {
         expect(texts('button')).not.toContain(button);
     });
 
+    it('tells that a postal code prevents from grouping, above the buttons, as long as it does', async () => {
+        const other = { ...rqa('14'), osmTags: { ...tagsOf('14'), 'addr:postcode': 'H7X 1A2' } };
+        await start([{ ...rqa('12'), osmTags: { ...tagsOf('12'), 'addr:postcode': 'H7X 1A1' } }, other]);
+        render();
+        render();
+        const drawn = [...panel.node().querySelector('.registry-groups').children].map(({ textContent }) => textContent);
+        expect(drawn).toEqual([
+            'In the RQA, not in OSM: 12 Rue A, 14 Rue A. Nothing is sent before the changeset.',
+            'Different postal code on at least one of the address points of the group.',
+            'Separate the civic numbers into distinct address nodes'
+        ]);
+        click('Separate the civic numbers into distinct address nodes');
+        map.context.perform(iD.actionChangeTags(map.context.history().changes().created[1].id, tagsOf('14')));
+        render(map.context.history().changes().created.slice(0, 1).map(({ id }) => id as NodeId));
+        expect(texts('.registry-groups-blocker')).toEqual([]);
+        expect(texts('button')).toEqual(['Group the civic numbers into a single address node']);
+    });
+
     it('draws the buttons again instead of doing what is no longer to do', async () => {
         await start(['12', '12A'].map((civic) => rqa(civic)));
         render();
-        map.addNode(metersFrom(FAKE_LOC, 0, 5), tagsOf('12A'), 'n9');
+        map.addNode(metersFrom(FAKE_LOC, 0, 1.2), tagsOf('12A'), 'n9');
         click('Separate the suffixes into distinct address nodes');
         expect(numbers()).toEqual([]);
         expect(texts('button')).toEqual(['Create the OSM address', 'Group the suffixes into a single address node']);
