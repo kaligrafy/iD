@@ -28,6 +28,7 @@ type SettledCase = {
 
 describe('behavior/next_address', () => {
     const EVENT = 'propertyRegistry.addressesToProcess';
+    const SAVED_EVENT = 'propertyRegistry.savedAddressesToProcess';
     const SECTOR = fakeSector({ units: [['a', ...A], ['d', ...D]] });
     const CONTENT: Partial<RegistryTile> = {
         units: [
@@ -104,6 +105,53 @@ describe('behavior/next_address', () => {
         expect(map.socket.requests.filter(({ event }) => event === EVENT)).toEqual([
             { event: EVENT, arg: { municipalityCode: 65005, name: 'Secteur A' } }
         ]);
+    });
+
+    it('uses the list saved by the API until the new one is received', async () => {
+        await start(null);
+        const asked = Promise.withResolvers();
+        const { answer: others } = map.socket;
+        map.socket.answer = (event, arg) => {
+            if (event === EVENT) return asked.promise;
+            return event === SAVED_EVENT ? { status: 'ok', result: [toProcess()] } : others(event, arg);
+        };
+        const { toProcess: service, sector } = map.service;
+        const list = () => service.list(sector.current()!)?.map(({ unitId }) => unitId);
+        await expectNext(A, 'a');
+        await vi.waitFor(() => expect(list()).toEqual(['b']));
+        expect(service.isLoading(sector.current()!)).toBe(true);
+        await expectNext(B, 'b');
+        asked.resolve({ status: 'ok', result: [toProcess({ unitId: 'c', loc: C })] });
+        await vi.waitFor(() => expect(list()).toEqual(['c']));
+        expect(service.isLoading(sector.current()!)).toBe(false);
+        await expectNext(C, 'c');
+    });
+
+    it('keeps the new list when the saved one is received after it', async () => {
+        await start(null);
+        const saved = Promise.withResolvers();
+        map.socket.answer = (event) => (
+            event === SAVED_EVENT ? saved.promise : { status: 'ok', result: [toProcess({ unitId: 'c', loc: C })] }
+        );
+        const { toProcess: service, sector } = map.service;
+        await service.load(sector.current()!);
+        saved.resolve({ status: 'ok', result: [toProcess()] });
+        await new Promise((resolve) => { setTimeout(resolve); });
+        expect(service.list(sector.current()!)!.map(({ unitId }) => unitId)).toEqual(['c']);
+    });
+
+    it('asks again for the new list when it is not received, with the saved one', async () => {
+        await start(null);
+        const { answer: others } = map.socket;
+        map.socket.answer = (event, arg) => {
+            if (event === EVENT) return { status: 'error', error: 'down' };
+            return event === SAVED_EVENT ? { status: 'ok', result: [toProcess()] } : others(event, arg);
+        };
+        await expectNext(A, 'a');
+        await vi.waitFor(() => expect(map.service.toProcess.error()).not.toBeNull());
+        await expectNext(B, 'b');
+        expect(map.message()).toBe(t('address_validation.load_failed', { error: 'down' }));
+        expect(map.socket.requests.filter(({ event }) => event === EVENT)).toHaveLength(2);
     });
 
     it('tells why the list is not received, and asks for it again', async () => {

@@ -7,38 +7,52 @@ import type { AddressToProcess, Sector } from './registry_types';
 const TIMEOUT_MS = 300_000;
 
 export interface RegistryToProcess {
-    /** Addresses of this sector left to process when the list was made, from south to north. null until they are received,
-     * and when the API refused or did not answer. */
+    /** Addresses of this sector left to process when the list was made, from south to north: the list saved by the API, then
+     * the one it makes. null until one is received. */
     list(sector: Sector): AddressToProcess[] | null;
     /** Why the last list asked for was not received, null when it was, or while it is asked for */
     error(): Error | null;
-    /** Whether the list of this sector is asked for */
+    /** Whether the API is making the list of this sector */
     isLoading(sector: Sector): boolean;
-    /** Load the list of a sector, instead of the last one. Never rejects. */
+    /** Load the list of a sector, which replaces the one of another sector at once. Never rejects. */
     load(sector: Sector): Promise<void>;
 }
 
 /**
  * Addresses of a sector of the property registry to validate or missing in OSM. The API takes from seconds to more than a
- * minute to find them: they are only loaded when they are asked for.
+ * minute to find them: they are only loaded when they are asked for, and the last ones it found are used meanwhile.
  * @param api Connection to the address API
  */
 export function createRegistryToProcess(api: AddressApi): RegistryToProcess {
     let _sector: Sector | null = null;
     let _list: AddressToProcess[] | null = null;
     let _error: Error | null = null;
+    let _isLoading = false;
+
+    /** Use the last list made by the API until the new one is received. Without it, or with an API which does not save it,
+     * the new one is waited for. */
+    async function loadSaved(sector: Sector) {
+        const { municipalityCode, name } = sector;
+        const list = await api.request<AddressToProcess[] | null>(
+            'propertyRegistry.savedAddressesToProcess',
+            { municipalityCode, name }
+        ).catch(() => null);
+        if (sector === _sector) _list ??= list;
+    }
 
     return {
         list: (sector) => (sector === _sector ? _list : null),
 
         error: () => _error,
 
-        isLoading: (sector) => sector === _sector && !_list && !_error,
+        isLoading: (sector) => sector === _sector && _isLoading,
 
         async load(sector) {
+            if (sector !== _sector) _list = null;
             _sector = sector;
-            _list = null;
             _error = null;
+            _isLoading = true;
+            if (!_list) loadSaved(sector);
             const { municipalityCode, name } = sector;
             let timer: number | undefined;
             const timeout = new Promise<never>((_, reject) => {
@@ -54,6 +68,7 @@ export function createRegistryToProcess(api: AddressApi): RegistryToProcess {
                 if (sector === _sector) _error = error as Error;
             } finally {
                 window.clearTimeout(timer);
+                if (sector === _sector) _isLoading = false;
             }
         }
     };
