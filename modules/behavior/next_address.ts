@@ -7,6 +7,7 @@ import type { Vec2 } from '../geo/vector';
 import { services } from '../services';
 import { goToItem, isAligning, savePoints, showMessage, whenSectorLoaded } from './address_points';
 import { addressSourcesAround, isAmong, MAX_DISTANCE_M } from './address_sources';
+import { decidedPlace, savedRemarks } from './decisions';
 import { incompleteAddresses } from './incomplete_address';
 import { rqaAddressesOf } from './missing_address';
 import { doorsIn } from './registry_links';
@@ -47,7 +48,8 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean {
     if (!units.length && !point) return false;
 
     if (units.some(isPostponed)) return true;
-    const remarks = [...units, ...(point ? [point] : [])].flatMap((item) => item.remarks ?? []);
+    const points = point ? [point] : services.addressValidation.rqaPointsOf(units);
+    const remarks = savedRemarks(decidedPlace(units, points));
     if (remarks.some(({ kind }) => kind !== 'note' || problem === 'not_in_osm')) return true;
 
     const { loc } = point ?? units[0];
