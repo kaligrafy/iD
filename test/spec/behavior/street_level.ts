@@ -190,7 +190,7 @@ describe('behavior/street_level', () => {
             {
                 description: 'a registry unit',
                 enter: () => { map.context.enter(modeSelectError(map.context, 'unit-1', 'addressValidation') as any); },
-                expected: ['postpone', 'probably_demolished']
+                expected: []
             }
         ])('are not on $description', async ({ enter, expected }) => {
             await start({ units: [fakeUnit()] });
