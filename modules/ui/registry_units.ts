@@ -2,7 +2,7 @@ import { checkWarning } from '../behavior/address_points';
 import { addressSourcesAround } from '../behavior/address_sources';
 import { placeDoor } from '../behavior/registry_links';
 import { localizer, t } from '../core/localizer';
-import { lotExtent, shapeContains, type PlacedUnit } from '../core/registry_lots';
+import { lotExtent, shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import type { DestroyedAddress, RegistryAddress, Warning } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
@@ -95,7 +95,7 @@ export function renderDestroyed(body: any, loc: Vec2) {
 export function renderLot(body: any, loc: Vec2) {
     const service = services.addressValidation;
     const { existing, former } = service.lotsAt(loc);
-    const origin = service.rqaPoints(new geoExtent(loc)).find(({ link }) => link && link.lot !== existing?.number)?.link?.lot;
+    const origin = service.rqaPoints(new geoExtent(loc)).find(({ link }) => link?.unitId && link.lot !== existing?.number)?.link?.lot ?? undefined;
     const lots: [key: string, number: string | undefined][] = [
         ['lot', existing?.number],
         ['former_lot', former?.number],
@@ -128,9 +128,35 @@ export function renderWarnings(context: iD.Context, body: any, warnings: Warning
     ));
 }
 
+/** Titles with addresses, each with its sources
+ * @param sections Selection of their elements
+ * @param addressesOf Addresses of an element, from its data: null without any
+ * @param loc Where they are */
+function renderAddresses<T>(sections: any, addressesOf: (datum: T) => (RegistryAddress | null)[], context: iD.Context, loc: Vec2) {
+    const sourcesOf = addressSourcesAround(context, new geoExtent(loc));
+    const addresses = sections.selectAll('h3')
+        .data(addressesOf)
+        .join('h3')
+        .text((address: RegistryAddress | null) => address?.text ?? t('address_validation.unit.no_address'));
+    addresses.selectAll('.registry-sources')
+        .data((address: RegistryAddress | null) => (address ? [sourcesOf(address).join(' ')] : []).filter((sources) => sources))
+        .join('span')
+        .attr('class', 'registry-sources')
+        .text((sources: string) => sources);
+}
+
+/** Address of an RQA point which no unit follows, nothing without it */
+export function renderRqaPoint(context: iD.Context, body: any, point: PlacedRqaPoint | undefined) {
+    const sections = body.selectAll('.rqa-address')
+        .data(point ? [point] : [], ({ id }: PlacedRqaPoint) => id)
+        .join('div')
+        .attr('class', 'rqa-address registry-addresses');
+    if (point) renderAddresses(sections, ({ address }: PlacedRqaPoint) => [address], context, point.loc);
+}
+
 /** Units of a lot by civic number, with their addresses and what is known of them */
 export function renderUnits(context: iD.Context, body: any, units: PlacedUnit[]) {
-    const isLinked = placeDoor(context, units) !== undefined;
+    const isLinked = units.length > 0 && placeDoor(context, units) !== undefined;
     const firstText = (unit: PlacedUnit) => sortedAddresses(unit)[0]?.text ?? '';
     const sorted = [...units].sort((a, b) => byNumber.compare(firstText(a), firstText(b)));
     const sections = body.selectAll('.registry-unit')
@@ -142,16 +168,10 @@ export function renderUnits(context: iD.Context, body: any, units: PlacedUnit[])
             return div;
         })
         .order();
-    const sourcesOf = addressSourcesAround(context, new geoExtent(units[0].loc));
-    const addresses = sections.select('.registry-addresses').selectAll('h3')
-        .data((unit: PlacedUnit) => (unit.addresses.length ? sortedAddresses(unit) : [null]))
-        .join('h3')
-        .text((address: RegistryAddress | null) => address?.text ?? t('address_validation.unit.no_address'));
-    addresses.selectAll('.registry-sources')
-        .data((address: RegistryAddress | null) => (address ? [sourcesOf(address).join(' ')] : []).filter((sources) => sources))
-        .join('span')
-        .attr('class', 'registry-sources')
-        .text((sources: string) => sources);
+    if (units.length) {
+        const addressesOf = (unit: PlacedUnit) => (unit.addresses.length ? sortedAddresses(unit) : [null]);
+        renderAddresses(sections.select('.registry-addresses'), addressesOf, context, units[0].loc);
+    }
     renderRows(sections.select('tbody'), (unit: PlacedUnit) => rowsOf(unit, isLinked), 'address_validation.unit');
 
     body.selectAll('.registry-other-units')

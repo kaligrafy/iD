@@ -154,6 +154,20 @@ describe('ui/address_editor', () => {
         expect(rows('.registry-lot')).toEqual([['Lot', '1'], ['Original lot', '2']]);
     });
 
+    it('shows the address of an RQA point alone instead of the units, then the units again', async () => {
+        const rqaPoint = fakeRqaPoint({ civic: '14', address: fakeAddress('14 Rue A', { sources: ['RQA'] }) });
+        const editor = await show([fakeUnit()], undefined, { rqaPoints: [rqaPoint] });
+        const titles = () => [texts('h2'), texts('.rqa-address h3'), texts('.registry-unit h3')];
+        const ofUnits = [['Property registry'], [], ['12 Rue APR RQA']];
+        expect(titles()).toEqual(ofUnits);
+        editor.error(api.service.getError('rqa-1')!);
+        expect(titles()).toEqual([['RQA address'], ['14 Rue ARQA'], []]);
+        expect(rows('.registry-lot')).toEqual([['Lot', '1']]);
+        expect(texts('.registry-decisions option')).toHaveLength(4);
+        editor.error(api.service.getError('unit-1')!);
+        expect(titles()).toEqual(ofUnits);
+    });
+
     it('has no row for a missing value, nor lot without cadastre', async () => {
         await show([fakeUnit({
             addresses: [],

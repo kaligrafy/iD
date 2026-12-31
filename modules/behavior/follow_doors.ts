@@ -6,7 +6,7 @@ import type { Vec2 } from '../geo/vector';
 import type { NodeId } from '../osm';
 import { services } from '../services';
 import { areUnitsShown, keepMoves, showMoves } from './address_points';
-import { placesOfDoor } from './registry_links';
+import { placesOfDoor, rqaPointsAloneAt } from './registry_links';
 
 /** Modes of iD moving nodes with the mouse */
 const MOVING_MODES = new Set(['drag-node', 'move']);
@@ -24,8 +24,8 @@ interface FollowedDoor {
 const movesOf = (doors: FollowedDoor[]) => joinedMoves(doors.map(({ moves }) => moves));
 
 /**
- * Behavior of the property registry units while their OSM door is moved with the mouse in iD (fork): they follow it,
- * and are undone with it.
+ * Behavior of the property registry units, and of the RQA points alone, while their OSM door is moved with the mouse in iD
+ * (fork): they follow it, and are undone with it.
  * @param context The iD application context
  * @returns The behavior, to call once iD is shown
  */
@@ -42,7 +42,8 @@ export function behaviorFollowDoors(context: iD.Context) {
         _isEnded = false;
         _doors = (mode.selectedIDs() as NodeId[]).flatMap((id) => {
             const node = context.entity(id);
-            const places = placesOfDoor(context, node);
+            const rqaPoints = rqaPointsAloneAt(context, node);
+            const places = [...placesOfDoor(context, node), ...(rqaPoints.length ? [{ units: [], rqaPoints }] : [])];
             return places.length ? [{ id, start: node.loc, places, moves: joinedMoves([]) }] : [];
         });
     }

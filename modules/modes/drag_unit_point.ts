@@ -1,8 +1,8 @@
-import { placeUnits, showMoves } from '../behavior/address_points';
+import { placeRqaPoint, placeUnits, showMoves } from '../behavior/address_points';
 import { behaviorDrag } from '../behavior/drag';
 import { CLICK_TOLERANCE_PX, mouseOnMap } from '../behavior/dragged_point';
 import { behaviorEdit } from '../behavior/edit';
-import { doorUnder, isMovable, linkedPlace, placeDoor, snappedLoc, type TouchTarget } from '../behavior/registry_links';
+import { doorAt, doorUnder, isMovable, linkedPlace, placeDoor, snappedLoc, type TouchTarget } from '../behavior/registry_links';
 import type { LinkedPlace } from '../core/registry_lots';
 import type { LinkedMoves } from '../core/registry_moves';
 import { geoVecLength, geoViewportEdge } from '../geo';
@@ -21,8 +21,8 @@ const NUDGE_MS = 50;
 const NO_MOVES: LinkedMoves = { units: [], rqaPoints: [] };
 
 /**
- * Mode while the property registry units of a place, or their RQA point, are dragged without OSM door to follow them
- * (fork). Its `behavior` starts it. With a door, the behavior drags it in the mode of iD: they follow it
+ * Mode while the property registry units of a place, or their RQA point, are dragged without OSM door to follow them, or
+ * an RQA point alone (fork). Its `behavior` starts it. With a door, the behavior drags it in the mode of iD: they follow it
  * (`behaviorFollowDoors`).
  * @param context The iD application context
  */
@@ -74,7 +74,8 @@ export function modeDragUnitPoint(context: any) {
         if (!_draggedDoor && context.mode() !== mode) {
             // A unit dragged is on its door for good: it is not to be moved by selecting it
             if (geoVecLength(movedPoint, context.projection(_item.loc)) <= CLICK_TOLERANCE_PX) return;
-            _place = linkedPlace(context, _item.units);
+            const { units, rqaPoint } = _item;
+            _place = rqaPoint ? { units, rqaPoints: [rqaPoint] } : linkedPlace(context, units);
             const { door } = _place;
             if (door && isMovable(context, door)) {
                 _draggedDoor = door;
@@ -109,11 +110,13 @@ export function modeDragUnitPoint(context: any) {
         if (!_item || context.mode() !== mode) return;
         services.addressValidation.replay(_moves, 'from');
         _moves = NO_MOVES;
-        placeUnits(context, _place!, _loc, doorUnder(context, _target));
+        const { rqaPoint } = _item;
+        if (rqaPoint) placeRqaPoint(context, rqaPoint, _loc, doorUnder(context, _target));
+        else placeUnits(context, _place!, _loc, doorUnder(context, _target));
         // The units are now with the ones already at this place
-        const { units } = services.addressValidation.getError(_item.id)!;
-        const door = placeDoor(context, units);
-        context.enter(door ? modeSelect(context, [door.id]) : modeSelectError(context, units[0].id, 'addressValidation'));
+        const { id, loc, units } = services.addressValidation.getError(_item.id)!;
+        const door = units.length ? placeDoor(context, units) : doorAt(context, loc);
+        context.enter(door ? modeSelect(context, [door.id]) : modeSelectError(context, units[0]?.id ?? id, 'addressValidation'));
     }
 
     /** Leave the drag once an edit is undone or redone: it has already put back its own points */

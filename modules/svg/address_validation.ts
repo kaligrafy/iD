@@ -261,8 +261,9 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         ));
     }
 
-    function unitPaths(places: Place<PlacedUnit>[]): StyledPath[] {
+    function unitPaths(places: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[]): StyledPath[] {
         const selectedId = context.selectedErrorID();
+        const selected = [...places, ...rqa].filter(({ members }) => members.some(({ id }) => id === selectedId));
         const [aligned, toAlign] = partition(places, isSettled);
         const having = (among: Place<PlacedUnit>[], test: (unit: PlacedUnit) => boolean) => (
             centersOf(among.filter(({ members }) => members.some(test)))
@@ -278,7 +279,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             },
             {
                 className: 'registry-selected',
-                ...ringPath('selected', having(places, ({ id }) => id === selectedId))
+                ...ringPath('selected', centersOf<PlacedUnit | PlacedRqaPoint>(selected))
             },
             {
                 className: 'registry-not-in-osm',
@@ -550,19 +551,24 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             .text(({ text }) => text);
     }
 
-    /** Draw what takes the clicks on the units and on the RQA points following them, bound to the items of the units: the
-     * behaviors of iD read them on the clicked element */
-    function drawTargets(places: Place<PlacedUnit>[]) {
+    /** Draw what takes the clicks on the units and on the RQA points following them, bound to the items of the units, and on
+     * the RQA points alone, bound to their own: the behaviors of iD read them on the clicked element */
+    function drawTargets(places: Place<PlacedUnit>[], rqaPoints: PlacedRqaPoint[]) {
         const itemOf = ({ members }: Place<PlacedUnit>) => {
             const firstId = members.reduce((first, { id }) => (id < first ? id : first), members[0].id);
             return getService()!.getError(firstId)!;
         };
         drawTouchLayer('registry-units', places.map(itemOf));
-        drawTouchLayer('rqa-points', places.flatMap((place) => {
-            const [point] = getService()!.rqaPointsOf(place.members);
-            const isDrawn = point && !isSamePoint(point.loc, place.loc) && !getService()!.isRepeated(point);
-            return isDrawn ? [Object.assign(itemOf(place), { loc: point.loc })] : [];
-        }));
+        const followed = places.map((place) => ({ place, points: getService()!.rqaPointsOf(place.members) }));
+        const followedIds = new Set(followed.flatMap(({ points }) => points).map(({ id }) => id));
+        const alone = rqaPoints.filter((point) => !followedIds.has(point.id) && getService()!.isAlone(point));
+        drawTouchLayer('rqa-points', [
+            ...followed.flatMap(({ place, points: [point] }) => {
+                const isDrawn = point && !isSamePoint(point.loc, place.loc) && !getService()!.isRepeated(point);
+                return isDrawn ? [Object.assign(itemOf(place), { loc: point.loc })] : [];
+            }),
+            ...alone.map(({ id }) => getService()!.getError(id)!)
+        ]);
     }
 
     function drawTouchLayer(name: 'registry-units' | 'rqa-points', items: RegistryItem[]) {
@@ -595,7 +601,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         if (!isShown) {
             selection.selectAll('*').remove();
             _ringIds = new Set();
-            drawTargets([]);
+            drawTargets([], []);
             return;
         }
         service.loadTiles(projection);
@@ -607,7 +613,8 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const lots = service.lots(extent);
         const places = placesOf(service.units(extent), ({ loc }) => loc);
         const units = places.filter(isLeft);
-        const rqa = placesOf(service.rqaPoints(extent).filter((point) => !service.isRepeated(point)), ({ loc }) => loc).filter(isLeft);
+        const rqaPoints = service.rqaPoints(extent).filter((point) => !service.isRepeated(point));
+        const rqa = placesOf(rqaPoints, ({ loc }) => loc).filter(isLeft);
         const osm = doorsIn(context, extent).filter(({ tags }) => tags['addr:housenumber']).filter(isLeft);
         const ringed = new Set([...units, ...osm].map(({ loc }) => keyOf(loc)));
         /** Whether the texts and the links are there: they would hide where a point is dragged */
@@ -627,14 +634,14 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             ...incompletePaths(osm),
             ...(isWritten ? [...doorPaths(units), ...warningPaths(extent)] : []),
             ...rqaPaths(rqa.filter(({ loc }) => !ringed.has(keyOf(loc)))),
-            ...unitPaths(units),
+            ...unitPaths(units, rqa),
             ...destroyedPaths(destroyed)
         ]);
         drawPaths(selection, 'registry-counts', countPaths(stacks));
         drawTexts(selection, [...(isWritten ? texts(lots, units, rqa, osm, destroyed, sourcesOf) : []), ...stacks.map(countText)]);
         drawDraggedPoint(selection, dragged);
         // The dragged ones too: their target takes the events of the mouse
-        drawTargets(isDetailed ? places : []);
+        drawTargets(isDetailed ? places : [], isDetailed ? rqaPoints : []);
     }
 
     function enabled(): boolean;
