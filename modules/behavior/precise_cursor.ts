@@ -7,7 +7,8 @@ import { mouseOnMap } from './dragged_point';
 
 /**
  * Behavior giving the map the precise cursor of the insertion of waypoints (fork) where Shift+click places the units of
- * a lot, as soon as Shift is down (`precise-cursor` in 80_app.css).
+ * a lot, as soon as Shift is down (`precise-cursor` in 80_app.css). The texts of the whole map are hidden as long as Shift
+ * is down over it, since they often cover the next door (`hiding-texts`).
  * @param context The iD application context
  * @returns The behavior, to call once iD is shown
  */
@@ -17,8 +18,10 @@ export function behaviorPreciseCursor(context: iD.Context) {
     let _mouse: Vec2 | undefined;
 
     function update() {
-        const isOnLot = _isShiftDown && _mouse !== undefined && isPlacing(context, context.projection.invert(_mouse));
-        context.container().classed('precise-cursor', isOnLot);
+        const isShiftOnMap = _isShiftDown && _mouse !== undefined;
+        context.container()
+            .classed('precise-cursor', isShiftOnMap && isPlacing(context, context.projection.invert(_mouse!)))
+            .classed('hiding-texts', isShiftOnMap);
     }
 
     function setShift(isDown: boolean) {

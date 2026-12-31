@@ -7322,6 +7322,11 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 .ideditor.dragging-door .layer-osm.labels {
     visibility: hidden;
 }
+/* While Shift is down over the map. The number of units of a point stays: it is on the point, not beside it. */
+.ideditor.hiding-texts .layer-osm.labels,
+.ideditor.hiding-texts .registry-texts text:not(.registry-count) {
+    visibility: hidden;
+}
 .address-validation-container .address-api-url {
     display: block;
     width: 100%;

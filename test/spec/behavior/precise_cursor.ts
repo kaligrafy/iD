@@ -24,6 +24,7 @@ describe('behavior/precise_cursor', () => {
     afterEach(() => { map.remove(); });
 
     const isPrecise = () => map.container.classed('precise-cursor');
+    const areTextsHidden = () => map.container.classed('hiding-texts');
     const press = (type: 'keydown' | 'keyup') => {
         window.dispatchEvent(new KeyboardEvent(type, { key: 'Shift', shiftKey: type === 'keydown' }));
     };
@@ -89,5 +90,25 @@ describe('behavior/precise_cursor', () => {
         expect(isPrecise()).toBe(false);
         moveTo(EAST, true);
         expect(isPrecise()).toBe(true);
+    });
+
+    it.each([
+        { description: 'a lot with units', loc: FAKE_LOC },
+        { description: 'a lot without units', loc: NORTH },
+        { description: 'a place without lot', loc: OUTSIDE }
+    ])('hides the texts of the map while Shift is down over $description', ({ loc }) => {
+        moveTo(loc);
+        expect(areTextsHidden()).toBe(false);
+        press('keydown');
+        expect(areTextsHidden()).toBe(true);
+        press('keyup');
+        expect(areTextsHidden()).toBe(false);
+    });
+
+    it('keeps the texts of the map when Shift is pressed with the mouse elsewhere, e.g. to write in a field', () => {
+        moveTo(FAKE_LOC);
+        map.container.select('.main-map').node().dispatchEvent(new MouseEvent('mouseleave'));
+        press('keydown');
+        expect(areTextsHidden()).toBe(false);
     });
 });
