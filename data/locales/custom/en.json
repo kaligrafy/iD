@@ -328,17 +328,8 @@
                 "nodes": "OSM nodes to group: {addresses}."
             },
             "postpone": {
-                "postpone": {
-                    "title": "Postpone",
-                    "description": "Validate this address again later, once the property registry changes."
-                },
                 "probably_demolished": {
-                    "title": "Building probably demolished",
-                    "description": "Postpone this address with this reason, until the property registry changes."
-                },
-                "undo_postpone": {
-                    "title": "No longer postpone",
-                    "description": "Validate this address as the others."
+                    "title": "Building probably demolished"
                 },
                 "postponed": "Postponed",
                 "to_validate": "To validate again",

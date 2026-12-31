@@ -328,17 +328,8 @@
                 "nodes": "Nœuds OSM à agréger: {addresses}."
             },
             "postpone": {
-                "postpone": {
-                    "title": "Reporter",
-                    "description": "Revalider cette adresse plus tard, quand le rôle foncier changera."
-                },
                 "probably_demolished": {
-                    "title": "Bâtiment probablement démoli",
-                    "description": "Reporter cette adresse avec cette raison, jusqu’à ce que le rôle foncier change."
-                },
-                "undo_postpone": {
-                    "title": "Annuler le report",
-                    "description": "Valider cette adresse comme les autres."
+                    "title": "Bâtiment probablement démoli"
                 },
                 "postponed": "Reportée",
                 "to_validate": "À revalider",

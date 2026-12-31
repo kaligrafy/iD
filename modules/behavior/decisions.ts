@@ -2,7 +2,6 @@ import { isEqual, uniqWith } from 'es-toolkit';
 
 import { t } from '../core/localizer';
 import type { DecidedPlace, PlacedRqaPoint, PlacedUnit } from '../core/registry_lots';
-import { isPostponed } from '../core/registry_postponed';
 import type { DoorDecision, Remark } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import { services } from '../services';
@@ -12,23 +11,8 @@ import { MAX_DISTANCE_M } from './address_sources';
 /** Decisions taken by hand on the addresses of a door (fork): the API saves them with the ones of the address validation
  * page. The texts of iD have their names. */
 
-/** Choices for units in the menu of a right click */
-export type PostponeDecision = 'postpone' | 'probably_demolished' | 'undo_postpone';
-
 /** Choices in the panel. `report_missing`: report to the RQA of an address it does not have. */
 export type DecisionChoice = 'note' | 'postpone' | 'probably_demolished' | 'report' | 'report_missing' | 'report_mamh';
-
-/** Whether the API can save a decision on units: it needs a civic number */
-const haveNumber = (units: PlacedUnit[]) => units.some(({ addresses }) => addresses.some(({ civics }) => civics.length));
-
-/** Choices for units at the same place in the menu of a right click */
-export function postponeDecisions(units: PlacedUnit[]): PostponeDecision[] {
-    if (!haveNumber(units)) return [];
-    return [
-        ...(units.every(isPostponed) ? [] : ['postpone', 'probably_demolished'] as const),
-        ...(units.some(({ postponed }) => postponed) ? ['undo_postpone'] as const : [])
-    ];
-}
 
 /** What the decisions of a door are taken on: its units and its RQA points, or else the ones with the address of its units
  * elsewhere around, e.g. in the lot of another number */
