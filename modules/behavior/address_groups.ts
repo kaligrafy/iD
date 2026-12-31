@@ -1,4 +1,4 @@
-import { compact, unionBy, uniq, uniqBy } from 'es-toolkit';
+import { compact, partition, unionBy, uniq, uniqBy } from 'es-toolkit';
 
 import { actionChangeTags } from '../actions/change_tags';
 import { actionDeleteNode } from '../actions/delete_node';
@@ -10,7 +10,7 @@ import { lotExtent, shapeContains, type LinkedPlace, type PlacedUnit } from '../
 import { joinedMoves } from '../core/registry_moves';
 import { isPostponed } from '../core/registry_postponed';
 import type { Lot } from '../core/registry_types';
-import { geoExtent } from '../geo';
+import { geoExtent, geoSphericalDistance } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { modeSelect } from '../modes/select';
 import type { osmNode } from '../osm';
@@ -30,6 +30,10 @@ export type AddressKind = 'suffixes' | 'units' | 'numbers' | 'addresses';
 
 /** Largest number of units put on their own node: the ones of a larger building share its entrances (chosen by us) */
 const MAX_UNIT_DOORS = 10;
+
+/** Largest distance from a node to the next one of a group, in metres (chosen by us): more than the one between the nodes
+ * made by separating addresses (`SPACING_M` of `address_nodes.ts`), and less than between the doors of two row houses */
+const GROUP_DISTANCE_M = 1.5;
 
 /** Tags of an address telling which part of it a node is */
 const PART_TAGS = ['addr:housenumber', 'addr:flats', 'addr:unit', 'addr:door', 'addr:floor'];
@@ -51,10 +55,14 @@ export interface AddressChoices {
     separate?: AddressKind;
     /** Number of nodes for the units, when they are what can be separated */
     unitDoorCount: number;
-    /** What can be put on a single node, with the missing addresses */
+    /** What can be put on a single node: the addresses close to each other, or the selected nodes */
     group?: AddressKind;
+    /** Whether they cannot be on a single node only because their postal codes differ */
+    hasOtherPostcode: boolean;
     /** Nodes to group */
     grouped: osmNode[];
+    /** Missing addresses to group with them: none when their units are farther */
+    groupedMissing: AddressChoices['missing'];
 }
 
 const numbersOf = (tags: Tags) => compact((tags['addr:housenumber'] ?? '').split(';').map((number) => number.trim()));
@@ -87,6 +95,25 @@ function canBeGrouped(context: iD.Context, addresses: Tags[]): boolean {
     return addresses.length > 1
         && uniqBy(values, ([key]) => key).length === values.length
         && joinedNumbers(addresses).length <= context.maxCharsForTagValue();
+}
+
+/** Doors around a location, each one close to it or to another one of them */
+function doorsNear(loc: Vec2, doors: osmNode[]): osmNode[] {
+    const near: osmNode[] = [];
+    let left = doors;
+    for (let locs = [loc]; locs.length;) {
+        const [found, others] = partition(left, (door) => locs.some((other) => geoSphericalDistance(door.loc, other) <= GROUP_DISTANCE_M));
+        near.push(...found);
+        left = others;
+        locs = found.map((door) => door.loc);
+    }
+    return near;
+}
+
+/** Whether only their postal codes prevent several addresses from being on the same node */
+function differByPostcode(context: iD.Context, addresses: Tags[]): boolean {
+    const withoutPostcode = addresses.map((tags) => tagsWhere(tags, (key) => key !== 'addr:postcode'));
+    return !canBeGrouped(context, addresses) && canBeGrouped(context, withoutPostcode);
 }
 
 /** Addresses of units which are in the RQA and not in OSM, with all their tags. None before the units are on their door,
@@ -122,10 +149,12 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
     if (!lot || !isOsmLoaded(context, lot)) return undefined;
     if (selected.length > 1) {
         const grouped = selected.filter((node) => isAddressDoor(context, node));
-        const isGroup = grouped.every(({ loc }) => shapeContains(lot.shape, loc))
-            && canBeGrouped(context, grouped.map(({ tags }) => tags));
-        return isGroup
-            ? { lot, units: [], areUnitsHere: false, missing: [], isCreation: false, unitDoorCount: 1, group: kindOf(grouped.flatMap(({ tags }) => numbersOf(tags))), grouped }
+        if (!grouped.every(({ loc }) => shapeContains(lot.shape, loc))) return undefined;
+        const addresses = grouped.map(({ tags }) => tags);
+        const group = canBeGrouped(context, addresses) ? kindOf(addresses.flatMap(numbersOf)) : undefined;
+        const hasOtherPostcode = differByPostcode(context, addresses);
+        return group || hasOtherPostcode
+            ? { lot, units: [], areUnitsHere: false, missing: [], isCreation: false, unitDoorCount: 1, group, hasOtherPostcode, grouped, groupedMissing: [] }
             : undefined;
     }
 
@@ -141,22 +170,28 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
     const isAlone = numbers.length === 1;
     const unitDoorCount = isAlone ? (missing[0]?.unitDoorCount ?? unitDoorsOf(context, node!, units)) : 1;
     const hasUnitDoors = unitDoorCount > 1 && unitDoorCount <= MAX_UNIT_DOORS;
-    const grouped = doorsIn(context, lotExtent(lot))
-        .filter((door) => isAddressDoor(context, door) && shapeContains(lot.shape, door.loc));
-    const isGroup = canBeGrouped(context, [...grouped.map(({ tags }) => tags), ...missing.map(({ osmTags }) => osmTags)]);
+    const areUnitsHere = !node || ownUnits.length > 0;
+    const grouped = doorsNear((node ?? units[0]).loc, doorsIn(context, lotExtent(lot))
+        .filter((door) => isAddressDoor(context, door) && shapeContains(lot.shape, door.loc)));
+    const areUnitsNear = areUnitsHere || units.some(({ loc }) => doorsNear(loc, grouped).length > 0);
+    const groupedMissing = areUnitsNear ? missing : [];
+    const addresses = [...grouped.map(({ tags }) => tags), ...groupedMissing.map(({ osmTags }) => osmTags)];
+    const isGroup = canBeGrouped(context, addresses);
     const choices: AddressChoices = {
         lot,
         node,
         units,
-        areUnitsHere: !node || ownUnits.length > 0,
+        areUnitsHere,
         missing,
         isCreation: isAlone && missing.length === 1,
         separate: hasUnitDoors || !isAlone ? kindOf(numbers) : undefined,
         unitDoorCount,
-        group: isGroup ? kindOf([...grouped.flatMap(({ tags }) => numbersOf(tags)), ...missing.map(({ civic }) => civic)]) : undefined,
-        grouped
+        group: isGroup ? kindOf(addresses.flatMap(numbersOf)) : undefined,
+        hasOtherPostcode: differByPostcode(context, addresses),
+        grouped,
+        groupedMissing
     };
-    return choices.isCreation || choices.separate || choices.group ? choices : undefined;
+    return choices.isCreation || choices.separate || choices.group || choices.hasOtherPostcode ? choices : undefined;
 }
 
 /** Perform edits of OSM as one step with the moves of the units, then select a node: this one, or the one made where these
@@ -234,20 +269,21 @@ const centerOf = (locs: Vec2[]): Vec2 => roundedLoc([0, 1].map((axis) => (
 const withoutAddress = (tags: Tags): Tags => tagsWhere(tags, (key) => !key.startsWith('addr:'));
 
 /**
- * Put addresses on a single node, with the ones missing in OSM, in one step to undo: at the center of their nodes, or on
- * the entrance that one of them is. Their units and their other tags go there. The nodes left are deleted, except an
- * entrance or a corner of a building, which only lose their address.
+ * Edits of OSM and moves of units putting addresses on a single node, with the ones missing in OSM: at the center of their
+ * nodes, or on the entrance that one of them is. Their units and their other tags go there. The nodes left are deleted,
+ * except an entrance or a corner of a building, which only lose their address.
+ * @returns Them, with the node which keeps the addresses, undefined when it is a new one
  */
-export function groupAddresses(context: iD.Context, { node: door, units, missing, group, grouped }: AddressChoices) {
+export function groupEdit(context: iD.Context, { node: door, units, groupedMissing, grouped }: AddressChoices) {
     const service = services.addressValidation;
     const graph = context.graph();
     const { node, isFixed } = keptNode(context, unionBy(grouped, door ? [door] : [], ({ id }) => id));
     const others = grouped.filter(({ id }) => id !== node?.id);
     const isLeft = (other: osmNode) => isEntrance(other) || !isMovable(context, other) || graph.parentRelations(other).length > 0;
 
-    const [firstMissing] = missing;
+    const [firstMissing] = groupedMissing;
     const loc = isFixed ? node!.loc : centerOf(node ? grouped.map((other) => other.loc) : [units[0].loc]);
-    const housenumber = joinedNumbers([...grouped.map(({ tags }) => tags), ...missing.map(({ osmTags }) => osmTags)]);
+    const housenumber = joinedNumbers([...grouped.map(({ tags }) => tags), ...groupedMissing.map(({ osmTags }) => osmTags)]);
 
     const actions: Action[] = [];
     if (node) {
@@ -265,14 +301,49 @@ export function groupAddresses(context: iD.Context, { node: door, units, missing
     const places = grouped.flatMap((other) => placesOfDoor(context, other));
     const isPlaced = ({ id }: PlacedUnit) => places.some((place) => place.units.some((unit) => unit.id === id));
     const hasNumber = ({ civic }: PlacedUnit) => civic === null || numbersOf({ 'addr:housenumber': housenumber }).includes(civic);
-    // The units of the lot at another place, already on their door
+    // The units of the lot at another place, already on their door, with a missing address of the group
     const areFollowing = units.some(hasNumber) && units.every((unit) => unit.aligned && !unit.separated && !isPlaced(unit));
     const here: LinkedPlace[] = areFollowing ? [linkedPlace(context, units)] : [];
+    return { actions, moves: joinedMoves([...places, ...here].map((place) => service.movesTo(place, loc, { door: node }))), node };
+}
+
+/** Put addresses on a single node, in one step to undo (see `groupEdit`), then select it */
+export function groupAddresses(context: iD.Context, choices: AddressChoices) {
     performAndSelect(context, {
-        actions,
-        moves: joinedMoves([...places, ...here].map((place) => service.movesTo(place, loc, { door: node }))),
-        annotation: t(`address_validation.groups.group.annotation.${group}`),
-        node,
-        units
+        ...groupEdit(context, choices),
+        annotation: t(`address_validation.groups.group.annotation.${choices.group}`),
+        units: choices.units
     });
+}
+
+export type AddressActionId = 'create' | 'separate' | 'group';
+
+/** Action making one of the choices */
+export interface AddressAction {
+    id: AddressActionId;
+    /** Short name, for the menu */
+    name: string;
+    /** What it does, for the buttons of the panels */
+    description: string;
+    perform: (context: iD.Context, choices: AddressChoices) => void;
+}
+
+/** Actions making these choices */
+export function addressActions({ isCreation, separate, group }: AddressChoices): AddressAction[] {
+    const create = t('address_validation.groups.create.title');
+    return [
+        ...(isCreation ? [{ id: 'create' as const, name: create, description: create, perform: createAddress }] : []),
+        ...(separate ? [{
+            id: 'separate' as const,
+            name: t(`address_validation.groups.separate.annotation.${separate}`),
+            description: t(`address_validation.groups.separate.title.${separate}`),
+            perform: separateAddresses
+        }] : []),
+        ...(group ? [{
+            id: 'group' as const,
+            name: t(`address_validation.groups.group.annotation.${group}`),
+            description: t(`address_validation.groups.group.title.${group}`),
+            perform: groupAddresses
+        }] : [])
+    ];
 }

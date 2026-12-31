@@ -328,7 +328,8 @@
                 },
                 "missing": "In the RQA, not in OSM: {addresses}. Nothing is sent before the changeset.",
                 "units": "The units are not written in OSM: separated, they are {count} nodes with the same address.",
-                "nodes": "OSM nodes to group: {addresses}."
+                "nodes": "OSM nodes to group: {addresses}.",
+                "other_postcode": "Different postal code on at least one of the address points of the group."
             },
             "entrance": {
                 "title": "Convert to entrance={value}",

@@ -328,7 +328,8 @@
                 },
                 "missing": "Dans le RQA, pas dans OSM: {addresses}. Rien n’est envoyé avant le changeset.",
                 "units": "Les unités ne sont pas écrites dans OSM: séparées, elles ont {count} nœuds avec la même adresse.",
-                "nodes": "Nœuds OSM à agréger: {addresses}."
+                "nodes": "Nœuds OSM à agréger: {addresses}.",
+                "other_postcode": "Code postal différent sur au moins un des points d’adresse du groupe."
             },
             "entrance": {
                 "title": "Convertir en entrance={value}",

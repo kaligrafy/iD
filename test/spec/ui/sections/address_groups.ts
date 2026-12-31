@@ -10,7 +10,7 @@ describe('ui/sections/address_groups', () => {
     beforeEach(async () => {
         map = await addressMap({ lots: [fakeLot()], units: [fakeUnit()] });
         ['12', '14'].forEach((housenumber, i) => {
-            map.addNode(metersFrom(FAKE_LOC, 0, 3 * i), { 'addr:housenumber': housenumber, 'addr:street': 'Rue A' }, `n${i + 1}`);
+            map.addNode(metersFrom(FAKE_LOC, 0, 1.2 * i), { 'addr:housenumber': housenumber, 'addr:street': 'Rue A' }, `n${i + 1}`);
         });
         map.addNode(metersFrom(FAKE_LOC, 300, 0), { amenity: 'bench' }, 'n3');
         panel = map.container.append('div');
