@@ -1,7 +1,7 @@
 import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } from 'd3-polygon';
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
-import { addressSourcesAround, isAmong, type SourcesOf } from '../behavior/address_sources';
+import { addressSourcesAround, isAmong, osmAddressSourcesAround, type SourcesOf } from '../behavior/address_sources';
 import { draggedLoc } from '../behavior/dragged_point';
 import { incompleteAddresses } from '../behavior/incomplete_address';
 import { areMissingInOsm } from '../behavior/missing_address';
@@ -87,6 +87,8 @@ function placesOf<T>(members: T[], locOf: (member: T) => Vec2): Place<T>[] {
     }
     return [...places.values()];
 }
+
+type OsmSourcesOf = ReturnType<typeof osmAddressSourcesAround>;
 
 /** Key of a location, the same for two points at the same place */
 const keyOf = (loc: Vec2) => roundedLoc(loc).join();
@@ -359,24 +361,24 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         ];
     }
 
-    /** Address of OSM nodes, whose marker is hidden */
-    const osmLines = (nodes: osmNode[]) => addressLabels(nodes.map(({ tags }) => ({
+    /** Addresses of OSM nodes, whose marker is hidden, with all their sources */
+    const osmLines = (nodes: osmNode[], osmSourcesOf: OsmSourcesOf) => addressLabels(nodes.map(({ tags }) => ({
         text: [tags['addr:housenumber'], tags['addr:street'] ?? tags['addr:place']].filter((part) => part).join(' '),
         street: null,
         civics: [],
-        sources: ['OSM']
+        sources: osmSourcesOf(tags)
     })), ({ sources }) => sources);
 
     /** Texts of units, after the address of OSM when it is another one */
-    function unitText(place: Place<PlacedUnit>, sourcesOf: SourcesOf, others: osmNode[]): TextBlock {
+    function unitText(place: Place<PlacedUnit>, sourcesOf: SourcesOf, others: osmNode[], osmSourcesOf: OsmSourcesOf): TextBlock {
         const { loc, members } = place;
-        const lines = [...osmLines(others), ...placeLabels(members, sourcesOf)];
+        const lines = [...osmLines(others, osmSourcesOf), ...placeLabels(members, sourcesOf)];
         const positions = positionsAround(projection(loc), lines, outerRadiusOf(place));
         return { id: `unit-${loc}`, className: 'registry-labels', opacity: opacityOf(members), lines, positions };
     }
 
-    function osmText(node: osmNode): TextBlock {
-        const lines = osmLines([node]);
+    function osmText(node: osmNode, osmSourcesOf: OsmSourcesOf): TextBlock {
+        const lines = osmLines([node], osmSourcesOf);
         const positions = positionsAround(projection(node.loc), lines, osmRadiusOf(node));
         return { id: `osm-${node.id}`, className: 'osm-labels', lines, positions };
     }
@@ -435,8 +437,9 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const writtenAt = (loc: Vec2): RegistryAddress[] => (addressesAt[keyOf(loc)] ?? []).flatMap(({ addresses }) => addresses);
         const unitKeys = new Set(units.map(({ loc }) => keyOf(loc)));
         const [osmOnUnits, osmAlone] = partition(osm.filter(({ loc, tags }) => !isAmong(tags, writtenAt(loc))), ({ loc }) => unitKeys.has(keyOf(loc)));
+        const osmSourcesOf = osmAddressSourcesAround(viewExtent());
         const unitTextOf = (place: Place<PlacedUnit>) => (
-            unitText(place, sourcesOf, osmOnUnits.filter(({ loc }) => isSamePoint(loc, place.loc)))
+            unitText(place, sourcesOf, osmOnUnits.filter(({ loc }) => isSamePoint(loc, place.loc)), osmSourcesOf)
         );
         const [aligned, toAlign] = partition(units, isSettled);
         // The unit where the map is centered is the one being aligned: its texts are always written
@@ -454,7 +457,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             ...(centered ? [{ ...unitTextOf(centered), isRequired: true }] : []),
             ...toAlign.filter((place) => place !== centered).map(unitTextOf),
             ...aligned.map(unitTextOf),
-            ...osmAlone.map(osmText),
+            ...osmAlone.map((node) => osmText(node, osmSourcesOf)),
             ...destroyed.map(destroyedText),
             ...lots.map(ownersText),
             ...rqa.map((place) => rqaText(place, unitsAt.get(place.loc.join()) ?? [], sourcesOf))
