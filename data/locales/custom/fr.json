@@ -394,6 +394,7 @@
                 "no_address": "Sans adresse",
                 "lot": "Lot",
                 "former_lot": "Ancien lot",
+                "original_lot": "Lot d’origine",
                 "position": "Point",
                 "aligned": "sur sa porte",
                 "to_align": "à aligner",

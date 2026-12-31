@@ -148,6 +148,12 @@ describe('ui/address_editor', () => {
         expect(rows('.registry-lot')).toEqual([['Lot', '6 700 001'], ['Former lot', '1 234 567']]);
     });
 
+    it('shows the lot from which the unit was put on its door in another one', async () => {
+        const link = { unitId: 'unit-1', lot: '2', osmNodeId: null };
+        await show([fakeUnit()], undefined, { rqaPoints: [fakeRqaPoint({ link })] });
+        expect(rows('.registry-lot')).toEqual([['Lot', '1'], ['Original lot', '2']]);
+    });
+
     it('has no row for a missing value, nor lot without cadastre', async () => {
         await show([fakeUnit({
             addresses: [],
