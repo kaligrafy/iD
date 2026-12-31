@@ -1,3 +1,5 @@
+import { SHORTCUT_ACTIONS, shortcutAction } from '../../behavior/shortcut_actions';
+import { getAddressApiUrl, onAddressApiUrlChange } from '../../core/address_api';
 import { t } from '../../core/localizer';
 import { svgIcon } from '../../svg/icon';
 import { uiSection } from '../section';
@@ -24,6 +26,7 @@ export function uiSectionShortcutList(context) {
 
         Object.keys(shortcuts).forEach(function(shortcut) {
             var presetId = shortcuts[shortcut];
+            if (shortcutAction(presetId)) return;
             var preset = presetManager.item(presetId);
             if (preset) {
                 groupedShortcuts.push({
@@ -49,6 +52,14 @@ export function uiSectionShortcutList(context) {
             }
             return a.shortcutNum - b.shortcutNum;
         });
+
+        // First, the actions, which have no other place where to set their shortcut. They are the ones of the
+        // address validation, off without the address of its API.
+        if (getAddressApiUrl()) {
+            groupedShortcuts.unshift(...SHORTCUT_ACTIONS.map(function(action) {
+                return { shortcut: presetShortcuts.getShortcut(action.id), presetId: action.id, preset: action };
+            }));
+        }
 
         var container = selection.selectAll('.shortcuts-list-container')
             .data([0]);
@@ -125,7 +136,7 @@ export function uiSectionShortcutList(context) {
 
         // Bind shortcut data
         var shortcutItems = shortcutsList.selectAll('.shortcut-item')
-            .data(groupedShortcuts, function(d) { return d.shortcut; });
+            .data(groupedShortcuts, function(d) { return d.shortcut || d.presetId; });
 
         // Remove old items
         shortcutItems.exit().remove();
@@ -175,13 +186,17 @@ export function uiSectionShortcutList(context) {
             .call(svgIcon('#iD-icon-close'));
 
         // Merge and update all items
-        shortcutItems = shortcutItemsEnter.merge(shortcutItems);
+        shortcutItems = shortcutItemsEnter.merge(shortcutItems).order();
 
         // Update preset icons
         shortcutItems.select('.shortcut-preset-icon')
             .each(function(d) {
                 var iconContainer = d3_select(this);
                 iconContainer.selectAll('*').remove();
+                if (!d.geometry) {
+                    iconContainer.call(svgIcon(d.preset.icon));
+                    return;
+                }
                 iconContainer.call(uiPresetIcon()
                     .geometry(d.geometry)
                     .preset(d.preset));
@@ -189,7 +204,7 @@ export function uiSectionShortcutList(context) {
 
         // Update shortcut numbers
         shortcutItems.select('.shortcut-number')
-            .text(function(d) { return d.shortcut; });
+            .text(function(d) { return d.shortcut || t('preset_shortcuts_list.unset'); });
 
         // Update preset names
         shortcutItems.select('.shortcut-preset-name')
@@ -198,7 +213,7 @@ export function uiSectionShortcutList(context) {
         // Update geometry labels
         shortcutItems.select('.shortcut-geometry')
             .text(function(d) {
-                return t('geometry.' + d.geometry);
+                return d.geometry ? t('geometry.' + d.geometry) : t('preset_shortcuts_list.action');
             });
 
         // Handle edit button clicks
@@ -211,6 +226,7 @@ export function uiSectionShortcutList(context) {
 
         // Handle delete button clicks
         shortcutItems.select('.shortcut-delete-btn')
+            .style('display', function(d) { return d.shortcut ? null : 'none'; })
             .on('click', function(d3_event, d) {
                 d3_event.preventDefault();
                 d3_event.stopPropagation();
@@ -227,6 +243,7 @@ export function uiSectionShortcutList(context) {
     presetShortcuts.on('shortcutAdded', section.reRender);
     presetShortcuts.on('shortcutRemoved', section.reRender);
     presetShortcuts.on('shortcutChanged', section.reRender);
+    onAddressApiUrlChange(function() { section.reRender(); });
 
     // Function to show inline edit form
     function showInlineEditForm(buttonElement, data) {

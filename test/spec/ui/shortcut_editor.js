@@ -1,7 +1,9 @@
 import { select as d3_select, selectAll as d3_selectAll } from 'd3-selection';
 
+import { localizer, t } from '../../../modules/core/localizer';
 import { presetShortcuts } from '../../../modules/core/preset_shortcuts';
 import { uiShortcutEditor } from '../../../modules/ui/shortcut_editor';
+import { registerCustomStrings } from '../../../modules/presets/custom_strings';
 
 describe('uiShortcutEditor', function () {
     const editedPreset = { id: 'amenity/bench' };
@@ -12,6 +14,7 @@ describe('uiShortcutEditor', function () {
     let element;
 
     beforeEach(function () {
+        registerCustomStrings(localizer);
         presetShortcuts.clearAll();
         presetShortcuts.setShortcut(editedPreset.id, '8');
         presetShortcuts.setShortcut(otherPresetId, takenShortcut);
@@ -58,6 +61,13 @@ describe('uiShortcutEditor', function () {
         expect(element.select('.shortcut-error').style('display')).toBe('block');
         expect(savedValues).toEqual([]);
         expect(presetShortcuts.getAllShortcuts()).toEqual({ 8: editedPreset.id, [takenShortcut]: otherPresetId });
+    });
+
+    it('names the action having the shortcut', function () {
+        presetShortcuts.setShortcut('action/next-address', takenShortcut);
+        save(takenShortcut);
+
+        expect(element.select('.shortcut-error').text()).toContain(t('address_validation.next_address'));
     });
 
     it('the replace button takes the shortcut away from the other preset', function () {

@@ -757,6 +757,8 @@
             }
         },
         "preset_shortcuts_list": {
+            "action": "action",
+            "unset": "No shortcut",
             "obsolete": {
                 "one": "This shortcut belongs to a preset that no longer exists:",
                 "other": "These {n} shortcuts belong to presets that no longer exist:"

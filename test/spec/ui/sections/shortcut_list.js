@@ -1,7 +1,10 @@
 import { select as d3_select, selectAll as d3_selectAll } from 'd3-selection';
 
+import { setAddressApiUrl } from '../../../../modules/core/address_api';
+import { localizer } from '../../../../modules/core/localizer';
 import { presetShortcuts } from '../../../../modules/core/preset_shortcuts';
 import { uiSectionShortcutList } from '../../../../modules/ui/sections/shortcut_list';
+import { registerCustomStrings } from '../../../../modules/presets/custom_strings';
 
 describe('uiSectionShortcutList', function () {
     // `point` is one of the fallback presets, known without loading the preset data
@@ -9,6 +12,7 @@ describe('uiSectionShortcutList', function () {
     let element;
 
     beforeEach(function () {
+        registerCustomStrings(localizer);
         presetShortcuts.clearAll();
         const context = iD.coreContext().assetPath('../dist/').init();
         const section = uiSectionShortcutList(context);
@@ -21,6 +25,7 @@ describe('uiSectionShortcutList', function () {
 
     afterEach(function () {
         d3_selectAll('.ui-wrap').remove();
+        setAddressApiUrl('');
         presetShortcuts.clearAll();
     });
 
@@ -29,6 +34,30 @@ describe('uiSectionShortcutList', function () {
 
         expect(element.selectAll('.shortcut-item').size()).toBe(1);
         expect(element.selectAll('.obsolete-shortcuts').size()).toBe(0);
+    });
+
+    it('lists the action of the address validation first, with or without shortcut, once its API is set', function () {
+        const actionId = 'action/next-address';
+        const numbers = () => element.selectAll('.shortcut-number').nodes().map((node) => node.textContent);
+        const deleteDisplay = () => element.select('.shortcut-delete-btn').style('display');
+        presetShortcuts.setShortcut(knownPresetId, '8');
+        expect(numbers()).toEqual(['8']);
+
+        setAddressApiUrl('localhost:3001');
+        expect(numbers()).toEqual(['No shortcut', '8']);
+        expect(deleteDisplay()).toBe('none');
+
+        element.select('.shortcut-edit-btn').dispatch('click');
+        element.select('.shortcut-input').property('value', '9');
+        element.select('.shortcut-save-btn').dispatch('click');
+        expect(presetShortcuts.getShortcut(actionId)).toBe('9');
+        expect(numbers()).toEqual(['9', '8']);
+        expect(element.selectAll('.obsolete-shortcuts').size()).toBe(0);
+        expect(deleteDisplay()).not.toBe('none');
+
+        element.select('.shortcut-delete-btn').dispatch('click');
+        expect(presetShortcuts.getAllShortcuts()).toEqual({ 8: knownPresetId });
+        expect(numbers()).toEqual(['No shortcut', '8']);
     });
 
     function obsoleteLabels() {

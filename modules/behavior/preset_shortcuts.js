@@ -16,6 +16,7 @@ import { actionChangePreset } from '../actions';
 import { utilRebind } from '../util';
 import { t } from '../core/localizer';
 import { uiPresetIcon } from '../ui/preset_icon';
+import { shortcutAction } from './shortcut_actions';
 
 /**
  * Preset Shortcuts Behavior
@@ -208,6 +209,11 @@ export function behaviorPresetShortcuts(context) {
         const presetId = presetShortcuts.getPreset(shortcut);
         if (!presetId) {
             return false;
+        }
+
+        const action = shortcutAction(presetId);
+        if (action) {
+            return action.run(context);
         }
 
         const preset = presetManager.item(presetId);
@@ -435,6 +441,16 @@ export function behaviorPresetShortcuts(context) {
         const hasLongerShortcuts = allShortcutKeys.some(shortcut =>
             shortcut.startsWith(_numberBuffer) && shortcut.length > _numberBuffer.length
         );
+
+        // An action is repeated quickly: nothing to wait for when no other shortcut starts with this one
+        const action = hasExactMatch && !hasLongerShortcuts && shortcutAction(allShortcuts[_numberBuffer]);
+        if (action) {
+            d3_event.preventDefault();
+            d3_event.stopImmediatePropagation();
+            clearNumberBuffer();
+            action.run(context);
+            return;
+        }
 
         if (_numberBuffer.length === 1 && digit >= '1' && digit <= '3') {
             if (!hasExactMatch && !hasLongerShortcuts) {
