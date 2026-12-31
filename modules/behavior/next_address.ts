@@ -104,8 +104,8 @@ function goToNext(context: iD.Context) {
         showMessage(context, t('address_validation.no_sector'));
         return;
     }
-    const isToLoad = !toProcess.list(sector) && !toProcess.isLoading(sector);
     const error = toProcess.error();
+    const isToLoad = (!toProcess.list(sector) || Boolean(error)) && !toProcess.isLoading(sector);
     if (isToLoad) toProcess.load(sector);
     if (!service.warnings.list()) service.warnings.load(sector);
 
@@ -124,7 +124,7 @@ function goToNext(context: iD.Context) {
         }
     }
     if (isToLoad && error) showMessage(context, t('address_validation.load_failed', { error: error.message }));
-    else if (isToLoad || !next) tellNone(context, sector, Boolean(toProcess.list(sector)));
+    else if (isToLoad || !next) tellNone(context, sector, !toProcess.isLoading(sector));
     else if (next.address?.problem === 'to_validate') showMessage(context, t('address_validation.next_address_to_validate'));
 }
 
