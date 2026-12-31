@@ -31,6 +31,7 @@ import {
 } from '../core/registry_moves';
 import { isPostponed } from '../core/registry_postponed';
 import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
+import { createRegistryToProcess, type RegistryToProcess } from '../core/registry_to_process';
 import { createRegistryWarnings, type RegistryWarnings } from '../core/registry_warnings';
 import { t } from '../core/localizer';
 import type { AddressDetails, DestroyedAddress, DoorDecision, Lot, RegistryTile, SavedDecisions } from '../core/registry_types';
@@ -161,6 +162,8 @@ export interface AddressValidation {
     sector: RegistrySector;
     /** Addresses to check in the active sector */
     warnings: RegistryWarnings;
+    /** Addresses to validate or missing in OSM in a sector, loaded when they are asked for */
+    toProcess: RegistryToProcess;
     /** Call the handler each time something above changes */
     onChange(handler: () => void): void;
 }
@@ -223,6 +226,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _rqaMoves = createRegistryMoves<RqaPosition>();
     const _sector = createRegistrySector(api, _unitMoves.position, (id) => _units.has(id) && isPostponed(_units.get(id)!));
     const _warnings = createRegistryWarnings(api);
+    const _toProcess = createRegistryToProcess(api);
     let _hasLots: boolean | null = null;
     let _formerYear: number | null = null;
     let _error: string | null = null;
@@ -469,6 +473,12 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         tellChange();
     }
 
+    const ofSector: Pick<AddressValidation, 'sector' | 'warnings' | 'toProcess'> = {
+        sector: _sector,
+        warnings: _warnings,
+        toProcess: _toProcess
+    };
+
     const deciding: Pick<AddressValidation, 'decide' | 'undoDecision'> = {
         decide: (place, decision, text) => sendDecision('propertyRegistry.decide', place, { decision, text }),
         undoDecision: (place, decision) => sendDecision('propertyRegistry.undoDecision', place, { decision })
@@ -495,6 +505,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         error: () => _error,
         ...inExtent,
         ...deciding,
+        ...ofSector,
         rqaPointsOf,
         isAlone,
 
@@ -603,8 +614,6 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
 
         unitLoc: (id) => _unitMoves.position(id)?.loc,
         rqaLoc: (id) => _rqaMoves.position(id)?.loc,
-        sector: _sector,
-        warnings: _warnings,
 
         onChange(handler) {
             _handlers.push(handler);

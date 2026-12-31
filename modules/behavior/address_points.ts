@@ -41,7 +41,7 @@ const _movesByGraph = new WeakMap<coreGraph, LinkedMoves>();
 /** Last sector waited for before going to its next unit: `+` typed again meanwhile goes to one unit, not several */
 const _loadingByContext = new WeakMap<iD.Context, Promise<void>>();
 
-/** Unit to select once it is loaded, until another mode is entered */
+/** Unit or RQA point to select once it is loaded, until another mode is entered */
 const _unitToSelect = new WeakMap<iD.Context, string>();
 
 /**
@@ -243,13 +243,18 @@ export function goToNextWarning(context: iD.Context) {
         return;
     }
     const warning = warnings.next(left)!;
+    goToItem(context, warnedLoc(context, warning)!, warning.unitId);
+}
+
+/** Center the map on a location and select the unit or the RQA point with this id, once it is loaded */
+export function goToItem(context: iD.Context, loc: Vec2, id: string) {
     context.enter(modeBrowse(context) as any);
-    centerOn(context, warnedLoc(context, warning)!);
-    _unitToSelect.set(context, warning.unitId);
+    centerOn(context, loc);
+    _unitToSelect.set(context, id);
     selectUnitToSelect(context);
 }
 
-/** Select the unit of the last warning reached, once it is loaded */
+/** Select the unit or the RQA point of the last place reached, once it is loaded */
 function selectUnitToSelect(context: iD.Context) {
     const id = _unitToSelect.get(context);
     if (!id || !services.addressValidation.getError(id)) return;
@@ -265,9 +270,8 @@ export async function checkWarning(context: iD.Context, warning: Warning): Promi
     }
 }
 
-/** Center the map on the next unit to align of a sector once it is loaded, and load the place of the one after */
-async function goToNextOf(context: iD.Context, loading: Promise<void>) {
-    const { sector, loadTilesAround } = services.addressValidation;
+/** Go somewhere in a sector once it is loaded, unless another one is waited for since. A message tells when it fails. */
+export async function whenSectorLoaded(context: iD.Context, loading: Promise<void>, go: () => void): Promise<void> {
     _loadingByContext.set(context, loading);
     const isLast = () => _loadingByContext.get(context) === loading;
     try {
@@ -276,7 +280,12 @@ async function goToNextOf(context: iD.Context, loading: Promise<void>) {
         if (isLast()) showMessage(context, t('address_validation.load_failed', { error: (error as Error).message }));
         return;
     }
-    if (!isLast()) return;
+    if (isLast()) go();
+}
+
+/** Center the map on the next unit to align of the sector, and load the place of the one after */
+function goToNextToAlign(context: iD.Context) {
+    const { sector, loadTilesAround } = services.addressValidation;
     const next = sector.advance();
     if (!next) {
         goToNextWarning(context);
@@ -291,12 +300,13 @@ async function goToNextOf(context: iD.Context, loading: Promise<void>) {
  * of the map */
 function goToNextUnit(context: iD.Context): Promise<void> {
     savePoints(context);
-    return goToNextOf(context, services.addressValidation.sector.follow(context.map().center()));
+    const loading = services.addressValidation.sector.follow(context.map().center());
+    return whenSectorLoaded(context, loading, () => goToNextToAlign(context));
 }
 
 /** Go to the first unit to align of another sector of the municipality */
 export function goToSector(context: iD.Context, name: string): Promise<void> {
-    return goToNextOf(context, services.addressValidation.sector.choose(name));
+    return whenSectorLoaded(context, services.addressValidation.sector.choose(name), () => goToNextToAlign(context));
 }
 
 /**

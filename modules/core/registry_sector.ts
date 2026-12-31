@@ -20,6 +20,8 @@ export interface RegistrySector {
     choose(name: string): Promise<void>;
     /** Number of units to align in the sector */
     remaining(): number;
+    /** Units to align in the sector, from south to north */
+    left(): UnitToAlign[];
     /** Go to the next unit to align, from south to north, then from the south again. The other units of a place come
      * only once none is left elsewhere. null when all are aligned. */
     advance(): UnitToAlign | null;
@@ -107,6 +109,11 @@ export function createRegistrySector(
         ),
 
         remaining: () => (_current?.units ?? []).filter(isLeft).length,
+
+        left: () => (_current?.units ?? []).filter(isLeft).map(([id, lon, lat]) => ({
+            id,
+            loc: positionOf(id)?.loc ?? [lon, lat]
+        })),
 
         advance() {
             const next = nextIndex();

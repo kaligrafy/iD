@@ -1,0 +1,214 @@
+import { behaviorAddressPoints } from '../../../modules/behavior/address_points';
+import { goToNextAddress } from '../../../modules/behavior/next_address';
+import { t } from '../../../modules/core/localizer';
+import type { AddressToProcess, RegistryTile, Sector, Warning } from '../../../modules/core/registry_types';
+import type { Vec2 } from '../../../modules/geo/vector';
+import { modeAddPoint } from '../../../modules/modes';
+import { addressMap } from '../../address_map';
+import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
+
+/** Places from south to north, too far from each other for an OSM address of one to be the one of another */
+const [A, B, C, D] = [0, 200, 400, 600].map((north) => metersFrom(FAKE_LOC, 0, north));
+
+const OSM_TAGS = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+
+function toProcess({ loc = B, ...properties }: Partial<AddressToProcess> & { loc?: Vec2 } = {}): AddressToProcess {
+    return { unitId: 'b', rqaId: null, lon: loc[0], lat: loc[1], problem: 'not_in_osm', ...properties };
+}
+
+type SettledCase = {
+    description: string;
+    address?: Partial<AddressToProcess>;
+    content?: Partial<RegistryTile>;
+    /** Tags of an OSM node on B */
+    osm?: Tags;
+    isOsmLoaded?: boolean;
+    isPassed: boolean;
+};
+
+describe('behavior/next_address', () => {
+    const EVENT = 'propertyRegistry.addressesToProcess';
+    const SECTOR = fakeSector({ units: [['a', ...A], ['d', ...D]] });
+    const CONTENT: Partial<RegistryTile> = {
+        units: [
+            fakeUnit({ id: 'a', loc: A }),
+            fakeUnit({ id: 'b', loc: B, aligned: true }),
+            fakeUnit({ id: 'c', loc: C, aligned: true }),
+            fakeUnit({ id: 'd', loc: D })
+        ]
+    };
+    let map: Awaited<ReturnType<typeof addressMap>>;
+
+    afterEach(() => { map.remove(); });
+
+    /** Make the API answer the list of the sector with this */
+    function answerList(answer: () => unknown) {
+        const { answer: others } = map.socket;
+        map.socket.answer = (event, arg) => (event === EVENT ? answer() : others(event, arg));
+    }
+
+    async function start(
+        list: AddressToProcess[] | null,
+        { content = CONTENT, sector = SECTOR, warnings = [] }: {
+            content?: Partial<RegistryTile>; sector?: Sector | null; warnings?: Warning[];
+        } = {}
+    ) {
+        map = await addressMap(content, sector, warnings);
+        behaviorAddressPoints(map.context)();
+        await map.service.sector.follow(FAKE_LOC);
+        await vi.waitFor(() => expect(map.service.warnings.list()).not.toBeNull());
+        if (!list) return;
+        answerList(() => ({ status: 'ok', result: list }));
+        await map.service.toProcess.load(map.service.sector.current()!);
+        for (const loc of [A, B, C, D]) map.service.loadTilesAround(loc);
+        const units = content.units ?? [];
+        await vi.waitFor(() => expect(units.every(({ id }) => map.service.getError(id))).toBe(true));
+    }
+
+    const at = (loc: Vec2) => loc.map((degrees) => expect.closeTo(degrees, 6));
+
+    async function expectNext(loc: Vec2, id: string) {
+        expect(goToNextAddress(map.context)).toBe(true);
+        await vi.waitFor(() => expect(map.center()).toEqual(at(loc)));
+        await vi.waitFor(() => expect(map.context.selectedErrorID()).toBe(id));
+    }
+
+    it('goes to everything left to do, from south to north, then from the south again', async () => {
+        await start([toProcess()], { warnings: [fakeWarning({ ids: ['x'], loc: C, unitId: 'c' })] });
+        await expectNext(A, 'a');
+        await expectNext(B, 'b');
+        expect(map.message()).toBe('');
+        await expectNext(C, 'c');
+        await expectNext(D, 'd');
+        await expectNext(A, 'a');
+    });
+
+    it('goes once to a place with several units', async () => {
+        await start([], { sector: fakeSector({ units: [['a', ...A], ['a2', ...A], ['d', ...D]] }) });
+        await expectNext(A, 'a');
+        await expectNext(D, 'd');
+        expect(map.message()).toBe('');
+    });
+
+    it('goes to the units to align without waiting for the list, asked for once', async () => {
+        await start(null);
+        const asked = Promise.withResolvers();
+        answerList(() => asked.promise);
+        await expectNext(A, 'a');
+        expect(map.message()).toBe(t('address_validation.next_address_loading', { sector: 'Secteur A' }));
+        await expectNext(D, 'd');
+        asked.resolve({ status: 'ok', result: [toProcess()] });
+        await vi.waitFor(() => expect(map.service.toProcess.list(map.service.sector.current()!)).toHaveLength(1));
+        await expectNext(A, 'a');
+        await expectNext(B, 'b');
+        expect(map.socket.requests.filter(({ event }) => event === EVENT)).toEqual([
+            { event: EVENT, arg: { municipalityCode: 65005, name: 'Secteur A' } }
+        ]);
+    });
+
+    it('tells why the list is not received, and asks for it again', async () => {
+        await start(null);
+        answerList(() => ({ status: 'error', error: 'down' }));
+        await expectNext(A, 'a');
+        await vi.waitFor(() => expect(map.service.toProcess.error()).not.toBeNull());
+        await expectNext(D, 'd');
+        expect(map.message()).toBe(t('address_validation.load_failed', { error: 'down' }));
+        expect(map.socket.requests.filter(({ event }) => event === EVENT)).toHaveLength(2);
+    });
+
+    const settledCases: SettledCase[] = [
+        { description: 'missing in OSM', isPassed: false },
+        { description: 'since added to OSM', osm: OSM_TAGS, isPassed: true },
+        { description: 'before the OSM data is loaded', osm: OSM_TAGS, isOsmLoaded: false, isPassed: false },
+        {
+            description: 'whose RQA suffix is missing in OSM',
+            osm: OSM_TAGS,
+            content: {
+                lots: [fakeLot({ loc: B })],
+                rqaPoints: ['12', '12A'].map((civic) => (
+                    fakeRqaPoint({ ids: [civic], loc: B, civic, address: fakeAddress(`${civic} Rue A`) })
+                ))
+            },
+            isPassed: false
+        },
+        {
+            description: 'since reported',
+            content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks: [{ kind: 'report', text: null }] })] },
+            isPassed: true
+        },
+        {
+            description: 'missing in OSM with a note',
+            content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks: [{ kind: 'note', text: 'seen' }] })] },
+            isPassed: true
+        },
+        {
+            description: 'to validate with a note',
+            address: { problem: 'to_validate' },
+            content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks: [{ kind: 'note', text: 'seen' }] })] },
+            isPassed: false
+        },
+        {
+            description: 'since postponed',
+            address: { problem: 'to_validate' },
+            content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, postponed: { reason: null, revalidate: false } })] },
+            isPassed: true
+        },
+        {
+            description: 'without its city in OSM',
+            address: { problem: 'to_complete' },
+            osm: OSM_TAGS,
+            isPassed: false
+        },
+        {
+            description: 'since completed in OSM',
+            address: { problem: 'to_complete' },
+            osm: { ...OSM_TAGS, 'addr:city': 'Laval' },
+            isPassed: true
+        }
+    ];
+
+    it.each(settledCases)('an address $description is passed over: $isPassed', async ({ address, content, osm, isOsmLoaded = true, isPassed }) => {
+        await start([toProcess(address)], {
+            sector: fakeSector({ units: [['d', ...D]] }),
+            content: {
+                units: [fakeUnit({ id: 'b', loc: B, aligned: true }), fakeUnit({ id: 'd', loc: D })],
+                rqaPoints: [fakeRqaPoint({ loc: B, osmTags: { ...OSM_TAGS, 'addr:city': 'Laval' } })],
+                ...content
+            }
+        });
+        if (osm) map.addNode(B, osm, 'n1');
+        map.isDataLoaded.mockReturnValue(isOsmLoaded);
+        goToNextAddress(map.context);
+        await vi.waitFor(() => expect(map.center()).toEqual(at(isPassed ? D : B)));
+    });
+
+    it('selects an RQA address without unit, by any of its ids', async () => {
+        await start([toProcess({ unitId: null, rqaId: 'rqa-2', problem: 'to_validate' })], {
+            sector: fakeSector(),
+            content: { rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'], loc: B })] }
+        });
+        await vi.waitFor(() => expect(map.service.rqaLoc('rqa-1')).toBeDefined());
+        await expectNext(B, 'rqa-1');
+        expect(map.message()).toBe(t('address_validation.next_address_to_validate'));
+    });
+
+    it('stays there and tells when nothing is left', async () => {
+        await start([], { sector: fakeSector() });
+        const center = map.center();
+        goToNextAddress(map.context);
+        await vi.waitFor(() => expect(map.message()).toBe(t('address_validation.next_address_done', { sector: 'Secteur A' })));
+        expect(map.center()).toEqual(center);
+    });
+
+    it('tells when there is no sector', async () => {
+        map = await addressMap(CONTENT, null);
+        goToNextAddress(map.context);
+        await vi.waitFor(() => expect(map.message()).toBe(t('address_validation.no_sector')));
+    });
+
+    it('does nothing while something is drawn', async () => {
+        await start([]);
+        map.context.enter(modeAddPoint(map.context, { title: 'Point' }) as any);
+        expect(goToNextAddress(map.context)).toBe(false);
+    });
+});

@@ -209,6 +209,19 @@ export interface Warning {
     unitId: string;
 }
 
+/** Address of a sector left to process (answer of `propertyRegistry.addressesToProcess`) */
+export interface AddressToProcess {
+    /** null for an RQA address without unit */
+    unitId: string | null;
+    /** null for most of the addresses of a unit */
+    rqaId: string | null;
+    lon: number;
+    lat: number;
+    /** `not_in_osm`: neither in OSM nor reported; `to_complete`: without some address tags in OSM; `to_validate`: in the web
+     * interface of the API */
+    problem: 'not_in_osm' | 'to_complete' | 'to_validate';
+}
+
 /** Answer of `propertyRegistry.sectorAt` and `propertyRegistry.sector`: a borough, a former municipality, or a whole
  * municipality */
 export interface Sector {
