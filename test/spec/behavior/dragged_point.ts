@@ -36,7 +36,8 @@ describe('behavior/dragged_point', () => {
         const ringsOf = (selector: string): number => map.container.selectAll(`.address-validation ${selector}`).nodes()
             .reduce((total: number, path: Element) => total + path.getAttribute('d')!.split('M').length - 1, 0);
         return {
-            isPrecise: map.container.classed('dragging-door'),
+            isPrecise: map.container.classed('dragging-point'),
+            isDoor: map.container.classed('dragging-door'),
             dots: count('.dragged-point'),
             rings: ringsOf('.registry-aligned'),
             addresses: count('.osm-address'),
@@ -45,7 +46,7 @@ describe('behavior/dragged_point', () => {
         };
     }
 
-    const AT_REST = { isPrecise: false, dots: 0, rings: 2, addresses: 2, lots: 1, texts: 5 };
+    const AT_REST = { isPrecise: false, isDoor: false, dots: 0, rings: 2, addresses: 2, lots: 1, texts: 5 };
 
     it.each([
         { description: 'a door with its units', on: () => map.nodeTarget('n1'), loc: FAKE_LOC, expected: { rings: 1, addresses: 1 } },
@@ -56,29 +57,31 @@ describe('behavior/dragged_point', () => {
         expect(drawn()).toEqual(AT_REST);
         map.mouse('mousedown', loc, { on: on(), buttons: 1, offset: GRAB });
         for (const offset of [[5, 0], BY] as Vec2[]) map.mouse('mousemove', loc, { buttons: 1, offset });
-        expect(drawn()).toEqual({ isPrecise: true, dots: 1, lots: 1, texts: 0, ...expected });
+        expect(drawn()).toEqual({ isPrecise: true, isDoor: true, dots: 1, lots: 1, texts: 0, ...expected });
         const [x, y] = map.context.projection(loc);
         const [, dotX, dotY] = /translate\((.*),(.*)\)/.exec(map.container.select('.dragged-point').attr('transform'))!;
         expect([dotX, dotY].map(Number)).toEqual([expect.closeTo(x + BY[0], 1), expect.closeTo(y + BY[1], 1)]);
         map.mouse('mouseup', loc, { offset: BY });
-        expect(drawn()).toMatchObject({ isPrecise: false, dots: 0, rings: 2, addresses: 2 });
+        expect(drawn()).toMatchObject({ isPrecise: false, isDoor: false, dots: 0, rings: 2, addresses: 2 });
     });
 
     it.each([
         { description: 'another OSM node', prepare: () => {}, id: 'n3' as const, loc: BENCH },
         { description: 'a door without the layer of the points', prepare: () => { map.context.layers().layer('address-validation').enabled(false); }, id: 'n1' as const, loc: FAKE_LOC }
-    ])('leaves the drag of $description as it is in iD', ({ prepare, id, loc }) => {
+    ])('only gives the precise cursor to $description, under the mouse, what is drawn being kept', ({ prepare, id, loc }) => {
         prepare();
         const before = drawn();
+        expect(before.isPrecise).toBe(false);
         const [x, y] = map.context.projection(loc);
         map.mouse('mousedown', loc, { on: map.nodeTarget(id), buttons: 1, offset: GRAB });
         for (const offset of [[5, 0], BY] as Vec2[]) map.mouse('mousemove', loc, { buttons: 1, offset });
         expect(map.context.mode()!.id).toBe('drag-node');
-        expect(drawn()).toEqual(before);
+        expect(drawn()).toEqual({ ...before, isPrecise: true });
         expect(map.context.projection(map.nodeLoc(id))).toEqual([
-            expect.closeTo(x + BY[0] - GRAB[0], 1), expect.closeTo(y + BY[1] - GRAB[1], 1)
+            expect.closeTo(x + BY[0], 1), expect.closeTo(y + BY[1], 1)
         ]);
         map.mouse('mouseup', loc, { offset: BY });
+        expect(drawn().isPrecise).toBe(false);
     });
 
     it('does not bring a door under the mouse with the small movement of a click', () => {

@@ -7309,16 +7309,16 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     stroke: #ff0;
     stroke-width: 2px;
 }
-/* While a door or a unit is dragged, only a dot under the open middle of the cursor hides the imagery. The cursor is the
+/* While a node or a unit is dragged, only a dot in the open middle of the cursor hides the imagery. The cursor is the
  * same where Shift+click places units. */
-.ideditor.dragging-door .main-map,
-.ideditor.dragging-door .main-map .target,
+.ideditor.dragging-point .main-map,
+.ideditor.dragging-point .main-map .target,
 .ideditor.precise-cursor .main-map,
 .ideditor.precise-cursor .main-map .target {
     cursor: crosshair;
     cursor: url(img/cursor/insert-waypoint.svg) 15 15, crosshair;
 }
-.ideditor.dragging-door .layer-osm .active,
+.ideditor.dragging-point .layer-osm g.active,
 .ideditor.dragging-door .layer-osm.labels {
     visibility: hidden;
 }

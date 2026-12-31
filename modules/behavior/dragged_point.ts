@@ -47,8 +47,9 @@ function dragByCenter(context: iD.Context, drag: any, startLoc: Vec2): () => voi
 }
 
 /**
- * Behavior giving them the precise cursor of the insertion of waypoints, with the door under it, and hiding the marker
- * of the dragged node and the texts of the map (`dragging-door` in 80_app.css).
+ * Behavior giving any OSM node, and the registry units and RQA points, the precise cursor of the insertion of waypoints
+ * while they are dragged (fork), with the node under it and its marker hidden (`dragging-point` in 80_app.css). The texts
+ * of the map are hidden too for the doors and the units (`dragging-door`).
  * @param context The iD application context
  * @returns The behavior, to call once iD is shown
  */
@@ -57,10 +58,13 @@ export function behaviorDraggedPoint(context: iD.Context) {
     return () => {
         context.on('enter.dragged-point', () => {
             restoreDrag?.();
-            const loc = areUnitsShown(context) ? draggedLoc(context) : undefined;
             const mode = context.mode() as any;
-            context.container().classed('dragging-door', Boolean(loc));
-            restoreDrag = loc && mode.id === 'drag-node' ? dragByCenter(context, mode.behavior, loc) : undefined;
+            const node = mode.id === 'drag-node' ? context.hasEntity(mode.activeID()) : undefined;
+            const isDoorDragged = areUnitsShown(context) && draggedLoc(context) !== undefined;
+            context.container()
+                .classed('dragging-point', Boolean(node) || isDoorDragged)
+                .classed('dragging-door', isDoorDragged);
+            restoreDrag = node ? dragByCenter(context, mode.behavior, node.loc) : undefined;
         });
     };
 }
