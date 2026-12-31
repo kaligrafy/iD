@@ -383,7 +383,7 @@
             "to_check_title": "Aller à la prochaine adresse à vérifier, surlignée en bleu sur la carte",
             "next_address": "Prochaine adresse",
             "next_address_title": "Enregistrer les points et aller à la prochaine adresse à traiter du secteur, du sud au nord: pas sur sa porte, à vérifier, absente d’OSM ou sans certains tags dans OSM, ou à valider",
-            "next_address_loading": "Les adresses de {sector} absentes d’OSM ou à valider se chargent, ce qui peut prendre plus d’une minute. D’ici là, ce bouton va aux points à aligner et aux adresses à vérifier.",
+            "next_address_loading": "Les adresses de {sector} absentes d’OSM ou à valider se chargent, ce qui peut prendre plus d’une minute la première fois. D’ici là, ce bouton va aux points à aligner et aux adresses à vérifier.",
             "next_address_done": "Il ne reste rien à traiter dans {sector}.",
             "next_address_to_validate": "Cette adresse est à valider dans l’interface web de l’API des adresses.",
             "add_addresses": "Ajouter les adresses",
