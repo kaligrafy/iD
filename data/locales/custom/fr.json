@@ -327,6 +327,11 @@
                 "units": "Les unités ne sont pas écrites dans OSM: séparées, elles ont {count} nœuds avec la même adresse.",
                 "nodes": "Nœuds OSM à agréger: {addresses}."
             },
+            "entrance": {
+                "title": "Convertir en entrance={value}",
+                "description": "Donner cette valeur au tag entrance de ce nœud. Ses autres tags sont gardés.",
+                "create_description": "Créer l’adresse OSM {address} avec ce tag entrance."
+            },
             "postpone": {
                 "probably_demolished": {
                     "title": "Bâtiment probablement démoli"

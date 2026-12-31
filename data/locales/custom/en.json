@@ -327,6 +327,11 @@
                 "units": "The units are not written in OSM: separated, they are {count} nodes with the same address.",
                 "nodes": "OSM nodes to group: {addresses}."
             },
+            "entrance": {
+                "title": "Convert to entrance={value}",
+                "description": "Give this value to the entrance tag of this node. Its other tags are kept.",
+                "create_description": "Create the OSM address {address} with this entrance tag."
+            },
             "postpone": {
                 "probably_demolished": {
                     "title": "Building probably demolished"
