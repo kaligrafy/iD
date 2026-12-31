@@ -55,6 +55,30 @@ export function addressSourcesAround(context: iD.Context, extent: geoExtent): So
     };
 }
 
+/** Sources given by the address API, in the order in which they are written */
+const API_SOURCES = ['PR', 'RQA', 'DGEQ'];
+
+/**
+ * Find the addresses of the property registry and of the RQA around places, to give the sources of the OSM addresses
+ * there. A source has the address of an OSM element when it has all its civic numbers, on its street, anywhere around.
+ * @param extent Extent of the places
+ * @returns Sources of the address of an OSM element with these tags, e.g. `['OSM', 'PR', 'RQA']`
+ */
+export function osmAddressSourcesAround(extent: geoExtent): (tags: Tags) => string[] {
+    const service = services.addressValidation;
+    const around = extent.padByMeters(MAX_DISTANCE_M);
+    const known = new Set([
+        ...service.units(around).flatMap(({ addresses }) => addresses),
+        ...service.rqaPoints(around).map(({ address }) => address)
+    ].flatMap(({ civics, street, sources }) => (
+        street ? civics.flatMap((civic) => sources.map((source) => `${source} ${addressKey(civic, street)}`)) : []
+    )));
+    return (tags) => {
+        const keys = osmKeys(tags);
+        return ['OSM', ...API_SOURCES.filter((source) => keys.length && keys.every((key) => known.has(`${source} ${key}`)))];
+    };
+}
+
 /** Values of the `source` tag of a changeset for the sources of the addresses, by their name in the address API: the data
  * and the ministry giving it. The DGEQ is not one: its addresses are only shown. */
 const CHANGESET_SOURCES = [

@@ -236,6 +236,22 @@ describe('svg/address_validation', () => {
             expect(textsOf('osm-labels').flat().sort()).toEqual(expected);
         });
 
+        it.each<{ description: string; content: Partial<RegistryTile>; expected: string }>([
+            { description: 'units', content: { units: [fakeUnit({ loc: metersFrom(FAKE_LOC, 10, 0), addresses: [fakeAddress('14 Rue A', { sources: ['PR'] })] })] }, expected: '14 Rue A · OSM PR' },
+            {
+                description: 'units and RQA points, each source once and in order',
+                content: {
+                    units: [fakeUnit({ loc: metersFrom(FAKE_LOC, 10, 0), addresses: [fakeAddress('14 Rue A')] })],
+                    rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 10, 10), civic: '14', address: fakeAddress('14 Rue A', { sources: ['RQA', 'DGEQ'] }) })]
+                },
+                expected: '14 Rue A · OSM PR RQA DGEQ'
+            },
+            { description: 'units of another number', content: { units: [fakeUnit({ loc: metersFrom(FAKE_LOC, 10, 0), addresses: [fakeAddress('14A Rue A')] })] }, expected: '14 Rue A · OSM' }
+        ])('are written with the sources of the $description elsewhere around', async ({ content, expected }) => {
+            await drawContent(content);
+            expect(textsOf('osm-labels').flat()).toContain(expected);
+        });
+
         it.each([
             { description: 'number', address: '10 Rue A' },
             { description: 'street', address: '12 Rue B' }
