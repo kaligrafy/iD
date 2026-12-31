@@ -185,6 +185,11 @@ describe('behavior/next_address', () => {
             isPassed: true
         },
         {
+            description: 'since reported on its RQA point',
+            content: { rqaPoints: [fakeRqaPoint({ loc: B, remarks: [{ kind: 'report', text: null }] })] },
+            isPassed: true
+        },
+        {
             description: 'missing in OSM with a note',
             content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks: [{ kind: 'note', text: 'seen' }] })] },
             isPassed: true
