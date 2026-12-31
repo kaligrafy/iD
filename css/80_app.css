@@ -7310,7 +7310,7 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     stroke-width: 2px;
 }
 /* While a door or a unit is dragged, only a dot under the open middle of the cursor hides the imagery. The cursor is the
- * same where Shift+click places units, and while aligned ones are selected. */
+ * same where Shift+click places units. */
 .ideditor.dragging-door .main-map,
 .ideditor.dragging-door .main-map .target,
 .ideditor.precise-cursor .main-map,

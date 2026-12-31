@@ -1,7 +1,6 @@
 import { behaviorPreciseCursor } from '../../../modules/behavior/precise_cursor';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { modeAddPoint } from '../../../modules/modes/add_point';
-import { modeBrowse } from '../../../modules/modes/browse';
 import { modeSelect } from '../../../modules/modes/select';
 import { modeSelectError } from '../../../modules/modes/select_error';
 import { addressMap } from '../../address_map';
@@ -79,17 +78,16 @@ describe('behavior/precise_cursor', () => {
     });
 
     it.each([
-        { description: 'aligned units', select: () => modeSelectError(map.context, 'b', 'addressValidation'), expected: true },
-        { description: 'the OSM address of aligned units', select: () => modeSelect(map.context, ['n1']), expected: true },
-        { description: 'units to align', select: () => modeSelectError(map.context, 'a', 'addressValidation'), expected: false },
-        { description: 'another OSM address', select: () => modeSelect(map.context, ['n2']), expected: false }
-    ])('is there while $description are selected: $expected', ({ select, expected }) => {
+        { description: 'aligned units', select: () => modeSelectError(map.context, 'b', 'addressValidation') },
+        { description: 'the OSM address of aligned units', select: () => modeSelect(map.context, ['n1']) },
+        { description: 'units to align', select: () => modeSelectError(map.context, 'a', 'addressValidation') }
+    ])('is not there when $description are only selected', ({ select }) => {
         map.addNode(EAST, { 'addr:housenumber': '14' }, 'n1');
-        map.addNode(OUTSIDE, { 'addr:housenumber': '10' }, 'n2');
         map.redraw();
         map.context.enter(select() as any);
-        expect(isPrecise()).toBe(expected);
-        map.context.enter(modeBrowse(map.context) as any);
+        moveTo(EAST);
         expect(isPrecise()).toBe(false);
+        moveTo(EAST, true);
+        expect(isPrecise()).toBe(true);
     });
 });
