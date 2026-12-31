@@ -75,6 +75,14 @@ describe('ui/address_bar', () => {
         expect(toCheckButton().disabled).toBe(true);
     });
 
+    it('goes to the next address to process', async () => {
+        await show(fakeSector({ units: [['b', ...NORTH]] }));
+        const button = bar()!.querySelector<HTMLButtonElement>('.address-bar-next')!;
+        expect(button.textContent).toBe('Next address');
+        button.click();
+        await vi.waitFor(() => expect(map.center()).toEqual(NORTH.map((degrees) => expect.closeTo(degrees, 6))));
+    });
+
     it('adds the addresses of the aligned units to OSM', async () => {
         const osmTags = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
         await show(fakeSector(), [], { units: [fakeUnit({ id: 'a', aligned: true })], rqaPoints: [fakeRqaPoint({ osmTags })] });

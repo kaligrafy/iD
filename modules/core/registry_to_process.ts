@@ -1,0 +1,60 @@
+import type { AddressApi } from './address_api';
+import { t } from './localizer';
+import type { AddressToProcess, Sector } from './registry_types';
+
+/** Time to wait for the list, in milliseconds. Chosen by us, about three times the one of the largest sectors: an API older
+ * than this module never answers a request it does not know. */
+const TIMEOUT_MS = 300_000;
+
+export interface RegistryToProcess {
+    /** Addresses of this sector left to process when the list was made, from south to north. null until they are received,
+     * and when the API refused or did not answer. */
+    list(sector: Sector): AddressToProcess[] | null;
+    /** Why the last list asked for was not received, null when it was, or while it is asked for */
+    error(): Error | null;
+    /** Whether the list of this sector is asked for */
+    isLoading(sector: Sector): boolean;
+    /** Load the list of a sector, instead of the last one. Never rejects. */
+    load(sector: Sector): Promise<void>;
+}
+
+/**
+ * Addresses of a sector of the property registry to validate or missing in OSM. The API takes from seconds to more than a
+ * minute to find them: they are only loaded when they are asked for.
+ * @param api Connection to the address API
+ */
+export function createRegistryToProcess(api: AddressApi): RegistryToProcess {
+    let _sector: Sector | null = null;
+    let _list: AddressToProcess[] | null = null;
+    let _error: Error | null = null;
+
+    return {
+        list: (sector) => (sector === _sector ? _list : null),
+
+        error: () => _error,
+
+        isLoading: (sector) => sector === _sector && !_list && !_error,
+
+        async load(sector) {
+            _sector = sector;
+            _list = null;
+            _error = null;
+            const { municipalityCode, name } = sector;
+            let timer: number | undefined;
+            const timeout = new Promise<never>((_, reject) => {
+                timer = window.setTimeout(() => reject(new Error(t('address_validation.details.no_answer'))), TIMEOUT_MS);
+            });
+            try {
+                const list = await Promise.race([
+                    api.request<AddressToProcess[] | null>('propertyRegistry.addressesToProcess', { municipalityCode, name }),
+                    timeout
+                ]);
+                if (sector === _sector) _list = list ?? [];
+            } catch (error) {
+                if (sector === _sector) _error = error as Error;
+            } finally {
+                window.clearTimeout(timer);
+            }
+        }
+    };
+}
