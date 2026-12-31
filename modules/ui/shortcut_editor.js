@@ -1,3 +1,4 @@
+import { shortcutAction } from '../behavior/shortcut_actions';
 import { t } from '../core/localizer';
 import { presetShortcuts } from '../core/preset_shortcuts';
 import { isValidPresetShortcut, normalizePresetShortcut } from '../core/preset_shortcut_format';
@@ -134,7 +135,7 @@ export function uiShortcutEditor() {
             // Check for conflicts
             const existingPreset = presetShortcuts.getPreset(value);
             if (existingPreset && existingPreset !== _preset.id) {
-                const conflictPreset = presetManager.item(existingPreset);
+                const conflictPreset = shortcutAction(existingPreset) || presetManager.item(existingPreset);
                 const conflictName = conflictPreset ? conflictPreset.name() : existingPreset;
                 showError(t('preset_shortcut.error_conflict', { shortcut: value, preset: conflictName }));
                 replaceButton.style('display', null);

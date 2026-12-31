@@ -45,6 +45,11 @@ export function setAddressApiUrl(value: string): boolean {
     return url !== null && prefs(ADDRESS_API_URL_PREF, url);
 }
 
+/** Call the handler each time the stored address of the API changes */
+export function onAddressApiUrlChange(handler: () => void) {
+    prefs.onChange(ADDRESS_API_URL_PREF, handler);
+}
+
 /**
  * Connection to the API: `off` without address, `unreachable` while the API does not answer, Socket.IO trying again
  * until it does
@@ -157,7 +162,7 @@ export function createAddressApi(
 
     return {
         init() {
-            prefs.onChange(ADDRESS_API_URL_PREF, connectToStoredUrl);
+            onAddressApiUrlChange(connectToStoredUrl);
             connectToStoredUrl();
         },
 
