@@ -7,6 +7,7 @@ import { addressMap } from '../../address_map';
 import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
 describe('operations/address_groups', () => {
+    const NEXT_LOT = metersFrom(FAKE_LOC, 20, 0);
     const tagsOf = (housenumber: string): Tags => ({ 'addr:housenumber': housenumber, 'addr:street': 'Rue A' });
     const rqa = (civic: string, unitCount = 0) => fakeRqaPoint({
         ids: [`rqa-${civic}`], civic, address: fakeAddress(`${civic} Rue A`), osmTags: tagsOf(civic), unitCount
@@ -15,7 +16,7 @@ describe('operations/address_groups', () => {
 
     /** Map with the nodes n1, n2, etc., each one at this distance to the east */
     async function start(rqaPoints: RqaPoint[], nodes: [string, number][] = []) {
-        map = await addressMap({ lots: [fakeLot()], units: [fakeUnit({ aligned: true })], rqaPoints });
+        map = await addressMap({ lots: [fakeLot(), fakeLot({ number: '2', loc: NEXT_LOT })], units: [fakeUnit({ aligned: true })], rqaPoints });
         nodes.forEach(([housenumber, east], i) => { map.addNode(metersFrom(FAKE_LOC, east, 0), tagsOf(housenumber), `n${i + 1}`); });
         behaviorAddressPoints(map.context)();
     }
@@ -35,6 +36,13 @@ describe('operations/address_groups', () => {
         { description: 'a missing address with units', rqaPoints: [rqa('12', 6)], expected: ['Create the OSM address', 'Separate the units'] },
         { description: 'several missing addresses', rqaPoints: [rqa('12'), rqa('14')], expected: ['Separate the civic numbers', 'Group the civic numbers'] },
         { description: 'an OSM address with another one beside', rqaPoints: [], nodes: [['12', 0], ['12A', 1.2]], selected: ['n1'], expected: ['Group the suffixes'] },
+        {
+            description: 'nodes of two lots',
+            rqaPoints: [],
+            nodes: [['12', 0], ['14', 1.2], ['20', 20], ['22', 21.2]],
+            selected: ['n1', 'n2', 'n3', 'n4'],
+            expected: ['Group the selected addresses']
+        },
         { description: 'an address with nothing to do', rqaPoints: [], nodes: [['12', 0]], selected: ['n1'], expected: [] }
     ])('are in the menu of $description: $expected', async ({ rqaPoints, nodes, selected = [], expected }) => {
         await start(rqaPoints, nodes);
@@ -53,5 +61,12 @@ describe('operations/address_groups', () => {
         expect(created()).toEqual(expected);
         map.context.undo();
         expect(created()).toEqual([]);
+    });
+
+    it('group the nodes of each lot of the selection', async () => {
+        await start([], [['12', 0], ['14', 1.2], ['20', 20], ['22', 21.2]]);
+        select(['n1', 'n2', 'n3', 'n4']);
+        operations()[0]();
+        expect((['n1', 'n3'] as NodeId[]).map((id) => map.context.entity(id).tags['addr:housenumber'])).toEqual(['12;14', '20;22']);
     });
 });

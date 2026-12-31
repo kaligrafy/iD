@@ -13,7 +13,7 @@ import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
 import { modeSelectError } from '../modes/select_error';
-import type { osmNode, OsmEntity } from '../osm';
+import { QAItem, type osmNode, type OsmEntity } from '../osm';
 import { services } from '../services';
 import { uiCmd } from '../ui/cmd';
 import { addressNodesActions, movesToNodes, separatedNodes } from './address_nodes';
@@ -21,6 +21,7 @@ import { keepPendingMoves } from './kept_moves';
 import { addressSourcesAround } from './address_sources';
 import { addressAction, addressesToAdd } from './missing_address';
 import { doorUnder, isMovable, linkedPlace, placesOfDoor, type TouchTarget } from './registry_links';
+import { isInSelectedLot } from './selected_units';
 import { isSectorComplete, warnedLoc, warningsLeft } from './registry_warnings';
 
 /** Modes in which the gestures apply: nothing is drawn, moved nor saved */
@@ -82,9 +83,9 @@ function isShiftForUnits(context: iD.Context): boolean {
     return !others.length && Boolean(entity) && placesOfDoor(context, entity!).length > 0;
 }
 
-/** Whether Shift+click at this location places the units of its lot. Without request. */
+/** Whether Shift+click at this location places the units of its lot: with some selected, only in theirs. Without request. */
 export function isPlacing(context: iD.Context, loc: Vec2): boolean {
-    return isShiftForUnits(context) && Boolean(services.addressValidation.lotPlace(loc));
+    return isShiftForUnits(context) && isInSelectedLot(context, loc) && Boolean(services.addressValidation.lotPlace(loc));
 }
 
 /** Put units and RQA points where they were after (`to`) or before (`from`) these moves, and draw them at once */
@@ -183,12 +184,12 @@ export function placeRqaPoint(context: iD.Context, point: PlacedRqaPoint, loc: V
 /**
  * Place the units of the lot under a click, or tell why they are not. On their own door, they move with it to the click.
  * @param target What iD has under the mouse
- * @returns false when the click is for iD: the gestures do not apply, it adds to the selected OSM elements, or there is no
- * cadastre
+ * @returns false when the click is for the selection: the gestures do not apply, it is out of the lot of the selected units,
+ * on a point where nothing can be placed, or there is no cadastre
  */
 export function shiftClickLot(context: iD.Context, loc: Vec2, target: TouchTarget | undefined): boolean {
     const service = services.addressValidation;
-    if (!isShiftForUnits(context) || service.hasLots() === false) return false;
+    if (!isShiftForUnits(context) || service.hasLots() === false || !isInSelectedLot(context, loc)) return false;
     const { type, id } = (target?.properties?.entity ?? target ?? {}) as Partial<OsmEntity>;
     if (context.mode()!.id === 'select' && type === 'node' && !context.selectedIDs().includes(id!)) return false;
     const click = service.lotClick(loc);
@@ -198,6 +199,8 @@ export function shiftClickLot(context: iD.Context, loc: Vec2, target: TouchTarge
         // Already on the door under the mouse, which is larger than its point: they move with it to the exact location
         const isThere = door !== undefined && door.id === place.door?.id && isSamePoint(place.units[0].loc, door.loc);
         placeUnits(context, place, loc, isThere ? undefined : door);
+    } else if (target instanceof QAItem || doorUnder(context, target ?? {})) {
+        return false;
     } else {
         showMessage(context, t(`address_validation.click.${click.blocker}`));
     }

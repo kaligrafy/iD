@@ -7395,7 +7395,8 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 :is(.address-editor, .address-details) .registry-groups {
     margin-bottom: 10px;
 }
-:is(.address-editor, .address-details) .registry-groups-blocker {
+:is(.address-editor, .address-details) .registry-groups-blocker,
+:is(.address-editor, .address-details) .registry-selected-groups {
     margin-bottom: 10px;
 }
 :is(.address-editor, .address-details) .registry-sources {
@@ -7406,13 +7407,15 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 :is(.address-editor, .address-details) .registry-warning button,
 :is(.address-editor, .address-details) .registry-add-address button,
 :is(.address-editor, .address-details) .registry-groups button,
+:is(.address-editor, .address-details) .registry-selected-groups,
 :is(.address-editor, .address-details) .registry-decisions form button {
     height: 30px;
     margin-top: 5px;
     padding: 0 10px;
 }
 /* Its text can be on two lines */
-:is(.address-editor, .address-details) .registry-groups button {
+:is(.address-editor, .address-details) .registry-groups button,
+:is(.address-editor, .address-details) .registry-selected-groups {
     display: block;
     height: auto;
     min-height: 30px;

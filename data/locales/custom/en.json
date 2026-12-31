@@ -329,7 +329,16 @@
                 "missing": "In the RQA, not in OSM: {addresses}. Nothing is sent before the changeset.",
                 "units": "The units are not written in OSM: separated, they are {count} nodes with the same address.",
                 "nodes": "OSM nodes to group: {addresses}.",
-                "other_postcode": "Different postal code on at least one of the address points of the group."
+                "other_postcode": "Different postal code on at least one of the address points of the group.",
+                "selection": {
+                    "create": "Create the OSM addresses ({count})",
+                    "create_description": "Create the missing address of each selected place. Nothing is sent before the changeset.",
+                    "title": "Group the selected addresses",
+                    "button": "Group the addresses of the selection ({count})",
+                    "grouped": "Address groups made: {count}.",
+                    "blocked": "Not grouped, with different postal codes: {count}.",
+                    "none": "No addresses to group in the selection."
+                }
             },
             "entrance": {
                 "title": "Convert to entrance={value}",

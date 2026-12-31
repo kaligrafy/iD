@@ -36,7 +36,7 @@ describe('uiSectionShortcutList', function () {
         expect(element.selectAll('.obsolete-shortcuts').size()).toBe(0);
     });
 
-    it('lists the action of the address validation first, with or without shortcut, once its API is set', function () {
+    it('lists the actions of the address validation first, with or without shortcut, once its API is set', function () {
         const actionId = 'action/next-address';
         const numbers = () => element.selectAll('.shortcut-number').nodes().map((node) => node.textContent);
         const deleteDisplay = () => element.select('.shortcut-delete-btn').style('display');
@@ -44,20 +44,20 @@ describe('uiSectionShortcutList', function () {
         expect(numbers()).toEqual(['8']);
 
         setAddressApiUrl('localhost:3001');
-        expect(numbers()).toEqual(['No shortcut', '8']);
+        expect(numbers()).toEqual(['No shortcut', 'No shortcut', '8']);
         expect(deleteDisplay()).toBe('none');
 
         element.select('.shortcut-edit-btn').dispatch('click');
         element.select('.shortcut-input').property('value', '9');
         element.select('.shortcut-save-btn').dispatch('click');
         expect(presetShortcuts.getShortcut(actionId)).toBe('9');
-        expect(numbers()).toEqual(['9', '8']);
+        expect(numbers()).toEqual(['9', 'No shortcut', '8']);
         expect(element.selectAll('.obsolete-shortcuts').size()).toBe(0);
         expect(deleteDisplay()).not.toBe('none');
 
         element.select('.shortcut-delete-btn').dispatch('click');
         expect(presetShortcuts.getAllShortcuts()).toEqual({ 8: knownPresetId });
-        expect(numbers()).toEqual(['No shortcut', '8']);
+        expect(numbers()).toEqual(['No shortcut', 'No shortcut', '8']);
     });
 
     function obsoleteLabels() {

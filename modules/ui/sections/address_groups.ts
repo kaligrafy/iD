@@ -1,7 +1,9 @@
 import { addressChoices } from '../../behavior/address_groups';
+import { selectedPlaces } from '../../behavior/selected_units';
+import { selectedGroups } from '../../behavior/selected_addresses';
 import type { EntityId } from '../../osm';
 import { services } from '../../services';
-import { renderAddressGroups } from '../address_groups';
+import { renderAddressGroups, renderSelectedGroups } from '../address_groups';
 import { uiSection } from '../section';
 
 /**
@@ -15,15 +17,20 @@ export function uiSectionAddressGroups(context: iD.Context) {
     function choices() {
         if (!services.addressValidation) return undefined;
         const entities = _entityIDs.flatMap((id) => context.hasEntity(id) ?? []);
-        return addressChoices(context, entities.filter((entity) => entity.type === 'node'));
+        const nodes = entities.filter((entity) => entity.type === 'node');
+        // With a lasso, only the addresses close to each other are grouped: they have their own button
+        return nodes.length > 1 && selectedPlaces(context) ? undefined : addressChoices(context, nodes);
     }
+
+    const hasSelectedGroups = () => Boolean(services.addressValidation) && selectedGroups(context).groups.length > 0;
 
     // uiSection is authored in JS; its fluent setters are not visible to TS
     const section: any = uiSection('registry-groups', context);
     section
-        .shouldDisplay(() => choices() !== undefined)
+        .shouldDisplay(() => choices() !== undefined || hasSelectedGroups())
         .content((selection: any) => {
-            renderAddressGroups(context, selection.classed('address-details', true), choices);
+            renderSelectedGroups(context, selection.classed('address-details', true));
+            renderAddressGroups(context, selection, choices);
         });
     section.entityIDs = (ids: EntityId[]) => {
         _entityIDs = ids;

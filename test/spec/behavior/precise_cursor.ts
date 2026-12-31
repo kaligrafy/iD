@@ -81,15 +81,21 @@ describe('behavior/precise_cursor', () => {
     it.each([
         { description: 'aligned units', select: () => modeSelectError(map.context, 'b', 'addressValidation') },
         { description: 'the OSM address of aligned units', select: () => modeSelect(map.context, ['n1']) },
-        { description: 'units to align', select: () => modeSelectError(map.context, 'a', 'addressValidation') }
-    ])('is not there when $description are only selected', ({ select }) => {
+        { description: 'units to align', select: () => modeSelectError(map.context, 'a', 'addressValidation'), loc: FAKE_LOC }
+    ])('is not there when $description are only selected', ({ select, loc = EAST }) => {
         map.addNode(EAST, { 'addr:housenumber': '14' }, 'n1');
         map.redraw();
         map.context.enter(select() as any);
-        moveTo(EAST);
+        moveTo(loc);
         expect(isPrecise()).toBe(false);
-        moveTo(EAST, true);
+        moveTo(loc, true);
         expect(isPrecise()).toBe(true);
+    });
+
+    it('is not there in another lot than the one of the selected units: Shift+click then adds to the selection', () => {
+        map.context.enter(modeSelectError(map.context, 'a', 'addressValidation') as any);
+        moveTo(EAST, true);
+        expect(isPrecise()).toBe(false);
     });
 
     it.each([

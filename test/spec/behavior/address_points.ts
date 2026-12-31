@@ -226,12 +226,13 @@ describe('behavior/address_points', () => {
                 expect(map.context.selectedIDs()).toEqual(['n1']);
             });
 
-            it('places the units of another lot, on a building', async () => {
-                await startSelected();
+            it('adds a building of another lot to the selection, without placing its units', async () => {
+                const before = await startSelected();
                 const way = new osmWay({ id: 'w1', nodes: ['n1', 'n1'], tags: { building: 'yes' } });
+                map.context.history().merge([way]);
                 shiftClickOn(way, EAST);
-                expect(map.positions().b).toEqual(aligned(EAST));
-                expect(map.context.selectedIDs()).toEqual(['n1']);
+                expect(map.positions()).toEqual(before);
+                expect(map.context.selectedIDs()).toEqual(['n1', 'w1']);
             });
 
             it('adds another node to the selection', async () => {
