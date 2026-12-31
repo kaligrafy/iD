@@ -1,6 +1,7 @@
 import { actionChangeTags, actionDeleteNode, actionMoveNode } from '../../../modules/actions';
 import { behaviorAddressPoints, performMoves } from '../../../modules/behavior/address_points';
 import { isSectorComplete, warnedLoc, warningsLeft } from '../../../modules/behavior/registry_warnings';
+import { roundedLoc } from '../../../modules/core/registry_doors';
 import type { Sector, Warning } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { addressMap } from '../../address_map';
@@ -85,7 +86,7 @@ describe('behavior/registry_warnings', () => {
     });
 
     it.each<{ description: string; warning: Warning; isLoaded?: boolean; expected: Vec2 | undefined }>([
-        { description: 'where its RQA point is', warning: { ...RQA, lon: 0, lat: 0 }, expected: BESIDE },
+        { description: 'where its RQA point is', warning: { ...RQA, lon: 0, lat: 0 }, expected: roundedLoc(BESIDE) },
         { description: 'where the API has it when its RQA point is not loaded', warning: { ...RQA, ids: ['z'] }, expected: BESIDE },
         { description: 'where its OSM node is', warning: { ...OSM, lon: 0, lat: 0 }, expected: BESIDE },
         {

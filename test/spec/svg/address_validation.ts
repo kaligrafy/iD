@@ -3,6 +3,7 @@ import type { MockInstance } from 'vitest';
 
 import { actionAddEntity, actionChangeTags, actionDeleteNode } from '../../../modules/actions';
 import { setAddressApiUrl } from '../../../modules/core/address_api';
+import { roundedLoc } from '../../../modules/core/registry_doors';
 import type { RegistryAddress, RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
 import type { Vec2 } from '../../../modules/geo/vector';
@@ -429,7 +430,7 @@ describe('svg/address_validation', () => {
 
     describe('line between an address in the lot of another number and its unit', () => {
         const BESIDE = metersFrom(FAKE_LOC, 20, 0);
-        const drawn = [`M${projection(BESIDE)}L${projection(FAKE_LOC)}`];
+        const drawn = [`M${projection(roundedLoc(BESIDE))}L${projection(FAKE_LOC)}`];
 
         it.each([
             { description: 'is drawn', address: BESIDE, atZoom: 18, expected: drawn },
@@ -674,7 +675,7 @@ describe('svg/address_validation', () => {
                 ]
             });
             const rqaTargets = surface.selectAll<SVGElement, RegistryItem>('.layer-touch.rqa-points .target');
-            expect(rqaTargets.data().map(({ id, loc }) => [id, loc])).toEqual([['a', beside], ['other', alone]]);
+            expect(rqaTargets.data().map(({ id, loc }) => [id, loc])).toEqual([['a', roundedLoc(beside)], ['other', roundedLoc(alone)]]);
             const groups = all('.layer-touch').map((group) => group.classList[1]);
             expect(groups.indexOf('rqa-points')).toBe(groups.indexOf('registry-units') - 1);
         });
