@@ -127,7 +127,7 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
     const nodes = unknown || !added.length ? [] : separatedNodes(context, added.map(({ osmTags }) => osmTags!), place.units, {
         loc: target?.loc ?? loc,
         door: target ?? own,
-        lot: service.propertyAt(place.units[0].loc)
+        lot: service.propertyAt(target?.loc ?? loc)
     });
     const [{ units: unitsThere } = place, ...others] = nodes;
     const placeThere = { ...place, units: unitsThere };

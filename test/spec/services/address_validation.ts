@@ -256,6 +256,38 @@ describe('services/address_validation', () => {
         });
     });
 
+    describe('lot with the door of the house of another one', () => {
+        const NEXT = metersFrom(FAKE_LOC, 20, 0);
+        const DOOR = metersFrom(NEXT, -6, 0);
+        const link = { unitId: 'a', lot: '1', osmNodeId: null };
+        const content = {
+            lots: [fakeLot(), fakeLot({ number: '2', loc: NEXT })],
+            units: [fakeUnit({ id: 'a', loc: DOOR }), fakeUnit({ id: 'b', loc: NEXT, civic: '14' })],
+            rqaPoints: [fakeRqaPoint({ loc: DOOR, link }), fakeRqaPoint({ ids: ['rqa-2'], loc: NEXT, civic: '14' })]
+        };
+
+        it('keeps its own units, with their RQA point', async () => {
+            await load(content);
+            expect(service.lotClick(DOOR)).toEqual({ units: [expect.objectContaining({ id: 'b' })] });
+            expect(service.lotPlace(DOOR)!.units.map(({ id }) => id)).toEqual(['b']);
+            const rqaIds = ['a', 'b'].map((id) => service.rqaPointsOf(service.getError(id)!.units).map((point) => point.id));
+            expect(rqaIds).toEqual([['rqa-1'], ['rqa-2']]);
+        });
+
+        it('has the units of this door when it has no other one', async () => {
+            await load({ ...content, units: content.units.slice(0, 1) });
+            expect(service.lotClick(NEXT)).toEqual({ units: [expect.objectContaining({ id: 'a' })] });
+        });
+
+        it.each([
+            { description: 'no longer exists', lots: [fakeLot({ state: 'gone' }), content.lots[1]] },
+            { description: 'is not in the cadastre', lots: [content.lots[1]] }
+        ])('has the units of both when the lot they were in $description', async ({ lots }) => {
+            await load({ ...content, lots });
+            expect(service.lotClick(NEXT)).toEqual({ blocker: 'several_places' });
+        });
+    });
+
     it('lotsAt: the existing lot, and the one which no longer exists there', async () => {
         const [divided, first, second] = [
             fakeLot({ number: 'divided', size: 60, state: 'gone' }),

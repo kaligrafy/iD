@@ -57,9 +57,15 @@ function doorOf(
     return only && !others.length && civicOf(only.tags['addr:housenumber']) === civic ? only : undefined;
 }
 
+/** Lot of units at the same place, as in `lotPlace`: undefined too when they are on their door in the lot of other units */
+export function lotPlaceOf(units: PlacedUnit[]) {
+    const lotPlace = services.addressValidation.lotPlace(units[0].loc);
+    return lotPlace?.units.some(({ id }) => id === units[0].id) ? lotPlace : undefined;
+}
+
 /** Door of the units at the same place in a view of the map, or in the panel */
 export function placeDoor(context: iD.Context, units: PlacedUnit[]): osmNode | undefined {
-    return doorOf(context, units, services.addressValidation.lotPlace(units[0].loc));
+    return doorOf(context, units, lotPlaceOf(units));
 }
 
 /** What a click on something of the map selects (fork): the door of the units, instead of them or of the RQA point following
@@ -72,7 +78,7 @@ export function doorInstead<T>(context: iD.Context, datum: T): T | osmNode {
 /** Units of a place, with the others at less than 1 m in their lot when it has only them, and what follows them */
 export function linkedPlace(context: iD.Context, placeUnits: PlacedUnit[]): LinkedPlace {
     const service = services.addressValidation;
-    const lotPlace = service.lotPlace(placeUnits[0].loc);
+    const lotPlace = lotPlaceOf(placeUnits);
     const units = unionBy(placeUnits, lotPlace?.units ?? [], ({ id }) => id);
     return { units, rqaPoints: service.rqaPointsOf(units), door: doorOf(context, units, lotPlace) };
 }

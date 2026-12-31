@@ -106,7 +106,8 @@ export interface AddressValidation {
      * has, and the ones without units touching it, with the same owners. A lot stays alone when it touches several of
      * these houses, has the RQA point of another number, or is longer than a yard. */
     propertyAt(loc: Vec2): Lot | undefined;
-    /** Lot of a location as in `propertyAt` with its units, when all of them are loaded and at the same place */
+    /** Lot of a location as in `propertyAt` with its units, when all of them are loaded and at the same place. The units put
+     * on their door there from another lot are not its units, unless it has no other one. */
     lotPlace(loc: Vec2): { lot: Lot; units: PlacedUnit[] } | undefined;
     /** Units placed by a click at this location, in their lot as in `propertyAt`. Without request, unless this lot is not
      * all loaded: the missing tiles are then asked for. */
@@ -330,7 +331,19 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const inLot = <T extends { loc: Vec2 }>(tree: RBush<Boxed<T>>, lot: Lot) => (
         search(tree, lotExtent(lot)).filter(({ loc }) => shapeContains(lot.shape, loc))
     );
-    const unitsOfLot = (lot: Lot) => inLot(_unitTree, lot);
+
+    /** Whether units there were put on a door in this lot from another existing one: the RQA point placed with them keeps
+     * the lot they were in */
+    const areFromOtherLot = (loc: Vec2, lot: Lot) => search(_rqaTree, new geoExtent(loc)).some(({ link }) => (
+        link !== null && link.lot !== lot.number && (_lots.get(link.lot)?.state ?? 'gone') !== 'gone'
+    ));
+
+    /** Units of a lot: without the ones whose house is on two lots, with its door in this one, unless there are only them */
+    function unitsOfLot(lot: Lot) {
+        const units = inLot(_unitTree, lot);
+        const own = units.filter(({ loc }) => !areFromOtherLot(loc, lot));
+        return own.length ? own : units;
+    }
 
     /** Lots touching this one, with the same owners */
     const sameOwnersAround = (lot: Lot) => search(_lotTree, lotExtent(lot).padByMeters(1))
@@ -473,7 +486,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         isRepeated({ loc, address }) {
             const lot = propertyAt(loc);
             if (!lot || inLot(_rqaTree, lot).length > 1) return false;
-            return unitsOfLot(lot).some(({ addresses }) => (
+            return inLot(_unitTree, lot).some(({ addresses }) => (
                 addresses.some(({ text, sources }) => text === address.text && sources.includes('RQA'))
             ));
         },

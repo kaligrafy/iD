@@ -185,7 +185,28 @@ describe('behavior/missing_address', () => {
         expect(edited().map(({ tags }) => tags['addr:housenumber'])).toEqual(['12', '14']);
     });
 
-    type NotMadeCase = { description: string; content?: Partial<RegistryTile>; prepare?: () => void; click?: Vec2 };
+    it.each<{ description: string; content?: Partial<RegistryTile> }>([
+        { description: 'beside the house of this lot', content: { units: [unit('a'), unit('b', '14 Rue A', { loc: metersFrom(OUTSIDE, 5, 0) })] } },
+        { description: 'without house', content: {} },
+        { description: 'out of any lot, e.g. on the street', content: { lots: [fakeLot()] } }
+    ])('is made on the door of the unit in another lot, $description, then follows it', async ({ content }) => {
+        const lots = [fakeLot(), fakeLot({ number: '2', loc: OUTSIDE })];
+        await start({ lots, units: [unit('a')], rqaPoints: [rqa('12'), rqa('14', { loc: metersFrom(OUTSIDE, 5, 0) })], ...content });
+        const place = () => linkedPlace(map.context, map.service.getError('a')!.units);
+        placeUnits(map.context, place(), OUTSIDE);
+        const [node, ...others] = edited() as osmNode[];
+        expect(others).toEqual([]);
+        expect(node.tags).toEqual(TAGS);
+        const { units, rqaPoints, door } = place();
+        expect(units.map(({ id }) => id)).toEqual(['a']);
+        expect(rqaPoints.map(({ loc }) => isSamePoint(loc, node.loc))).toEqual([true]);
+        expect(door!.id).toBe(node.id);
+        map.context.undo();
+        expect(edited()).toEqual([]);
+        expect(map.positions().a.loc).toEqual(FAKE_LOC);
+    });
+
+    type NotMadeCase = { description: string; content?: Partial<RegistryTile>; prepare?: () => void };
     it.each<NotMadeCase>([
         { description: 'the lot has an OSM address', prepare: () => { map.addNode(CORNER, { 'addr:housenumber': '14' }, 'n1'); } },
         {
@@ -208,17 +229,11 @@ describe('behavior/missing_address', () => {
         },
         { description: 'the OSM data of the lot is not loaded', prepare: () => { map.isDataLoaded.mockReturnValue(false); } },
         { description: 'the RQA has no address in the lot', content: { rqaPoints: [] } },
-        { description: 'the units were separated from OSM', content: { units: [fakeUnit({ id: 'a', separated: true })] } },
-        { description: 'the units are put out of their lot', click: OUTSIDE }
-    ])('is not made when $description', async ({ content, prepare, click }) => {
+        { description: 'the units were separated from OSM', content: { units: [fakeUnit({ id: 'a', separated: true })] } }
+    ])('is not made when $description', async ({ content, prepare }) => {
         await start(content);
         prepare?.();
-        if (click) {
-            const { units } = map.service.getError('a')!;
-            placeUnits(map.context, linkedPlace(map.context, units), click);
-        } else {
-            shiftClick(DOOR);
-        }
+        shiftClick(DOOR);
         expect(map.positions().a.aligned).toBe(true);
         expect(edited()).toEqual([]);
         expect(map.message()).toBe('');
