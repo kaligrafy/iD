@@ -12,7 +12,7 @@ import type { Vec2 } from '../geo/vector';
 import { osmNode, type OsmEntity } from '../osm';
 import { services } from '../services';
 import { addressSourcesAround, isAmong, MAX_DISTANCE_M, type SourcesOf } from './address_sources';
-import { isOsmLoaded, linkedPlace } from './registry_links';
+import { isOsmLoaded, linkedPlace, lotPlaceOf } from './registry_links';
 
 /** Whether a lot has an OSM element with an address other than the known ones: a node, or a building with its center or a
  * corner there */
@@ -85,7 +85,7 @@ export function rqaAddressesOf(units: PlacedUnit[], sourcesOf: SourcesOf): RqaAd
     const service = services.addressValidation;
     const [{ loc }] = units;
     const lot = service.propertyAt(loc);
-    const isOnlyPlace = service.lotPlace(loc) !== undefined;
+    const isOnlyPlace = lotPlaceOf(units) !== undefined;
     const extent = new geoExtent(loc).padByMeters(MAX_DISTANCE_M);
     const own = units.flatMap(({ addresses }) => addresses).filter(({ civics }) => civics.length);
     const ofOthers = service.units(extent).filter(({ id }) => units.every((unit) => unit.id !== id))
@@ -125,11 +125,12 @@ export function rqaAddressesOf(units: PlacedUnit[], sourcesOf: SourcesOf): RqaAd
 }
 
 /**
- * RQA addresses to add to OSM where units are put in their lot (fork): none when OSM already has one of them, which is
- * kept as it is, or an address in this lot that the registry and the RQA do not have there; nor for postponed units.
+ * RQA addresses to add to OSM where units are put (fork), even out of their lot, e.g. when their house is on two lots: none
+ * when OSM already has one of them, which is kept as it is, or an address in their lot that the registry and the RQA do
+ * not have there; nor for postponed units.
  * @param context The iD application context
  * @param units Units at the same place, before they are moved
- * @param loc Where they are put
+ * @param loc Where they are put, in their lot or not
  * @param sourcesOf Sources of the addresses around
  */
 export function addressesToAdd(
@@ -140,7 +141,7 @@ export function addressesToAdd(
 ): RqaAddress[] {
     const service = services.addressValidation;
     const lot = service.propertyAt(units[0].loc);
-    if (!lot || units.some(isPostponed) || !shapeContains(lot.shape, loc) || !isOsmLoaded(context, lot)) return [];
+    if (!lot || units.some(isPostponed) || !isOsmLoaded(context, lot)) return [];
     const addresses = rqaAddressesOf(units, sourcesOf);
     const inLot = [
         ...service.units(lotExtent(lot)).flatMap((unit) => unit.addresses.map((address) => ({ loc: unit.loc, address }))),
