@@ -11,6 +11,8 @@ import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fak
 const [A, B, C, D] = [0, 200, 400, 600].map((north) => metersFrom(FAKE_LOC, 0, north));
 
 const OSM_TAGS = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+/** With all the tags of its RQA point */
+const COMPLETE_TAGS = { ...OSM_TAGS, 'addr:city': 'Laval', 'addr:postcode': 'H7X 1A1' };
 
 function toProcess({ loc = B, ...properties }: Partial<AddressToProcess> & { loc?: Vec2 } = {}): AddressToProcess {
     return { unitId: 'b', rqaId: null, lon: loc[0], lat: loc[1], problem: 'not_in_osm', ...properties };
@@ -83,6 +85,16 @@ describe('behavior/next_address', () => {
         await expectNext(C, 'c');
         await expectNext(D, 'd');
         await expectNext(A, 'a');
+    });
+
+    it('asks to complete an address added since the list was made without some of its tags', async () => {
+        await start([toProcess()], {
+            sector: fakeSector({ units: [] }),
+            content: { ...CONTENT, rqaPoints: [fakeRqaPoint({ loc: B, osmTags: COMPLETE_TAGS })] }
+        });
+        map.addNode(B, OSM_TAGS, 'n1');
+        await expectNext(B, 'b');
+        expect(map.message()).toBe(t('address_validation.next_address_to_complete', { addresses: '12 Rue A' }));
     });
 
     it('goes once to a place with several units', async () => {
@@ -167,7 +179,7 @@ describe('behavior/next_address', () => {
 
     const settledCases: SettledCase[] = [
         { description: 'missing in OSM', isPassed: false },
-        { description: 'since added to OSM', osm: OSM_TAGS, isPassed: true },
+        { description: 'since added to OSM', osm: COMPLETE_TAGS, isPassed: true },
         {
             description: 'since added to OSM, with another street without number',
             content: {
@@ -176,7 +188,7 @@ describe('behavior/next_address', () => {
                     fakeUnit({ id: 'd', loc: D })
                 ]
             },
-            osm: OSM_TAGS,
+            osm: COMPLETE_TAGS,
             isPassed: true
         },
         {
@@ -192,7 +204,7 @@ describe('behavior/next_address', () => {
         },
         {
             description: 'whose RQA suffix is ignored',
-            osm: OSM_TAGS,
+            osm: COMPLETE_TAGS,
             content: {
                 lots: [fakeLot({ loc: B })],
                 rqaPoints: [
@@ -338,7 +350,7 @@ describe('behavior/next_address', () => {
         {
             description: 'since completed in OSM',
             address: { problem: 'to_complete' },
-            osm: { ...OSM_TAGS, 'addr:city': 'Laval', 'addr:postcode': 'H7X 1A1' },
+            osm: COMPLETE_TAGS,
             isPassed: true
         },
         {
@@ -372,6 +384,11 @@ describe('behavior/next_address', () => {
             content: { rqaPoints: [fakeRqaPoint({ loc: B, osmTags: null, remarks: [{ kind: 'no_postal_code', text: null }] })] },
             osm: { ...OSM_TAGS, 'addr:city': 'Laval' },
             isPassed: true
+        },
+        {
+            description: 'since added to OSM without its city',
+            osm: { ...OSM_TAGS, 'addr:postcode': 'H7X 1A1' },
+            isPassed: false
         }
     ];
 
@@ -416,7 +433,7 @@ describe('behavior/next_address', () => {
             const center = map.center();
             await startWaiting();
             expect(map.center()).toEqual(center);
-            map.addNode(B, OSM_TAGS, 'n1');
+            map.addNode(B, COMPLETE_TAGS, 'n1');
             map.isDataLoaded.mockReturnValue(true);
             await vi.waitFor(() => expect(map.center()).toEqual(at(D)));
         });
