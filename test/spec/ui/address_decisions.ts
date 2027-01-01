@@ -199,6 +199,18 @@ describe('ui/address_decisions', () => {
         });
     });
 
+    it('removes a postponed address still in OSM with its button', async () => {
+        await start({ units: [fakeUnit({ postponed: { reason: null, revalidate: false } })] });
+        const stillInOsm = () => all('.registry-still-in-osm')[0];
+        expect(stillInOsm()).toBeUndefined();
+        const { id } = map.addNode(metersFrom(FAKE_LOC, 5, 0), { 'addr:housenumber': '12', 'addr:street': 'Rue A' });
+        draw();
+        stillInOsm().querySelector('button')!.click();
+        expect(map.context.hasEntity(id)).toBeUndefined();
+        expect(stillInOsm()).toBeUndefined();
+        expect(requests()).toEqual([]);
+    });
+
     it('postpones an RQA point alone, then lists it', async () => {
         const rqa_postponed = { 'rqa-2': { reason: 'Building site', revalidate: false } };
         await start({ units: [], rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'] })] }, { rqa_postponed });

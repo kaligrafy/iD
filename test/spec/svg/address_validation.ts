@@ -397,6 +397,22 @@ describe('svg/address_validation', () => {
         });
     });
 
+    describe('the ring of a postponed address still in OSM', () => {
+        const ADDRESS = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        const postponed = { reason: null, revalidate: false };
+
+        it.each([
+            { description: 'a postponed unit', unit: fakeUnit({ aligned: true, postponed }), expected: 1 },
+            { description: 'a unit', unit: fakeUnit({ aligned: true }), expected: 0 }
+        ])('is drawn around the address of $description: $expected', async ({ unit, expected }) => {
+            context.history().merge([new osmNode({ id: 'n1', loc: metersFrom(FAKE_LOC, 3, 0), tags: ADDRESS })]);
+            await drawContent({ units: [unit], rqaPoints: [fakeRqaPoint({ osmTags: { ...ADDRESS, 'addr:city': 'Laval' } })] });
+            expect(circles('registry-to-remove')).toBe(expected);
+            // Nothing is to complete in an address to remove
+            expect(circles('registry-incomplete')).toBe(1 - expected);
+        });
+    });
+
     it('draws several units at the same place once, with their number', async () => {
         await drawContent({
             units: [

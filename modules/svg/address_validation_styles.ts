@@ -41,6 +41,8 @@ export const RINGS = {
     notInOsm: { gap: 5, meters: 0.3, minPixels: 3, stroke: '#ff0000', dash: '6,3' },
     /** OSM address without some of the tags of the RQA one: where the previous one would be */
     incomplete: { gap: 5, meters: 0.3, minPixels: 3, stroke: '#ff8c00', dash: '3,3' },
+    /** OSM address which is postponed: at the same place */
+    toRemove: { gap: 5, meters: 0.3, minPixels: 3, stroke: '#b44dff' },
     /** Address to check: the color of the entities highlighted by iD (20_map.css) */
     toCheck: { gap: 4, meters: 0.6, minPixels: 6, stroke: '#7092ff', opacity: 0.95 }
 };
@@ -106,7 +108,7 @@ export function placeRings(pixelsPerMeter: number): Record<RingName, PlacedRing>
     const osmAddress = ringAround(pixels(INNER_RADIUS), 'osmAddress');
     const spaceRadius = osmAddress.outerRadius + pixels(RINGS_SPACE);
     const toAlign = ringAround(spaceRadius, 'toAlign');
-    const ringOutside = (name: 'approximate' | 'recent' | 'selected' | 'notInOsm' | 'incomplete' | 'toCheck') => (
+    const ringOutside = (name: 'approximate' | 'recent' | 'selected' | 'notInOsm' | 'incomplete' | 'toRemove' | 'toCheck') => (
         ringAround(toAlign.outerRadius + RINGS[name].gap, name)
     );
     return {
@@ -117,6 +119,7 @@ export function placeRings(pixelsPerMeter: number): Record<RingName, PlacedRing>
         selected: ringOutside('selected'),
         notInOsm: ringOutside('notInOsm'),
         incomplete: ringOutside('incomplete'),
+        toRemove: ringOutside('toRemove'),
         toCheck: ringOutside('toCheck')
     };
 }

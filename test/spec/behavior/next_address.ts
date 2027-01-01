@@ -333,6 +333,19 @@ describe('behavior/next_address', () => {
             isPassed: false
         },
         {
+            description: 'postponed but still in OSM',
+            address: { problem: 'to_remove' },
+            content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, postponed: { reason: null, revalidate: false } })] },
+            osm: OSM_TAGS,
+            isPassed: false
+        },
+        {
+            description: 'postponed and since removed from OSM',
+            address: { problem: 'to_remove' },
+            content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, postponed: { reason: null, revalidate: false } })] },
+            isPassed: true
+        },
+        {
             description: 'decided to have no postal code',
             address: { problem: 'to_complete' },
             content: { rqaPoints: [fakeRqaPoint({ loc: B, osmTags: null, remarks: [{ kind: 'no_postal_code', text: null }] })] },
