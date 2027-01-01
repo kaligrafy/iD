@@ -32,6 +32,10 @@ Follow the steps in the [how to get started guide](https://github.com/openstreet
 
 iD is also published as an [npm package](https://www.npmjs.com/package/@openstreetmap/id).
 
+## Actions and notes of the addresses (Chaire Mobilité)
+
+The reasons and the notes saved with the actions on an address are always in French, whatever the language of iD, as they are sent to the MRNF, the MTMD and the MAMH. iD writes its own ones in French (`SAVED_TEXTS` in `modules/behavior/decisions.ts`, not in the locale files). The ones which are typed are saved as they are: type them in French.
+
 ## Custom presets (Chaire Mobilité)
 
 This fork adds Québec-specific presets and fields on top of the upstream [id-tagging-schema](https://github.com/openstreetmap/id-tagging-schema) package (footway/cycleway links, `placement`, lane UI, and related strings).

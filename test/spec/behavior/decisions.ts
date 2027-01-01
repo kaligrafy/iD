@@ -16,7 +16,7 @@ import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } fr
 describe('behavior/decisions', () => {
     const DOOR = metersFrom(FAKE_LOC, 5, 0);
     const TAGS = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
-    const DEMOLISHED = 'Building probably demolished';
+    const DEMOLISHED = 'Bâtiment probablement démoli';
     const NO_ANSWER = 'the address API does not answer this request. It may be older than this version of iD: start it again (yarn start:api).';
     const POSTPONED: Postponed = { reason: DEMOLISHED, revalidate: false };
     const TO_VALIDATE: Postponed = { reason: DEMOLISHED, revalidate: true };

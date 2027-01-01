@@ -16,8 +16,22 @@ import { removeFromOsm } from './removed_address';
 /** Decisions taken by hand on the addresses of a door (fork): the API saves them with the ones of the address validation
  * page. The texts of iD have their names. */
 
-/** Choices ignoring an address: it never existed, it no longer exists, or another reason */
-const IGNORE_CHOICES = ['ignore_nonexistent', 'ignore_gone', 'ignore_other'] as const;
+/** Choices ignoring an address for a known reason, which is their text at first: it never existed, or it no longer exists */
+export const IGNORE_REASONS = ['ignore_nonexistent', 'ignore_gone'] as const;
+
+/**
+ * Texts that iD writes itself in the decisions. They are always in French, whatever the language of iD, so they are neither in the
+ * locale files nor given to `t`: the decisions are sent to the MRNF, the MTMD and the MAMH, which require French. The apostrophes
+ * are the ones of the reasons suggested by the address validation page.
+ */
+export const SAVED_TEXTS = {
+    ignore_nonexistent: 'N\'existe pas',
+    ignore_gone: 'N\'existe plus',
+    probably_demolished: 'Bâtiment probablement démoli'
+} as const;
+
+/** Choices ignoring an address, for a known reason or another one */
+const IGNORE_CHOICES = [...IGNORE_REASONS, 'ignore_other'] as const;
 
 /** Choices in the panel. `report_missing`: report to the RQA of an address it does not have. `approximate` is not a decision
  * of the API: it is saved with the points (see `setMaxError`). */
@@ -98,7 +112,7 @@ async function saveOrTell(context: iD.Context, request: Promise<void>): Promise<
 /**
  * Save a decision on a place. When it fails, nothing changes and a message tells it. An ignored or postponed address is
  * then removed from OSM.
- * @param text Reason of the decision, or text of the note: without it, the saved one is kept
+ * @param text Reason of the decision, or text of the note, in French (see `SAVED_TEXTS`): without it, the saved one is kept
  * @returns Whether it is saved
  */
 export async function takeDecision(context: iD.Context, place: DecidedPlace, choice: Exclude<DecisionChoice, 'approximate'>, text = ''): Promise<boolean> {
@@ -108,7 +122,7 @@ export async function takeDecision(context: iD.Context, place: DecidedPlace, cho
         : isDemolished ? 'postpone'
         : choice === 'report_missing' ? 'report'
         : choice as DoorDecision;
-    const reason = isDemolished ? [t('address_validation.postpone.probably_demolished.title'), text].filter(Boolean).join(': ') : text;
+    const reason = isDemolished ? [SAVED_TEXTS.probably_demolished, text].filter(Boolean).join(': ') : text;
     const isSaved = await saveOrTell(context, service.decide(place, decision, reason || null));
     if (isSaved && (decision === 'ignore' || decision === 'postpone')) removeFromOsm(context, place);
     return isSaved;

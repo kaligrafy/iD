@@ -9,7 +9,7 @@ import { addressMap } from '../../address_map';
 import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
 describe('ui/address_decisions', () => {
-    const DEMOLISHED = 'Building probably demolished';
+    const DEMOLISHED = 'Bâtiment probablement démoli';
     const IGNORES = ['ignore_nonexistent', 'ignore_gone', 'ignore_other'];
     const NOTE = { kind: 'note' as const, text: 'A note' };
     let map: Awaited<ReturnType<typeof addressMap>>;
@@ -101,9 +101,9 @@ describe('ui/address_decisions', () => {
         { choice: 'probably_demolished', text: 'Seen in 2025', sent: { decision: 'postpone', text: `${DEMOLISHED}: Seen in 2025` } },
         { choice: 'report', text: 'Wrong point', sent: { decision: 'report', text: 'Wrong point' } },
         { choice: 'report_mamh', text: '', sent: { decision: 'report_mamh', text: null } },
-        { choice: 'ignore_nonexistent', text: undefined, sent: { decision: 'ignore', text: 'Does not exist' } },
-        { choice: 'ignore_gone', text: undefined, sent: { decision: 'ignore', text: 'No longer exists' } },
-        { choice: 'ignore_gone', text: 'No longer exists: burnt', sent: { decision: 'ignore', text: 'No longer exists: burnt' } },
+        { choice: 'ignore_nonexistent', text: undefined, sent: { decision: 'ignore', text: 'N\'existe pas' } },
+        { choice: 'ignore_gone', text: undefined, sent: { decision: 'ignore', text: 'N\'existe plus' } },
+        { choice: 'ignore_gone', text: 'N\'existe plus: incendie', sent: { decision: 'ignore', text: 'N\'existe plus: incendie' } },
         { choice: 'ignore_other', text: 'Vacant lot', sent: { decision: 'ignore', text: 'Vacant lot' } }
     ])('saves $choice with the text "$text" on the units and the RQA addresses', async ({ choice, text, sent }) => {
         await start({ rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'] })] });
@@ -321,8 +321,8 @@ describe('ui/address_decisions', () => {
         { description: 'an address to validate again', unit: { postponed: { reason: null, revalidate: true } }, expected: ['', ''] },
         {
             description: 'an address which no longer exists',
-            unit: { remarks: [{ kind: 'ignore', text: 'No longer exists: burnt' }] },
-            expected: ['ignore_gone', 'No longer exists: burnt']
+            unit: { remarks: [{ kind: 'ignore', text: 'N\'existe plus: incendie' }] },
+            expected: ['ignore_gone', 'N\'existe plus: incendie']
         },
         {
             description: 'an address ignored for another reason',
@@ -395,9 +395,9 @@ describe('ui/address_decisions', () => {
     it('replaces the default text of a choice by the one of another choice, but not what is typed', async () => {
         await start();
         choose('ignore_nonexistent');
-        expect(textarea().value).toBe('Does not exist');
+        expect(textarea().value).toBe('N\'existe pas');
         choose('ignore_gone');
-        expect(textarea().value).toBe('No longer exists');
+        expect(textarea().value).toBe('N\'existe plus');
         choose('ignore_other');
         expect(textarea().value).toBe('');
         choose('ignore_other', 'Vacant lot');

@@ -346,9 +346,6 @@
                 "create_description": "Create the OSM address {address} with this entrance tag."
             },
             "postpone": {
-                "probably_demolished": {
-                    "title": "Building probably demolished"
-                },
                 "postponed": "Postponed",
                 "to_validate": "To validate again",
                 "still_in_osm": "This postponed address is still in OSM.",
@@ -374,7 +371,7 @@
                     "ignore_gone": "Ignore (no longer exists)",
                     "ignore_other": "Ignore (other reason)"
                 },
-                "text": "Reason or note",
+                "text": "Reason or note, in French",
                 "save": "Save",
                 "saved": {
                     "note": "Note",
@@ -382,10 +379,6 @@
                     "report_mamh": "Reported to the MAMH",
                     "no_postal_code": "No postal code",
                     "ignore": "Ignored"
-                },
-                "default_texts": {
-                    "ignore_nonexistent": "Does not exist",
-                    "ignore_gone": "No longer exists"
                 },
                 "removed": "The address is removed from OSM: undo the last edit to put it back.",
                 "removed_annotation": "Removed an ignored or postponed address.",

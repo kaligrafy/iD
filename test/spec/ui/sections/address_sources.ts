@@ -117,7 +117,7 @@ describe('ui/sections/address_sources', () => {
         const decisions = () => map.socket.requests.filter(({ event }) => event === 'propertyRegistry.decide');
         await vi.waitFor(() => expect(decisions()).toEqual([{
             event: 'propertyRegistry.decide',
-            arg: { unitIds: [], rqaIds: ['rqa-2'], decision: 'ignore', text: 'Does not exist' }
+            arg: { unitIds: [], rqaIds: ['rqa-2'], decision: 'ignore', text: 'N\'existe pas' }
         }]));
         expect(map.context.hasEntity('n1')).toBeDefined();
     });
