@@ -225,9 +225,9 @@ export interface AddressToProcess {
     rqaId: string | null;
     lon: number;
     lat: number;
-    /** `not_in_osm`: neither in OSM nor reported; `to_complete`: without some address tags in OSM; `to_validate`: in the web
-     * interface of the API */
-    problem: 'not_in_osm' | 'to_complete' | 'to_validate';
+    /** `not_in_osm`: neither in OSM nor reported; `to_complete`: without some address tags in OSM; `to_correct_in_osm`: too far or several times in OSM, or on another section of its street; `to_validate`: the
+     * sources differ, or only one has it */
+    problem: 'not_in_osm' | 'to_complete' | 'to_correct_in_osm' | 'to_validate';
 }
 
 /** Answer of `propertyRegistry.sectorAt` and `propertyRegistry.sector`: a borough, a former municipality, or a whole

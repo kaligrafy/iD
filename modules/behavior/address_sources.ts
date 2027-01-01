@@ -31,6 +31,11 @@ export function isAmong(tags: Tags, addresses: RegistryAddress[]): boolean {
     return keys.length > 0 && keys.every((key) => known.has(key));
 }
 
+/** Whether one of the addresses of an OSM element, e.g. with `12;14`, is among these ones */
+export function hasOneOf(tags: Tags, addresses: RegistryAddress[]): boolean {
+    return (tags['addr:housenumber'] ?? '').split(';').some((number) => isAmong({ ...tags, 'addr:housenumber': number }, addresses));
+}
+
 /** Sources of an address, e.g. `['OSM', 'PR', 'RQA']`, none when its street is not a combined one */
 export type SourcesOf = (address: RegistryAddress) => string[];
 

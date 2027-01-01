@@ -20,8 +20,10 @@ type SettledCase = {
     description: string;
     address?: Partial<AddressToProcess>;
     content?: Partial<RegistryTile>;
-    /** Tags of an OSM node on B */
+    /** Tags of an OSM node */
     osm?: Tags;
+    /** Where it is, on B by default */
+    osmLoc?: Vec2;
     isOsmLoaded?: boolean;
     isPassed: boolean;
 };
@@ -167,6 +169,17 @@ describe('behavior/next_address', () => {
     const settledCases: SettledCase[] = [
         { description: 'missing in OSM', isPassed: false },
         { description: 'since added to OSM', osm: OSM_TAGS, isPassed: true },
+        {
+            description: 'since added to OSM, with another street without number',
+            content: {
+                units: [
+                    fakeUnit({ id: 'b', loc: B, aligned: true, addresses: [fakeAddress('12 Rue A'), fakeAddress('Rue B', { civics: [], street: 'Rue B' })] }),
+                    fakeUnit({ id: 'd', loc: D })
+                ]
+            },
+            osm: OSM_TAGS,
+            isPassed: true
+        },
         { description: 'before the OSM data is loaded', osm: OSM_TAGS, isOsmLoaded: false, isPassed: false },
         {
             description: 'whose RQA suffix is missing in OSM',
@@ -178,6 +191,20 @@ describe('behavior/next_address', () => {
                 ))
             },
             isPassed: false
+        },
+        {
+            description: 'whose RQA suffix is ignored',
+            osm: OSM_TAGS,
+            content: {
+                lots: [fakeLot({ loc: B })],
+                rqaPoints: [
+                    fakeRqaPoint({ ids: ['12'], loc: B }),
+                    fakeRqaPoint({
+                        ids: ['12A'], loc: B, civic: '12A', address: fakeAddress('12A Rue A'), remarks: [{ kind: 'ignore', text: null }]
+                    })
+                ]
+            },
+            isPassed: true
         },
         {
             description: 'since reported',
@@ -224,6 +251,64 @@ describe('behavior/next_address', () => {
             isPassed: false
         },
         {
+            description: 'to validate, since added to OSM',
+            address: { problem: 'to_validate' },
+            content: { rqaPoints: [] },
+            osm: OSM_TAGS,
+            isPassed: true
+        },
+        {
+            description: 'to validate, in OSM without its city',
+            address: { problem: 'to_validate' },
+            osm: OSM_TAGS,
+            isPassed: false
+        },
+        {
+            description: 'to validate, with a suffix, without unit, in OSM',
+            address: { unitId: null, rqaId: 'rqa-1', problem: 'to_validate' },
+            content: { units: [fakeUnit({ id: 'd', loc: D })], rqaPoints: [fakeRqaPoint({ loc: B, civic: '12A', address: fakeAddress('12A Rue A') })] },
+            osm: { ...OSM_TAGS, 'addr:housenumber': '12A', 'addr:postcode': 'H7X 1A1' },
+            isPassed: true
+        },
+        {
+            description: 'to validate, with a suffix, without unit, whose number only is in OSM',
+            address: { unitId: null, rqaId: 'rqa-1', problem: 'to_validate' },
+            content: { units: [fakeUnit({ id: 'd', loc: D })], rqaPoints: [fakeRqaPoint({ loc: B, civic: '12A', address: fakeAddress('12A Rue A') })] },
+            osm: { ...OSM_TAGS, 'addr:postcode': 'H7X 1A1' },
+            isPassed: false
+        },
+        ...[
+            { rqaCivics: ['12'], isPassed: true },
+            { rqaCivics: ['12', '14'], isPassed: false }
+        ].map(({ rqaCivics, isPassed }): SettledCase => ({
+            description: `to validate, with a range whose 12 is in OSM and ${rqaCivics.join(' and ')} in the RQA`,
+            address: { problem: 'to_validate' },
+            content: {
+                units: [
+                    fakeUnit({ id: 'b', loc: B, aligned: true, civic: null, addresses: [fakeAddress('12 - 14 Rue A', { civics: ['12', '14'], street: 'Rue A' })] }),
+                    fakeUnit({ id: 'd', loc: D })
+                ],
+                rqaPoints: rqaCivics.map((civic) => fakeRqaPoint({ ids: [civic], loc: B, civic, address: fakeAddress(`${civic} Rue A`) }))
+            },
+            osm: { ...OSM_TAGS, 'addr:postcode': 'H7X 1A1' },
+            isPassed
+        })),
+        {
+            description: 'to correct in OSM, on its door',
+            address: { problem: 'to_correct_in_osm' },
+            content: { rqaPoints: [] },
+            osm: OSM_TAGS,
+            isPassed: true
+        },
+        {
+            description: 'to correct in OSM, out of its door',
+            address: { problem: 'to_correct_in_osm' },
+            content: { rqaPoints: [] },
+            osm: OSM_TAGS,
+            osmLoc: metersFrom(B, 60, 0),
+            isPassed: false
+        },
+        {
             description: 'without its city in OSM',
             address: { problem: 'to_complete' },
             osm: OSM_TAGS,
@@ -233,6 +318,12 @@ describe('behavior/next_address', () => {
             description: 'since completed in OSM',
             address: { problem: 'to_complete' },
             osm: { ...OSM_TAGS, 'addr:city': 'Laval', 'addr:postcode': 'H7X 1A1' },
+            isPassed: true
+        },
+        {
+            description: 'since completed in OSM, with another number on its node',
+            address: { problem: 'to_complete' },
+            osm: { ...OSM_TAGS, 'addr:housenumber': '12;14', 'addr:city': 'Laval', 'addr:postcode': 'H7X 1A1' },
             isPassed: true
         },
         {
@@ -250,7 +341,7 @@ describe('behavior/next_address', () => {
         }
     ];
 
-    it.each(settledCases)('an address $description is passed over: $isPassed', async ({ address, content, osm, isOsmLoaded = true, isPassed }) => {
+    it.each(settledCases)('an address $description is passed over: $isPassed', async ({ address, content, osm, osmLoc = B, isOsmLoaded = true, isPassed }) => {
         await start([toProcess(address)], {
             sector: fakeSector({ units: [['d', ...D]] }),
             content: {
@@ -259,7 +350,7 @@ describe('behavior/next_address', () => {
                 ...content
             }
         });
-        if (osm) map.addNode(B, osm, 'n1');
+        if (osm) map.addNode(osmLoc, osm, 'n1');
         map.isDataLoaded.mockReturnValue(isOsmLoaded);
         goToNextAddress(map.context);
         await vi.waitFor(() => expect(map.center()).toEqual(at(isPassed ? D : B)));

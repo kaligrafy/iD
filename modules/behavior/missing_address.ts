@@ -77,7 +77,7 @@ function hasCivic({ civics }: RegistryAddress, civic: string): boolean {
 /**
  * RQA addresses of units at the same place (fork): the ones of their civic numbers, or of their range, then the others of
  * their lot on their street, e.g. `12A` for the unit of 12. An address of the units of another place is not one of theirs,
- * nor the one of a vacant lot. When their lot has units at several places, only the suffixes of their numbers are theirs.
+ * nor the one of a vacant lot, nor a postponed or ignored one. When their lot has units at several places, only the suffixes of their numbers are theirs.
  * @param units Units at the same place
  * @param sourcesOf Sources of the addresses around
  */
@@ -94,8 +94,9 @@ export function rqaAddressesOf(units: PlacedUnit[], sourcesOf: SourcesOf): RqaAd
     const isOwn = ({ civic, street }: { civic: string; street: string | null }) => (
         own.some((address) => address.street === street && address.civics.length === 1 && address.civics[0] === civic)
     );
-    const isTheirs = ({ civic, loc: point, category, address: { street } }: PlacedRqaPoint) => {
-        if (!civic) return false;
+    const isTheirs = (rqaPoint: PlacedRqaPoint) => {
+        const { civic, loc: point, category, address: { street } } = rqaPoint;
+        if (!civic || isSetAside(rqaPoint)) return false;
         const isInLot = lot !== undefined && shapeContains(lot.shape, point);
         // The street is not a combined one: which one it is around is not known
         if (!street) return isInLot && isOwn({ civic, street });
