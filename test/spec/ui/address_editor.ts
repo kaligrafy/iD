@@ -103,7 +103,7 @@ describe('ui/address_editor', () => {
             [title('land_area'), '5,000 m²'],
             [title('building_value'), '1,250,000 $']
         ]);
-        expect(texts('button:not(.close)')).toEqual(['', 'Save']);
+        expect(texts('button:not(.close)')).toEqual(['', 'Confirm']);
     });
 
     it('shows the destroyed RQA addresses of the lot, and the form adding to OSM the address the RQA has no more', async () => {
