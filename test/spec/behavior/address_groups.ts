@@ -1,6 +1,7 @@
 import { actionMoveNode } from '../../../modules/actions/move_node';
 import { behaviorAddressPoints } from '../../../modules/behavior/address_points';
-import { addressChoices, createAddress, groupAddresses, separateAddresses, type AddressChoices } from '../../../modules/behavior/address_groups';
+import { addressChoices, createAddress, groupAddresses, rqaPointChoices, separateAddresses, type AddressChoices } from '../../../modules/behavior/address_groups';
+import { decidedPlaceOfDoor, decisionChoices } from '../../../modules/behavior/decisions';
 import { isSamePoint } from '../../../modules/core/registry_doors';
 import type { RegistryTile } from '../../../modules/core/registry_types';
 import { geoSphericalDistance } from '../../../modules/geo';
@@ -265,6 +266,43 @@ describe('behavior/address_groups', () => {
         await start({ rqaPoints: [rqa('12')] }, [{ tags: { entrance: 'main' } }]);
         createAddress(map.context, choices(['n1'])!);
         expect(nodes().map(({ id, tags }) => ({ id, tags }))).toEqual([{ id: 'n1', tags: tagsOf('12', { entrance: 'main' }) }]);
+    });
+
+    describe('rqaPointChoices', () => {
+        const POINT = at(5, 5);
+        const ofPoint = () => rqaPointChoices(map.context, map.service.getError('rqa-14')!.rqaPoint!);
+
+        it.each([
+            { description: 'on a new node, without anything there', entrance: undefined },
+            { description: 'on the entrance which is there', entrance: 'yes' }
+        ])('create the address of an RQA point without unit $description', async ({ entrance }) => {
+            await start({ units: [], rqaPoints: [rqa('14'), rqa('16', { loc: at(5, 7) })] }, entrance ? [{ loc: POINT, tags: { entrance } }] : []);
+            expect(summary(ofPoint())).toEqual({ missing: ['14'], isCreation: true });
+            createAddress(map.context, ofPoint()!);
+            const [node, ...others] = nodes();
+            expect(others).toEqual([]);
+            expect(node.tags).toEqual({ ...tagsOf('14'), ...(entrance && { entrance }) });
+            expect(isSamePoint(node.loc, POINT)).toBe(true);
+            expect(map.context.selectedIDs()).toEqual([node.id]);
+            expect(map.service.pendingCount()).toBe(0);
+            expect(decisionChoices(decidedPlaceOfDoor(map.context, node))).toContain('approximate');
+            expect(ofPoint()).toBeUndefined();
+            map.context.undo();
+            expect(nodes()).toEqual([]);
+        });
+
+        it.each<{ description: string; properties?: Parameters<typeof fakeRqaPoint>[0]; node?: { loc?: Vec2; tags: Tags }; isLoaded?: boolean }>([
+            { description: 'the address is in OSM around', node: { loc: at(22, 0), tags: tagsOf('14') } },
+            { description: 'the door there has another address', node: { loc: POINT, tags: tagsOf('18') } },
+            { description: 'it is postponed', properties: { postponed: { reason: null, revalidate: false } } },
+            { description: 'it is ignored', properties: { remarks: [{ kind: 'ignore', text: 'N’existe pas' }] } },
+            { description: 'its tags are not known', properties: { osmTags: null } },
+            { description: 'the OSM data is not loaded', isLoaded: false }
+        ])('do not create it when $description', async ({ properties, node, isLoaded = true }) => {
+            await start({ units: [], rqaPoints: [rqa('14', properties)] }, node ? [node] : []);
+            map.isDataLoaded.mockReturnValue(isLoaded);
+            expect(ofPoint()).toBeUndefined();
+        });
     });
 
     describe('separateAddresses', () => {

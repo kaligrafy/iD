@@ -231,6 +231,35 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
     return choices.isCreation || choices.separate || choices.group || choices.hasOtherPostcode ? choices : undefined;
 }
 
+/**
+ * Creation of the OSM address of an RQA point which follows no unit, e.g. the one of a house to build (fork).
+ * @param context The iD application context
+ * @param point The RQA point, alone at its place
+ * @returns Undefined when its address is already in OSM around, postponed, ignored or without number, when the door there has
+ * another address, and when it is not known: without cadastre or before the OSM data is loaded
+ */
+export function rqaPointChoices(context: iD.Context, point: PlacedRqaPoint): AddressChoices | undefined {
+    const { loc, civic, address, osmTags } = point;
+    const lot = services.addressValidation.propertyAt(loc);
+    if (!civic || !osmTags || isSetAside(point) || !lot || !isOsmLoadedIn(context, lot, loc, MAX_DISTANCE_M)) return undefined;
+    const node = doorAt(context, loc);
+    if (node?.tags['addr:housenumber'] || addressSourcesAround(context, new geoExtent(loc))(address).includes('OSM')) return undefined;
+    return {
+        lot,
+        node,
+        units: [],
+        areUnitsHere: true,
+        missing: [{ civic, street: address.street, text: address.text, osmTags, unitDoorCount: 1, isInOsm: false }],
+        elsewhere: [],
+        alone: [point],
+        isCreation: true,
+        unitDoorCount: 1,
+        hasOtherPostcode: false,
+        grouped: [],
+        groupedMissing: []
+    };
+}
+
 /** Perform edits of OSM as one step with the moves of the units, then select a node: this one, or the one made where these
  * units are, or else at this location */
 function performAndSelect(
@@ -245,7 +274,7 @@ function performAndSelect(
     }
 ) {
     performMoves(context, moves, { action: (graph) => actions.reduce((edited, action) => action(edited), graph), annotation });
-    const id = node?.id ?? placeDoor(context, services.addressValidation.getError(units[0].id)!.units)?.id
+    const id = node?.id ?? (units.length ? placeDoor(context, services.addressValidation.getError(units[0].id)!.units)?.id : undefined)
         ?? (loc && doorAt(context, loc)?.id);
     if (id) context.enter(modeSelect(context, [id]));
 }
@@ -294,9 +323,23 @@ function putOnNodes(
     });
 }
 
-/** Add the only missing address to OSM: to the entrance of the units, or on a node where they are */
+/** Add the only missing address to OSM: to the entrance of the units, or on a node where they are. The same where an RQA
+ * point without unit is, which does not move. */
 export function createAddress(context: iD.Context, choices: AddressChoices) {
-    putOnNodes(context, choices, { missing: choices.missing.map(({ osmTags }) => osmTags) }, t('address_validation.groups.create.annotation'));
+    const { node, units, missing, alone: [point] } = choices;
+    const annotation = t('address_validation.groups.create.annotation');
+    if (units.length) {
+        putOnNodes(context, choices, { missing: missing.map(({ osmTags }) => osmTags) }, annotation);
+        return;
+    }
+    performAndSelect(context, {
+        actions: [addressAction(missing[0].osmTags, point.loc, node)],
+        moves: { units: [], rqaPoints: [] },
+        annotation,
+        node,
+        units,
+        loc: point.loc
+    });
 }
 
 /**

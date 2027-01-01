@@ -1,6 +1,6 @@
 import { uniq } from 'es-toolkit';
 
-import { addressChoices } from '../behavior/address_groups';
+import { addressChoices, rqaPointChoices } from '../behavior/address_groups';
 import { decidedPlace } from '../behavior/decisions';
 import type { DoorAddresses } from '../behavior/door_addresses';
 import { warningsAbout } from '../behavior/registry_warnings';
@@ -19,7 +19,7 @@ import { uiSectionsAddressDetails } from './sections/address_details';
  * Panel of the property registry units at the same place (fork): the addresses to check, the destroyed ones of their lot,
  * the form adding to OSM the address the RQA does not have, the buttons making the nodes of the ones it has, the decisions
  * on them, the number of their lot, then each unit, and what the RQA and the DGEQ know of their
- * addresses. For an RQA point alone, its address instead of the units.
+ * addresses. For an RQA point alone, the button creating its OSM address, and its address instead of the units.
  * @param context The iD application context
  * @returns The panel, to give the item to with `error`, named as in the panels of the QA services: already shown, it
  * follows the changes of the item
@@ -57,7 +57,7 @@ export function uiAddressEditor(context: iD.Context) {
         renderWarnings(context, body, warningsAbout(context, units));
         renderDestroyed(body, loc);
         renderAddAddress(context, body, units);
-        renderAddressGroups(context, body, () => addressChoices(context, [], units));
+        renderAddressGroups(context, body, () => (rqaPoint ? rqaPointChoices(context, rqaPoint) : addressChoices(context, [], units)));
         renderDecisions(context, body, decidedPlace(units, addresses().rqaPoints));
         renderRqaPoint(context, body, rqaPoint);
         renderLot(body, loc);
