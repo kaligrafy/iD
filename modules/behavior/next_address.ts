@@ -106,8 +106,8 @@ function areNodesInPlace(context: iD.Context, place: Place): boolean {
 
 /** Whether nothing is left to do for an address since the API made its list: with the decisions taken and the OSM data as
  * edited in iD. Undefined when it is not known, before its place or the OSM data there is loaded.
- * An address to validate is settled once it is in OSM with its tags, even if the web interface still has it to validate. One to
- * correct is settled once it is only in OSM on the door of its place, or once its place is confirmed. */
+ * An address missing in OSM or to validate is settled once it is in OSM with its tags, even if the web interface still has it
+ * to validate. One to correct is settled once it is only in OSM on the door of its place, or once its place is confirmed. */
 function isSettled(context: iD.Context, address: AddressToProcess): boolean | undefined {
     const { problem } = address;
     const place = placeOf(address);
@@ -128,7 +128,7 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean | un
     const isComplete = !addressesToComplete(nodes).length;
     if (problem === 'to_complete') return nodes.length > 0 && isComplete;
     if (problem === 'to_correct_in_osm') return isComplete && areNodesInPlace(context, place);
-    return addresses.length > 0 && !missingInOsm(context, place).length && (problem !== 'to_validate' || isComplete);
+    return addresses.length > 0 && !missingInOsm(context, place).length && isComplete;
 }
 
 /** Load the place of an address and its OSM data, for at most `MAX_WAIT_MS` */
@@ -155,11 +155,12 @@ function reasonOf(context: iD.Context, address: AddressToProcess): string {
     const place = placeOf(address);
     if (!place || isSettled(context, address) === undefined) return t('address_validation.next_address_not_loaded');
     const ofPlace = place.addresses.filter(({ civics }) => civics.length).map(({ text }) => text);
-    const addresses = address.problem === 'not_in_osm' ? missingInOsm(context, place) : uniq(ofPlace);
-    const text = addresses.join(', ');
-    return address.problem === 'to_correct_in_osm'
-        ? correctionOf(context, place, text)
-        : t(`address_validation.next_address_${address.problem}`, { addresses: text });
+    const missing = address.problem === 'not_in_osm' ? missingInOsm(context, place) : [];
+    const text = (missing.length ? missing : uniq(ofPlace)).join(', ');
+    if (address.problem === 'to_correct_in_osm') return correctionOf(context, place, text);
+    // Added to OSM since the list was made
+    const problem = address.problem === 'not_in_osm' && !missing.length ? 'to_complete' : address.problem;
+    return t(`address_validation.next_address_${problem}`, { addresses: text });
 }
 
 /** Addresses of a place in the list of the sector which are not settled, once its data is loaded */
