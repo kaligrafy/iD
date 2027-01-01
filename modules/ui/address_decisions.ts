@@ -1,6 +1,7 @@
 import { approximablePoint, setMaxError } from '../behavior/approximate_points';
 import { decisionChoices, isIgnoreChoice, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
+import { leftToDo } from '../behavior/next_address';
 import { elementsStillInOsm, postponedPart, removeFromOsm } from '../behavior/removed_address';
 import { t } from '../core/localizer';
 import { errorBetween, farthestCorner, locAtDistance, MAX_ERROR_M } from '../core/registry_approximation';
@@ -84,7 +85,7 @@ function listedDecisions(place: DecidedPlace): ListedDecision[] {
 }
 
 /**
- * Draw the decisions on the addresses of a door (fork): the saved ones, each with a button to undo it, a button removing
+ * Draw the decisions on the addresses of a door (fork): what is left to do for them, the saved ones, each with a button to undo it, a button removing
  * the postponed ones from OSM when they are still there, then a menu and a
  * text to take another one or to change the text of a saved one. The active action is selected at first. An approximate
  * point has a distance instead of a text, also given by a line on the map once it is chosen or its distance is clicked: the
@@ -130,6 +131,11 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         if (decision === 'approximate') setMaxError(context, place, null);
         else undoDecision(context, place, decision);
     });
+
+    sections.selectAll('.registry-to-process')
+        .data(leftToDo(context, place))
+        .join((enter: any) => enter.insert('p', 'ul').attr('class', 'registry-to-process'))
+        .text((reason: string) => reason);
 
     sections.selectAll('.registry-still-in-osm')
         .data(elementsStillInOsm(context, place).length ? [0] : [])

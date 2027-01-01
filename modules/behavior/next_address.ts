@@ -1,7 +1,7 @@
 import { delay, uniq } from 'es-toolkit';
 
 import { t } from '../core/localizer';
-import type { PlacedRqaPoint } from '../core/registry_lots';
+import type { DecidedPlace, PlacedRqaPoint } from '../core/registry_lots';
 import { isSetAside } from '../core/registry_postponed';
 import type { AddressToProcess, RegistryAddress, Sector } from '../core/registry_types';
 import { geoExtent } from '../geo';
@@ -116,7 +116,20 @@ async function whenKnown(context: iD.Context, address: AddressToProcess): Promis
 function reasonOf(context: iD.Context, address: AddressToProcess): string {
     const place = placeOf(address);
     if (!place || isSettled(context, address) === undefined) return t('address_validation.next_address_not_loaded');
-    return t(`address_validation.next_address_${address.problem}`, { addresses: missingInOsm(context, place).join(', ') });
+    const ofPlace = place.addresses.filter(({ civics }) => civics.length).map(({ text }) => text);
+    const addresses = address.problem === 'not_in_osm' ? missingInOsm(context, place) : uniq(ofPlace);
+    return t(`address_validation.next_address_${address.problem}`, { addresses: addresses.join(', ') });
+}
+
+/** What is left to do for the addresses of a place in the list of the sector, once its data is loaded: each reason once */
+export function leftToDo(context: iD.Context, { units, rqaPoints }: DecidedPlace): string[] {
+    const { sector, toProcess } = services.addressValidation;
+    const current = sector.current();
+    const ids = new Set([...units.map(({ id }) => id), ...rqaPoints.flatMap((point) => point.ids)]);
+    const listed = (current && toProcess.list(current)) ?? [];
+    return uniq(listed
+        .filter((address) => ids.has((address.unitId ?? address.rqaId)!) && isSettled(context, address) === false)
+        .map((address) => reasonOf(context, address)));
 }
 
 /** What is left to do in a sector, from the place after the last one reached to the north, then from the south again */

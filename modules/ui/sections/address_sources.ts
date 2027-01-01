@@ -1,8 +1,13 @@
+import { select as d3_select } from 'd3-selection';
+import { uniq } from 'es-toolkit';
+
 import { decidedPlaceOfDoor, decisionChoices } from '../../behavior/decisions';
 import { addressesOfDoor, type DoorAddresses } from '../../behavior/door_addresses';
 import { addressNotInRqa } from '../../behavior/missing_address';
+import { rqaPointsAloneAt } from '../../behavior/registry_links';
 import { warningsAbout } from '../../behavior/registry_warnings';
 import { t } from '../../core/localizer';
+import type { DecidedPlace } from '../../core/registry_lots';
 import type { Warning } from '../../core/registry_types';
 import type { EntityId } from '../../osm';
 import { services } from '../../services';
@@ -17,6 +22,14 @@ import {
 } from '../registry_units';
 import { uiSection } from '../section';
 import { uiSectionsAddressDetails } from './address_details';
+
+const idsOf = ({ units, rqaPoints }: DecidedPlace) => [...units, ...rqaPoints].map(({ id }) => id);
+
+/** Addresses of a place, each once */
+function textOf({ units, rqaPoints }: DecidedPlace): string {
+    const addresses = [...units.flatMap((unit) => unit.addresses), ...rqaPoints.map(({ address }) => address)];
+    return uniq(addresses.filter(({ civics }) => civics.length).map(({ text }) => text)).join(', ');
+}
 
 /**
  * Sections of the panel of an OSM address or entrance (fork): the addresses to check of its property registry units,
@@ -41,9 +54,15 @@ export function uiSectionsAddressSources(context: iD.Context) {
 
     const details = uiSectionsAddressDetails(context, addresses);
 
-    function decided() {
+    /** What the decisions are taken on: the addresses of the door, then each other RQA address at its point, e.g. the one of
+     * another street. A decision on one is not for the others. */
+    function decidedPlaces(): DecidedPlace[] {
         const node = selectedNode();
-        return node ? decidedPlaceOfDoor(context, node) : { units: [], rqaPoints: [] };
+        if (!node) return [];
+        const ofDoor = decidedPlaceOfDoor(context, node);
+        const others = rqaPointsAloneAt(context, node).filter(({ id }) => ofDoor.rqaPoints.every((point) => point.id !== id));
+        return [ofDoor, ...others.map((point) => ({ units: [], rqaPoints: [point] }))]
+            .filter((place) => decisionChoices(place).length > 0);
     }
 
     function warnings(): Warning[] {
@@ -89,9 +108,21 @@ export function uiSectionsAddressSources(context: iD.Context) {
             }),
         newSection('registry-decisions')
             .label(() => t.append('address_validation.decisions.title'))
-            .shouldDisplay(() => decisionChoices(decided()).length > 0)
+            .shouldDisplay(() => decidedPlaces().length > 0)
             .disclosureContent((selection: any) => {
-                renderDecisions(context, selection.classed('address-details', true), decided());
+                const places = decidedPlaces();
+                const blocks = selection.classed('address-details', true).selectAll('.registry-place')
+                    .data(places, (place: DecidedPlace) => idsOf(place).join())
+                    .join('div')
+                    .attr('class', 'registry-place')
+                    .order();
+                blocks.selectAll('h3')
+                    .data((place: DecidedPlace) => (places.length > 1 ? [textOf(place)] : []))
+                    .join((enter: any) => enter.insert('h3', ':first-child'))
+                    .text((text: string) => text);
+                blocks.each(function (this: HTMLElement, place: DecidedPlace) {
+                    renderDecisions(context, d3_select(this), place);
+                });
             }),
         newSection('registry-units')
             .label(() => t.append('address_validation.panel_title'))

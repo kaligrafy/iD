@@ -106,6 +106,27 @@ describe('ui/sections/address_sources', () => {
         expect(saved()).toEqual([]);
     });
 
+    it('has the decisions of another RQA address at the same point, apart from the ones of the door', async () => {
+        const other = fakeRqaPoint({ ids: ['rqa-2'], loc: DOOR, civic: '1250', address: fakeAddress('1250 Rue B', { sources: ['RQA'] }) });
+        await start({ content: { units: [fakeUnit({ ...EVERYWHERE, loc: DOOR, aligned: true })], rqaPoints: [fakeRqaPoint({ loc: DOOR }), other] } });
+        expect(texts('.registry-place h3')).toEqual(['12 Rue A', '1250 Rue B']);
+        const form = all('.registry-place form')[1];
+        form.querySelector('select')!.value = 'ignore_nonexistent';
+        form.querySelector('select')!.dispatchEvent(new Event('change'));
+        form.querySelector('button')!.click();
+        const decisions = () => map.socket.requests.filter(({ event }) => event === 'propertyRegistry.decide');
+        await vi.waitFor(() => expect(decisions()).toEqual([{
+            event: 'propertyRegistry.decide',
+            arg: { unitIds: [], rqaIds: ['rqa-2'], decision: 'ignore', text: 'Does not exist' }
+        }]));
+        expect(map.context.hasEntity('n1')).toBeDefined();
+    });
+
+    it('has no title for the only address of the door', async () => {
+        await start();
+        expect(texts('.registry-place h3')).toEqual([]);
+    });
+
     it.each([
         { description: 'the one around with its address', meters: 60, expected: ['Actions and notes'] },
         { description: 'not one too far to be the same', meters: 155, expected: [] }

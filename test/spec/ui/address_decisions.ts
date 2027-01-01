@@ -1,5 +1,6 @@
 import { decidedPlace } from '../../../modules/behavior/decisions';
 import type { RegistryTile, RegistryUnit, SavedDecisions } from '../../../modules/core/registry_types';
+import { t } from '../../../modules/core/localizer';
 import { behaviorErrorLine } from '../../../modules/behavior/error_line';
 import { geoExtent, geoSphericalDistance } from '../../../modules/geo';
 import { modeBrowse } from '../../../modules/modes';
@@ -211,6 +212,25 @@ describe('ui/address_decisions', () => {
         expect(map.context.hasEntity(id)).toBeUndefined();
         expect(stillInOsm()).toBeUndefined();
         expect(requests()).toEqual([]);
+    });
+
+    it('tells what is left to do for an address of the list of the sector, until it is done', async () => {
+        await start({ units: [], rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'] })] });
+        const { answer } = map.socket;
+        map.socket.answer = (event, arg) => (
+            event === 'propertyRegistry.addressesToProcess'
+                ? { status: 'ok', result: [{ unitId: null, rqaId: 'rqa-2', lon: FAKE_LOC[0], lat: FAKE_LOC[1], problem: 'to_validate' }] }
+                : answer(event, arg)
+        );
+        const left = () => all('.registry-to-process').map((node) => node.textContent);
+        expect(left()).toEqual([]);
+        await map.service.sector.follow(FAKE_LOC);
+        await map.service.toProcess.load(map.service.sector.current()!);
+        draw();
+        expect(left()).toEqual([t('address_validation.next_address_to_validate', { addresses: '12 Rue A' })]);
+        map.addNode(FAKE_LOC, { 'addr:housenumber': '12', 'addr:street': 'Rue A', 'addr:postcode': 'H7X 1A1' });
+        draw();
+        expect(left()).toEqual([]);
     });
 
     it('postpones an RQA point alone, then lists it', async () => {

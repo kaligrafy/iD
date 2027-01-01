@@ -7373,6 +7373,10 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 :is(.address-editor, .address-details) .registry-destroyed {
     border-color: #ff6b6b;
 }
+:is(.address-editor, .address-details) .registry-to-process {
+    margin-bottom: 5px;
+    font-weight: bold;
+}
 :is(.address-editor, .address-details) .registry-decisions li {
     display: flex;
     align-items: flex-start;
