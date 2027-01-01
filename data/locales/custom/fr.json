@@ -369,6 +369,7 @@
                     "no_postal_code": "Pas de code postal: ne plus le demander",
                     "ignore_nonexistent": "Ignorer (n’existe pas)",
                     "ignore_gone": "Ignorer (n’existe plus)",
+                    "ignore_no_place": "Ignorer (pas de porte ni de lieu précis)",
                     "ignore_other": "Ignorer (autre raison)"
                 },
                 "text": "Raison ou note",

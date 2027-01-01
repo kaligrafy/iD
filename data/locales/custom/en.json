@@ -369,6 +369,7 @@
                     "no_postal_code": "No postal code: do not ask for it",
                     "ignore_nonexistent": "Ignore (does not exist)",
                     "ignore_gone": "Ignore (no longer exists)",
+                    "ignore_no_place": "Ignore (no door nor precise place)",
                     "ignore_other": "Ignore (other reason)"
                 },
                 "text": "Reason or note, in French",

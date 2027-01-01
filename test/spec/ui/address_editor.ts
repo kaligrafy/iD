@@ -144,7 +144,7 @@ describe('ui/address_editor', () => {
             'Postponed: Demolished. The address is to validate again once its source changes, or after a year.',
             'Reported to the RQA: Wrong point'
         ]);
-        expect(texts('.registry-decisions option')).toHaveLength(11);
+        expect(texts('.registry-decisions option')).toHaveLength(12);
     });
 
     it('shows the former number of a new lot, which the RQA can still have', async () => {
@@ -167,7 +167,7 @@ describe('ui/address_editor', () => {
         editor.error(api.service.getError('rqa-1')!);
         expect(titles()).toEqual([['RQA address'], ['14 Rue ARQA'], []]);
         expect(rows('.registry-lot')).toEqual([['Lot', '1']]);
-        expect(texts('.registry-decisions option')).toHaveLength(9);
+        expect(texts('.registry-decisions option')).toHaveLength(10);
         editor.error(api.service.getError('unit-1')!);
         expect(titles()).toEqual(ofUnits);
     });

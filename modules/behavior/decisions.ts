@@ -16,8 +16,9 @@ import { removeFromOsm } from './removed_address';
 /** Decisions taken by hand on the addresses of a door (fork): the API saves them with the ones of the address validation
  * page. The texts of iD have their names. */
 
-/** Choices ignoring an address for a known reason, which is their text at first: it never existed, or it no longer exists */
-export const IGNORE_REASONS = ['ignore_nonexistent', 'ignore_gone'] as const;
+/** Choices ignoring an address for a known reason, which is their text at first: it never existed, it no longer exists, or it
+ * has neither a door nor a precise place */
+export const IGNORE_REASONS = ['ignore_nonexistent', 'ignore_gone', 'ignore_no_place'] as const;
 
 /**
  * Texts that iD writes itself in the decisions. They are always in French, whatever the language of iD, so they are neither in the
@@ -27,6 +28,7 @@ export const IGNORE_REASONS = ['ignore_nonexistent', 'ignore_gone'] as const;
 export const SAVED_TEXTS = {
     ignore_nonexistent: 'N\'existe pas',
     ignore_gone: 'N\'existe plus',
+    ignore_no_place: 'Pas de porte ni de lieu précis',
     probably_demolished: 'Bâtiment probablement démoli'
 } as const;
 
