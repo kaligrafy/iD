@@ -1,5 +1,5 @@
 import { approximablePoint, setMaxError } from '../behavior/approximate_points';
-import { decisionChoices, isIgnoreChoice, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
+import { decisionChoices, IGNORE_REASONS, isIgnoreChoice, SAVED_TEXTS, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
 import { leftToDo } from '../behavior/next_address';
 import { elementsStillInOsm, postponedPart, removeFromOsm } from '../behavior/removed_address';
@@ -21,9 +21,10 @@ interface ListedDecision {
     isToValidate?: boolean;
 }
 
-/** Text given at first by a choice, to complete or change */
+/** Text given at first by a choice, in French, to complete or change */
 function defaultText(choice: string): string {
-    return choice === 'ignore_nonexistent' || choice === 'ignore_gone' ? t(`address_validation.decisions.default_texts.${choice}`) : '';
+    const reason = IGNORE_REASONS.find((other) => other === choice);
+    return reason ? SAVED_TEXTS[reason] : '';
 }
 
 /** Choice of the menu and its text */
@@ -40,10 +41,10 @@ const BY_IMPORTANCE: ListedDecision['decision'][] = [
 /** Choice and text which gave a saved decision */
 function choiceOf({ decision, text }: ListedDecision, choices: DecisionChoice[]): FilledChoice {
     if (decision === 'ignore') {
-        const choice = (['ignore_nonexistent', 'ignore_gone'] as const).find((reason) => text.startsWith(defaultText(reason)));
+        const choice = IGNORE_REASONS.find((reason) => text.startsWith(defaultText(reason)));
         return { choice: choice ?? 'ignore_other', text };
     }
-    const demolished = t('address_validation.postpone.probably_demolished.title');
+    const demolished = SAVED_TEXTS.probably_demolished;
     if (decision === 'postpone' && text.startsWith(demolished) && choices.includes('probably_demolished')) {
         return { choice: 'probably_demolished', text: text.slice(demolished.length).replace(/^: /, '') };
     }

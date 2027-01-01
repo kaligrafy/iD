@@ -346,9 +346,6 @@
                 "create_description": "Créer l’adresse OSM {address} avec ce tag entrance."
             },
             "postpone": {
-                "probably_demolished": {
-                    "title": "Bâtiment probablement démoli"
-                },
                 "postponed": "Reportée",
                 "to_validate": "À revalider",
                 "still_in_osm": "Cette adresse reportée est encore dans OSM.",
@@ -382,10 +379,6 @@
                     "report_mamh": "Signalée au MAMH",
                     "no_postal_code": "Pas de code postal",
                     "ignore": "Ignorée"
-                },
-                "default_texts": {
-                    "ignore_nonexistent": "N’existe pas",
-                    "ignore_gone": "N’existe plus"
                 },
                 "removed": "L’adresse est retirée d’OSM: annuler la dernière modification pour la remettre.",
                 "removed_annotation": "Retrait d’une adresse ignorée ou reportée.",
