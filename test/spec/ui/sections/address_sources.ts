@@ -116,6 +116,30 @@ describe('ui/sections/address_sources', () => {
         expect(titles()).toEqual(expected);
     });
 
+    it('makes the point of an OSM address without unit approximate, in its tag, then exact', async () => {
+        await start({ content: { units: [], rqaPoints: [fakeRqaPoint({ loc: metersFrom(DOOR, 60, 0) })] } });
+        await vi.waitFor(() => expect(map.service.getError('rqa-1')).toBeDefined());
+        panel.html('');
+        const editor = uiEntityEditor(map.context) as any;
+        editor.state('select').entityIDs(['n1'])(panel);
+        const form = all('.registry-decisions form')[0] as HTMLFormElement;
+        const accuracy = () => map.context.entity('n1').tags['accuracy:meters'];
+
+        form.querySelector('select')!.value = 'approximate';
+        form.querySelector('select')!.dispatchEvent(new Event('change'));
+        const input = form.querySelector('input')!;
+        expect(input.valueAsNumber).toBeGreaterThan(0);
+        input.value = '40';
+        input.dispatchEvent(new Event('input'));
+        form.querySelector('button')!.click();
+        expect(accuracy()).toBe('40');
+        await vi.waitFor(() => expect(texts('.registry-decisions li span')).toEqual(['Approximate point: at most 40 m from the right place']));
+        all('.registry-decisions li button')[0].click();
+        expect(accuracy()).toBeUndefined();
+        map.context.undo();
+        expect(accuracy()).toBe('40');
+    });
+
     it('is at the end of the panel of iD', async () => {
         await start();
         panel.html('');

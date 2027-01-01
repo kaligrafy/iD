@@ -32,8 +32,9 @@ export interface LinkedPlace {
     door?: osmNode;
 }
 
-/** What a decision by hand is taken on: units at the same place and RQA points */
-export type DecidedPlace = Pick<LinkedPlace, 'units' | 'rqaPoints'>;
+/** What a decision by hand is taken on: units at the same place and RQA points, with their OSM address when there is no
+ * unit, e.g. for a station the property registry does not have */
+export type DecidedPlace = Pick<LinkedPlace, 'units' | 'rqaPoints' | 'door'>;
 
 /** Units to place with a click in a lot, or why none is: the lots or the units there are not loaded yet, the click is
  * in no lot, the lot has no unit, or its units are not all at the same place */

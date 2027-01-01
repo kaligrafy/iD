@@ -1,4 +1,4 @@
-import { setMaxError } from '../behavior/approximate_points';
+import { approximablePoint, setMaxError } from '../behavior/approximate_points';
 import { decisionChoices, isIgnoreChoice, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
 import { t } from '../core/localizer';
@@ -29,7 +29,8 @@ function listedDecisions(place: DecidedPlace): ListedDecision[] {
         text: decision.reason ?? '',
         label: t(`address_validation.postpone.panel.${decision.revalidate ? 'to_validate' : 'postponed'}`, { decision: postponedText(decision) })
     }));
-    const approximate = place.units.filter((unit) => unit.approximate && unit.maxErrorM !== undefined).map(({ maxErrorM }) => ({
+    const points = place.units.length ? place.units : [approximablePoint(place) ?? []].flat();
+    const approximate = points.filter((point) => point.approximate && point.maxErrorM !== undefined).map(({ maxErrorM }) => ({
         decision: 'approximate' as const,
         text: '',
         label: maxErrorM
@@ -86,7 +87,7 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         .order();
     items.select('span').text(({ label }: ListedDecision) => label);
     items.select('button').on('click', (_: Event, { decision }: ListedDecision) => {
-        if (decision === 'approximate') setMaxError(context, place.units, null);
+        if (decision === 'approximate') setMaxError(context, place, null);
         else undoDecision(context, place, decision);
     });
 
@@ -116,7 +117,7 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
 
     /** Propose a distance, until another one is given, and draw it from the point */
     function showDistance() {
-        const [{ loc, maxErrorM }] = place.units;
+        const { loc, maxErrorM } = approximablePoint(place)!;
         const lot = services.addressValidation.propertyAt(loc);
         const corner = lot && farthestCorner(lot, loc);
         const isGiven = 'given' in distanceInput!.dataset;
@@ -128,12 +129,12 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
     }
 
     const drawLine = (end: Vec2) => {
-        showErrorLine(context, { form: formNode!, start: place.units[0].loc, end, onDrag, onCancel: clear });
+        showErrorLine(context, { form: formNode!, start: approximablePoint(place)!.loc, end, onDrag, onCancel: clear });
     };
 
     function onDrag(loc: Vec2) {
         distanceInput!.dataset.given = '';
-        distanceInput!.value = String(errorBetween(place.units[0].loc, loc));
+        distanceInput!.value = String(errorBetween(approximablePoint(place)!.loc, loc));
         drawLine(loc);
     }
 
@@ -166,7 +167,7 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         if (isApproximate()) {
             const meters = distanceInput!.valueAsNumber;
             clear();
-            setMaxError(context, place.units, meters);
+            setMaxError(context, place, meters);
             return;
         }
         button.disabled = true;

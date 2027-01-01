@@ -36,9 +36,9 @@ describe('behavior/approximate_points', () => {
 
     it('marks the units and their OSM address as approximate, then as exact, each in a step to undo', async () => {
         await start();
-        setMaxError(map.context, units(), 42);
+        setMaxError(map.context, { units: units() }, 42);
         expect([state(), accuracy()]).toEqual([within(42), '42']);
-        setMaxError(map.context, units(), null);
+        setMaxError(map.context, { units: units() }, null);
         expect([state(), accuracy()]).toEqual([{ ...EXACT, aligned: true }, undefined]);
         map.context.undo();
         expect([state(), accuracy()]).toEqual([within(42), '42']);
@@ -50,7 +50,7 @@ describe('behavior/approximate_points', () => {
 
     it('saves the distance', async () => {
         await start();
-        setMaxError(map.context, units(), 42);
+        setMaxError(map.context, { units: units() }, 42);
         map.socket.requests = [];
         map.service.save();
         await vi.waitFor(() => expect(map.socket.requests).toMatchObject([{
@@ -64,7 +64,7 @@ describe('behavior/approximate_points', () => {
         { description: 'the OSM address of separated units', unit: { separated: true } }
     ])('does not change the tags of $description', async ({ unit }) => {
         await start(unit);
-        setMaxError(map.context, units(), 42);
+        setMaxError(map.context, { units: units() }, 42);
         expect([state(), accuracy()]).toEqual([within(42), undefined]);
     });
 
@@ -74,7 +74,7 @@ describe('behavior/approximate_points', () => {
         { description: 'nothing', value: undefined, expected: { ...EXACT, aligned: true } }
     ])('follows the tag with $description, undone with it', async ({ value, expected }) => {
         await start();
-        setMaxError(map.context, units(), 42);
+        setMaxError(map.context, { units: units() }, 42);
         typeTag(value);
         expect(state()).toEqual(expected);
         map.context.undo();

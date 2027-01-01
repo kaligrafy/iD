@@ -5,8 +5,9 @@ import type { coreDifference } from '../core/difference';
 import { t } from '../core/localizer';
 import { accuracyTags, ACCURACY_TAG, approximationOf, type Approximation } from '../core/registry_approximation';
 import { isSamePoint } from '../core/registry_doors';
-import { positionOf, type PlacedUnit } from '../core/registry_lots';
+import { positionOf, type DecidedPlace, type PlacedUnit } from '../core/registry_lots';
 import type { LinkedMoves } from '../core/registry_moves';
+import type { Vec2 } from '../geo/vector';
 import type { osmNode } from '../osm';
 import { addToMoves, areMovesPerformed, performMoves } from './address_points';
 import { isAddressDoor, placeDoor, placesOfDoor } from './registry_links';
@@ -18,6 +19,13 @@ export const canBeApproximate = (units: PlacedUnit[]): boolean => (
     units.length > 0 && units.every(({ maxErrorM }) => maxErrorM !== undefined)
 );
 
+/** Point of a place which can be approximate, with its approximation now: the one of its units, or else of its OSM address.
+ * Undefined when it has neither, and when its units cannot be approximate. */
+export function approximablePoint({ units, door }: DecidedPlace): (Approximation & { loc: Vec2 }) | undefined {
+    if (units.length) return canBeApproximate(units) ? units[0] : undefined;
+    return door && { loc: door.loc, ...approximationOf(door.tags) };
+}
+
 /** Moves giving this approximation to units, which are then on their door, or as near as it can be known */
 const approximationMoves = (units: PlacedUnit[], approximation: Approximation): LinkedMoves => ({
     units: units.map((unit) => ({
@@ -28,20 +36,28 @@ const approximationMoves = (units: PlacedUnit[], approximation: Approximation): 
     rqaPoints: []
 });
 
+/** Tags of a door with this approximation instead of its own */
+const withAccuracy = (tags: Tags, approximation: Approximation): Tags => ({ ...omit(tags, [ACCURACY_TAG]), ...accuracyTags([approximation]) });
+
 /**
- * Tell that the point of units at the same place is approximate, or no longer, as one step of the edits of iD, with the
- * tag of their OSM address when they are on it.
+ * Tell that the point of a place is approximate, or no longer, as one step of the edits of iD: for units, with the tag of
+ * their OSM address when they are on it, and without unit, in this tag only.
  * @param maxErrorM Largest distance to the right point, in metres, null when the point is not approximate
  */
-export function setMaxError(context: iD.Context, units: PlacedUnit[], maxErrorM: number | null) {
+export function setMaxError(context: iD.Context, { units, door: osmAddress }: Pick<DecidedPlace, 'units' | 'door'>, maxErrorM: number | null) {
     const approximation = { approximate: maxErrorM !== null, maxErrorM };
+    const annotation = t(`address_validation.approximate.annotation.${approximation.approximate ? 'set' : 'unset'}`);
+    if (!units.length) {
+        if (osmAddress) context.perform(actionChangeTags(osmAddress.id, withAccuracy(osmAddress.tags, approximation)), annotation);
+        return;
+    }
     const door = placeDoor(context, units);
     const isOnAddress = door && isSamePoint(door.loc, units[0].loc) && isAddressDoor(context, door);
-    const tags = { ...omit(door?.tags ?? {}, [ACCURACY_TAG]), ...accuracyTags([approximation]) };
+    const tags = withAccuracy(door?.tags ?? {}, approximation);
     const isTagged = !isOnAddress || door.tags[ACCURACY_TAG] === tags[ACCURACY_TAG];
     performMoves(context, approximationMoves(units, approximation), {
         action: isTagged ? undefined : actionChangeTags(door.id, tags),
-        annotation: t(`address_validation.approximate.annotation.${approximation.approximate ? 'set' : 'unset'}`)
+        annotation
     });
 }
 

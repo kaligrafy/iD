@@ -8,10 +8,10 @@ import type { OsmEntity } from '../osm';
 import { services } from '../services';
 import { areUnitsShown, showMessage } from './address_points';
 import { isAmong, MAX_DISTANCE_M } from './address_sources';
-import { canBeApproximate } from './approximate_points';
+import { approximablePoint } from './approximate_points';
 import { addressesOfDoor } from './door_addresses';
 import { removeFromOsm } from './ignored_address';
-import { isDoorNode } from './registry_links';
+import { isAddressDoor } from './registry_links';
 
 /** Decisions taken by hand on the addresses of a door (fork): the API saves them with the ones of the address validation
  * page. The texts of iD have their names. */
@@ -43,28 +43,32 @@ export function decidedPlace(units: PlacedUnit[], rqaPoints: PlacedRqaPoint[]): 
 }
 
 /** What the decisions of an OSM door are taken on: see `decidedPlace`, or else, without anything at this door, the RQA
- * points with its address around, e.g. a station far from the point of the RQA */
+ * points with its address around, e.g. a station far from the point of the RQA. Without unit, the point of this OSM
+ * address can be approximate. */
 export function decidedPlaceOfDoor(context: iD.Context, node: OsmEntity): DecidedPlace {
     const { units, rqaPoints } = addressesOfDoor(context, node);
-    if (units.length || rqaPoints.length || !areUnitsShown(context) || !isDoorNode(context, node)) return decidedPlace(units, rqaPoints);
+    if (units.length || !areUnitsShown(context) || !isAddressDoor(context, node)) return decidedPlace(units, rqaPoints);
+    if (rqaPoints.length) return { units, rqaPoints, door: node };
     const around = services.addressValidation.rqaPoints(new geoExtent(node.loc).padByMeters(MAX_DISTANCE_M));
     return {
         units,
         rqaPoints: around.filter(({ loc, address }) => (
             isAmong(node.tags, [address]) && geoSphericalDistance(loc, node.loc) <= MAX_DISTANCE_M
-        ))
+        )),
+        door: node
     };
 }
 
 /** Choices in the panel for a place */
-export function decisionChoices({ units, rqaPoints }: DecidedPlace): DecisionChoice[] {
+export function decisionChoices(place: DecidedPlace): DecisionChoice[] {
+    const { units, rqaPoints } = place;
     const withNumber = units.flatMap(({ addresses }) => addresses).filter(({ civics }) => civics.length);
     if (!withNumber.length && !rqaPoints.length) return [];
     // Not known on a street which is not a combined one
     const isMissing = withNumber.every(({ street, sources }) => street && !sources.includes('RQA'));
     return [
         'note',
-        ...(canBeApproximate(units) ? ['approximate'] as const : []),
+        ...(approximablePoint(place) ? ['approximate'] as const : []),
         'postpone',
         ...(withNumber.length ? ['probably_demolished'] as const : []),
         ...(rqaPoints.length ? ['report'] as const : isMissing ? ['report_missing'] as const : []),
