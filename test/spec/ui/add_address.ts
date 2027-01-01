@@ -1,4 +1,6 @@
 import { addressMap } from '../../address_map';
+import { addressChoices, separateAddresses } from '../../../modules/behavior/address_groups';
+import { t } from '../../../modules/core/localizer';
 import { modeSelect } from '../../../modules/modes/select';
 import type { DgeqDetails, RegistryUnit } from '../../../modules/core/registry_types';
 import { isSamePoint } from '../../../modules/core/registry_doors';
@@ -107,6 +109,20 @@ describe('ui/add_address', () => {
         type(typed);
         await answerDgeq(dgeq);
         expect(input().value).toBe(expected);
+    });
+
+    it('adds the two ends of a range on one node, which can then be separated', async () => {
+        await start({ civic: null, addresses: [fakeAddress('12 - 12A Rue A', { street: 'Rue A', civics: ['12', '12A'], sources: ['PR', 'DGEQ'] })] });
+        expect(map.service.addressDetails).toHaveBeenCalledExactlyOnceWith(['unit-1'], [], ['12', '12A']);
+        const text = form()!.querySelector('p')!.textContent;
+        expect(text).toContain('12, 12A Rue A');
+        expect(text).toContain(t('address_validation.add_address.range'));
+        await answerDgeq(['H7X1A1', 'H7X1A1'].map((postalCode) => fakeDgeqDetails({ postalCode })));
+        submit();
+        const [node] = created();
+        expect(node.tags).toEqual({ ...TAGS, 'addr:housenumber': '12;12A' });
+        separateAddresses(map.context, addressChoices(map.context, [node])!);
+        expect(created().map(({ tags }) => tags['addr:housenumber']).sort()).toEqual(['12', '12A']);
     });
 
     it('is not shown for an address the RQA has', async () => {
