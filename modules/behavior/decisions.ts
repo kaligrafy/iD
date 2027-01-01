@@ -38,7 +38,7 @@ const IGNORE_CHOICES = [...IGNORE_REASONS, 'ignore_other'] as const;
 /** Choices in the panel. `report_missing`: report to the RQA of an address it does not have. `approximate` is not a decision
  * of the API: it is saved with the points (see `setMaxError`). */
 export type DecisionChoice =
-    | 'note' | 'approximate' | 'postpone' | 'probably_demolished' | 'report' | 'report_missing' | 'report_mamh' | 'no_postal_code'
+    | 'note' | 'approximate' | 'postpone' | 'probably_demolished' | 'report' | 'report_missing' | 'report_mamh' | 'no_postal_code' | 'confirm_osm_place'
     | typeof IGNORE_CHOICES[number];
 
 /** Whether a choice ignores the address */
@@ -90,6 +90,7 @@ export function decisionChoices(place: DecidedPlace): DecisionChoice[] {
         ...(rqaPoints.length ? ['report'] as const : isMissing ? ['report_missing'] as const : []),
         'report_mamh',
         ...(rqaPoints.length ? ['no_postal_code'] as const : []),
+        'confirm_osm_place',
         ...IGNORE_CHOICES
     ];
 }
@@ -98,6 +99,11 @@ export function decisionChoices(place: DecidedPlace): DecisionChoice[] {
 export function savedRemarks({ units, rqaPoints }: DecidedPlace): Remark[] {
     return uniqWith([...units, ...rqaPoints].flatMap(({ remarks }) => remarks ?? []), isEqual);
 }
+
+/** Whether the OSM nodes of the addresses of a place are at the right place, decided by hand */
+export const isOsmPlaceConfirmed = (place: DecidedPlace): boolean => (
+    savedRemarks(place).some(({ kind }) => kind === 'confirm_osm_place')
+);
 
 /** Wait for the answer to a decision, with a message when it is an error
  * @returns Whether the decision is saved */

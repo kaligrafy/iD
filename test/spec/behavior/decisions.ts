@@ -135,7 +135,8 @@ describe('behavior/decisions', () => {
         { choice: 'note', isRemoved: false },
         { choice: 'report', isRemoved: false },
         { choice: 'report_mamh', isRemoved: false },
-        { choice: 'no_postal_code', isRemoved: false }
+        { choice: 'no_postal_code', isRemoved: false },
+        { choice: 'confirm_osm_place', isRemoved: false }
     ])('$choice removes the address from OSM: $isRemoved', async ({ choice, isRemoved }) => {
         await start();
         const { id } = map.addNode(DOOR, TAGS);

@@ -1,11 +1,12 @@
 import { union } from 'es-toolkit';
 
 import { areUnitsShown } from '../behavior/address_points';
+import { decidedPlace, decidedPlaceOfDoor } from '../behavior/decisions';
 import { addressesOfDoor } from '../behavior/door_addresses';
 import { isDoorNode } from '../behavior/registry_links';
 import { areSeveralSelected } from '../behavior/selected_units';
 import { warnedLoc, warningsAbout, warningsLeft } from '../behavior/registry_warnings';
-import type { PlacedUnit } from '../core/registry_lots';
+import type { DecidedPlace, PlacedUnit } from '../core/registry_lots';
 import type { Warning } from '../core/registry_types';
 import { geoVecLength, type Vec2 } from '../geo/vector';
 import type { osmNode } from '../osm';
@@ -13,6 +14,7 @@ import { services } from '../services';
 import { operationAcceptLot } from './accept_lot';
 import { operationsAddressGroups, operationsSelectedAddresses } from './address_groups';
 import { operationCompleteAddress } from './complete_address';
+import { operationConfirmOsmPlace } from './confirm_osm_place';
 import { operationsEntrance } from './entrance';
 import { operationsStreetLevel } from './street_level';
 
@@ -29,7 +31,13 @@ function warningsAt(context: iD.Context, point: Vec2): Warning[] {
 
 /** What a right click is about on an address: registry units or an OSM door, which it selects, or one to check. Undefined
  * elsewhere. */
-function addressAt(context: iD.Context, point: Vec2): { door?: osmNode; units: PlacedUnit[]; warnings: Warning[] } | undefined {
+function addressAt(context: iD.Context, point: Vec2): {
+    door?: osmNode;
+    units: PlacedUnit[];
+    warnings: Warning[];
+    /** What its decisions are on, as in its panel */
+    decided?: DecidedPlace;
+} | undefined {
     const [id, ...others] = context.selectedIDs();
     const entity = others.length ? undefined : context.hasEntity(id);
     const door = entity && isDoorNode(context, entity) ? entity : undefined;
@@ -39,12 +47,14 @@ function addressAt(context: iD.Context, point: Vec2): { door?: osmNode; units: P
     if (!door && !item && !here.length) return undefined;
     if (!isShown) return { units: [], warnings: [] };
     const units = item?.units ?? (door ? addressesOfDoor(context, door).units : []);
-    return { door, units, warnings: union(warningsAbout(context, units, door), here) };
+    const decided = door ? decidedPlaceOfDoor(context, door)
+        : item && decidedPlace(units, item.rqaPoint ? [item.rqaPoint] : services.addressValidation.rqaPointsOf(units));
+    return { door, units, decided, warnings: union(warningsAbout(context, units, door), here) };
 }
 
 /**
  * Operations of the edit menu (fork), before the ones of the mode: the street-level imageries, or on an address, only
- * accepting its lot when it is to check, adding its missing tags, creating, separating or grouping its OSM addresses, and
+ * accepting its lot when it is to check, confirming its place in OSM when it is to correct there, adding its missing tags, creating, separating or grouping its OSM addresses, and
  * giving it a value of `entrance`. The addresses of several selected places are created or
  * grouped at once.
  * @param context The iD application context
@@ -58,6 +68,7 @@ export function editMenuOperations(context: iD.Context, point: Vec2): any[] {
     const first = address
         ? [
             operationAcceptLot(context, address.warnings),
+            ...(address.decided ? [operationConfirmOsmPlace(context, address.decided)] : []),
             ...(address.door ? [operationCompleteAddress(context, address.door)] : []),
             ...operationsAddressGroups(context, address.door, address.units),
             ...operationsEntrance(context, address.door, address.units)

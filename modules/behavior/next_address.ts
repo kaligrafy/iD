@@ -4,13 +4,15 @@ import { t } from '../core/localizer';
 import type { DecidedPlace, PlacedRqaPoint } from '../core/registry_lots';
 import { isSetAside } from '../core/registry_postponed';
 import type { AddressToProcess, RegistryAddress, Sector } from '../core/registry_types';
-import { geoExtent } from '../geo';
+import { geoExtent, geoSphericalDistance } from '../geo';
 import type { Vec2 } from '../geo/vector';
+import { modeBrowse } from '../modes/browse';
+import { modeSelect } from '../modes/select';
 import { services } from '../services';
 import { utilDisplayLabel } from '../util/utilDisplayLabel';
-import { goToItem, isAligning, savePoints, showMessage, whenSectorLoaded } from './address_points';
+import { centerOn, goToItem, isAligning, savePoints, showMessage, whenSectorLoaded } from './address_points';
 import { addressSourcesAround, hasOneOf, MAX_DISTANCE_M, poisWith } from './address_sources';
-import { decidedPlace, savedRemarks } from './decisions';
+import { decidedPlace, isOsmPlaceConfirmed, savedRemarks } from './decisions';
 import { addressesToComplete } from './incomplete_address';
 import { rqaAddressesOf } from './missing_address';
 import { doorAt, doorsIn, placeDoor } from './registry_links';
@@ -48,13 +50,22 @@ function rqaPointOf({ rqaId, lon, lat }: AddressToProcess): PlacedRqaPoint | und
         ?? rqaPoints(new geoExtent([lon, lat]).padByMeters(1)).find(({ ids }) => ids.includes(rqaId));
 }
 
+/** Whether the OSM node of an address to complete is far from the point of its unit: its place was confirmed by hand */
+const isFarFrom = ({ problem, lon, lat }: AddressToProcess, loc: Vec2) => (
+    problem === 'to_complete' && geoSphericalDistance([lon, lat], loc) > MAX_DISTANCE_M
+);
+
+/** Remarks which settle neither an address missing in OSM nor one to complete */
+const PARTIAL_REMARKS = ['no_postal_code', 'confirm_osm_place'];
+
 /** Where an address to process is, undefined before its place is loaded */
 function placeOf(address: AddressToProcess) {
     const { unitId } = address;
     const units = (unitId && services.addressValidation.getError(unitId)?.units) || [];
     const point = units.length ? undefined : rqaPointOf(address);
-    const loc = (point ?? units[0])?.loc;
-    if (!loc) return undefined;
+    const itsLoc = (point ?? units[0])?.loc;
+    if (!itsLoc) return undefined;
+    const loc: Vec2 = isFarFrom(address, itsLoc) ? [address.lon, address.lat] : itsLoc;
     return { units, point, loc, addresses: point ? [point.address] : units.flatMap((unit) => unit.addresses) };
 }
 
@@ -84,10 +95,19 @@ function doorOfPlace(context: iD.Context, { units, loc }: Place) {
     return units.length ? placeDoor(context, units) : doorAt(context, loc);
 }
 
+/** Whether the OSM nodes of a place are where they must be: a single one, on its door, or anywhere once confirmed by hand */
+function areNodesInPlace(context: iD.Context, place: Place): boolean {
+    const { units, point } = place;
+    const rqaPoints = point ? [point] : services.addressValidation.rqaPointsOf(units);
+    if (isOsmPlaceConfirmed(decidedPlace(units, rqaPoints))) return true;
+    const [node, ...others] = doorsWithAddress(context, place);
+    return node !== undefined && !others.length && node.id === doorOfPlace(context, place)?.id;
+}
+
 /** Whether nothing is left to do for an address since the API made its list: with the decisions taken and the OSM data as
  * edited in iD. Undefined when it is not known, before its place or the OSM data there is loaded.
  * An address to validate is settled once it is in OSM with its tags, even if the web interface still has it to validate. One to
- * correct is settled once it is only in OSM on the door of its place. */
+ * correct is settled once it is only in OSM on the door of its place, or once its place is confirmed. */
 function isSettled(context: iD.Context, address: AddressToProcess): boolean | undefined {
     const { problem } = address;
     const place = placeOf(address);
@@ -100,17 +120,14 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean | un
     }
     if (units.some(isSetAside) || (point && isSetAside(point))) return true;
     const points = point ? [point] : services.addressValidation.rqaPointsOf(units);
-    // An address without postal code is still to add or to complete
-    const remarks = savedRemarks(decidedPlace(units, points)).filter(({ kind }) => kind !== 'no_postal_code');
+    const remarks = savedRemarks(decidedPlace(units, points)).filter(({ kind }) => !PARTIAL_REMARKS.includes(kind));
     if (remarks.some(({ kind }) => kind !== 'note' || problem === 'not_in_osm')) return true;
 
     if (!isOsmKnown) return undefined;
     const nodes = doorsWithAddress(context, place);
     const isComplete = !addressesToComplete(nodes).length;
     if (problem === 'to_complete') return nodes.length > 0 && isComplete;
-    if (problem === 'to_correct_in_osm') {
-        return nodes.length === 1 && nodes[0].id === doorOfPlace(context, place)?.id && isComplete;
-    }
+    if (problem === 'to_correct_in_osm') return isComplete && areNodesInPlace(context, place);
     return addresses.length > 0 && !missingInOsm(context, place).length && (problem !== 'to_validate' || isComplete);
 }
 
@@ -123,15 +140,14 @@ async function whenKnown(context: iD.Context, address: AddressToProcess): Promis
 }
 
 /** What is to do for an address to correct in OSM: to add it on its door when only a point of interest has it, and to
- * complete it when it is only on its door */
+ * complete it when it is only on its door, or when its place is confirmed */
 function correctionOf(context: iD.Context, place: Place, addresses: string): string {
-    const [node, ...others] = doorsWithAddress(context, place);
-    const [poi] = node ? [] : poisWith(context, new geoExtent(place.loc), place.addresses);
+    const isMissing = !doorsWithAddress(context, place).length;
+    const [poi] = isMissing ? poisWith(context, new geoExtent(place.loc), place.addresses) : [];
     if (poi) {
         return t('address_validation.next_address_only_on_poi', { addresses, poi: utilDisplayLabel(poi, context.graph()) });
     }
-    const isOnDoor = node && !others.length && node.id === doorOfPlace(context, place)?.id;
-    return t(`address_validation.next_address_${isOnDoor ? 'to_complete' : 'to_correct_in_osm'}`, { addresses });
+    return t(`address_validation.next_address_${areNodesInPlace(context, place) ? 'to_complete' : 'to_correct_in_osm'}`, { addresses });
 }
 
 /** What is to do for an address */
@@ -146,15 +162,26 @@ function reasonOf(context: iD.Context, address: AddressToProcess): string {
         : t(`address_validation.next_address_${address.problem}`, { addresses: text });
 }
 
-/** What is left to do for the addresses of a place in the list of the sector, once its data is loaded: each reason once */
-export function leftToDo(context: iD.Context, { units, rqaPoints }: DecidedPlace): string[] {
+/** Addresses of a place in the list of the sector which are not settled, once its data is loaded */
+function leftOf(context: iD.Context, { units, rqaPoints }: DecidedPlace): AddressToProcess[] {
     const { sector, toProcess } = services.addressValidation;
     const current = sector.current();
     const ids = new Set([...units.map(({ id }) => id), ...rqaPoints.flatMap((point) => point.ids)]);
     const listed = (current && toProcess.list(current)) ?? [];
-    return uniq(listed
-        .filter((address) => ids.has((address.unitId ?? address.rqaId)!) && isSettled(context, address) === false)
-        .map((address) => reasonOf(context, address)));
+    return listed.filter((address) => ids.has((address.unitId ?? address.rqaId)!) && isSettled(context, address) === false);
+}
+
+/** What is left to do for the addresses of a place in the list of the sector, once its data is loaded: each reason once */
+export function leftToDo(context: iD.Context, place: DecidedPlace): string[] {
+    return uniq(leftOf(context, place).map((address) => reasonOf(context, address)));
+}
+
+/** Whether the OSM nodes of the addresses of a place are to correct, unless their place is confirmed (see
+ * `DoorDecision`) */
+export function isOsmPlaceToConfirm(context: iD.Context, place: DecidedPlace): boolean {
+    return leftOf(context, place).some((address) => (
+        address.problem === 'to_correct_in_osm' && !areNodesInPlace(context, placeOf(address)!)
+    ));
 }
 
 /** What is left to do in a sector, from the place after the last one reached to the north, then from the south again */
@@ -188,6 +215,15 @@ function firstLeft(context: iD.Context, candidates: Candidate[], count: number):
 function tellNone(context: iD.Context, { name: sector }: Sector, isComplete: boolean) {
     const key = !isComplete ? 'next_address_loading' : warningsLeft(context) ? 'next_address_done' : 'checks_loading';
     showMessage(context, t(`address_validation.${key}`, { sector }));
+}
+
+/** Center the map on an address whose unit is far, and select its OSM node */
+function goToNode(context: iD.Context, address: AddressToProcess) {
+    const place = placeOf(address);
+    const [node] = place ? doorsWithAddress(context, place) : [];
+    context.enter(modeBrowse(context) as any);
+    centerOn(context, [address.lon, address.lat]);
+    if (node) context.enter(modeSelect(context, [node.id]));
 }
 
 /**
@@ -229,7 +265,9 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
         const { address } = next;
         // By its first id, the one it is selected with
         const id = (address && !address.unitId && rqaPointOf(address)?.id) || next.id;
-        goToItem(context, (address && (service.unitLoc(id) ?? service.rqaLoc(id))) ?? next.loc, id);
+        const itsLoc = address && (service.unitLoc(id) ?? service.rqaLoc(id));
+        if (itsLoc && isFarFrom(address, itsLoc)) goToNode(context, address);
+        else goToItem(context, itsLoc ?? next.loc, id);
     }
     if (isToLoad && error) showMessage(context, t('address_validation.load_failed', { error: error.message }));
     else if (isToLoad || !next) tellNone(context, sector, !toProcess.isLoading(sector));
