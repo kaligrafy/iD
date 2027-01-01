@@ -37,8 +37,10 @@ interface Candidate {
     address?: AddressToProcess;
 }
 
-/** Last place reached, with its sector: another one starts from the south */
-const _lastByContext = new WeakMap<iD.Context, { sector: Sector; loc: Vec2 }>();
+/** What is not to go to again in a sector before all the rest: the places reached, by their location, and the addresses
+ * found settled, not looked at again at each call. Another sector starts from nothing. */
+type Passed = Set<string | AddressToProcess>;
+const _passedByContext = new WeakMap<iD.Context, { sector: Sector; passed: Passed }>();
 
 const fromSouth = ([lonA, latA]: Vec2, [lonB, latB]: Vec2) => latA - latB || lonA - lonB;
 
@@ -185,10 +187,10 @@ export function isOsmPlaceToConfirm(context: iD.Context, place: DecidedPlace): b
     ));
 }
 
-/** What is left to do in a sector, from the place after the last one reached to the north, then from the south again */
-function candidatesFrom(context: iD.Context, sector: Sector, last: Vec2 | undefined): Candidate[] {
+/** What is left to do in a sector, from south to north */
+function candidatesOf(context: iD.Context, sector: Sector): Candidate[] {
     const service = services.addressValidation;
-    const candidates: Candidate[] = [
+    return [
         ...service.sector.left(),
         ...(warningsLeft(context) ?? []).map((warning) => ({ id: warning.unitId, loc: warnedLoc(context, warning)! })),
         ...(service.toProcess.list(sector) ?? []).flatMap((address) => {
@@ -196,18 +198,19 @@ function candidatesFrom(context: iD.Context, sector: Sector, last: Vec2 | undefi
             return id ? [{ id, loc: [address.lon, address.lat] as Vec2, address }] : [];
         })
     ].sort((a, b) => fromSouth(a.loc, b.loc));
-    const start = last ? candidates.findIndex(({ loc }) => fromSouth(loc, last) > 0) : 0;
-    return start > 0 ? [...candidates.slice(start), ...candidates.slice(0, start)] : candidates;
 }
 
-/** The first of these candidates not settled, then one at each of the places after it, up to a number of places */
-function firstLeft(context: iD.Context, candidates: Candidate[], count: number): Candidate[] {
+/** The first of these candidates neither passed nor settled, then one at each of the places after it, up to a number of
+ * places. The settled ones are then passed. */
+function firstLeft(context: iD.Context, candidates: Candidate[], passed: Passed, count: number): Candidate[] {
     const found: Candidate[] = [];
     for (const candidate of candidates) {
         if (found.length === count) break;
         const { loc, address } = candidate;
+        if (passed.has(loc.join()) || (address && passed.has(address))) continue;
         if (found.length && !fromSouth(found.at(-1)!.loc, loc)) continue;
-        if (!address || !isSettled(context, address)) found.push(candidate);
+        if (address && isSettled(context, address)) passed.add(address);
+        else found.push(candidate);
     }
     return found;
 }
@@ -245,9 +248,16 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
     if (isToLoad) toProcess.load(sector);
     if (!service.warnings.list()) service.warnings.load(sector);
 
-    const last = _lastByContext.get(context);
-    const candidates = candidatesFrom(context, sector, last?.sector === sector ? last.loc : undefined);
-    const [next, ...upcoming] = firstLeft(context, candidates, 1 + PRELOADED_COUNT);
+    if (_passedByContext.get(context)?.sector !== sector) _passedByContext.set(context, { sector, passed: new Set() });
+    const { passed } = _passedByContext.get(context)!;
+    const candidates = candidatesOf(context, sector);
+    let places = firstLeft(context, candidates, passed, 1 + PRELOADED_COUNT);
+    if (!places.length && passed.size) {
+        // All were reached: the ones still to do are gone to again
+        passed.clear();
+        places = firstLeft(context, candidates, passed, 1 + PRELOADED_COUNT);
+    }
+    const [next, ...upcoming] = places;
     for (const place of [next, ...upcoming]) {
         if (!place) break;
         service.loadTilesAround(place.loc);
@@ -262,7 +272,7 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
         return;
     }
     if (next) {
-        _lastByContext.set(context, { sector, loc: next.loc });
+        passed.add(next.loc.join());
         const { address } = next;
         // By its first id, the one it is selected with
         const id = (address && !address.unitId && rqaPointOf(address)?.id) || next.id;
@@ -276,10 +286,10 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
 }
 
 /**
- * Save the pending points and, without waiting for it, go to the next address to process of the sector of the map, from
- * south to north, and select it (fork): a unit to align, a warning, an address missing in OSM and not reported, one without
- * some tags in OSM, a postponed one still in OSM, one to correct there, or one to validate. The last five are loaded by the
- * first call in a sector, which does not wait for them. A message tells what is to do for them.
+ * Save the pending points and, without waiting for it, go to the next address to process of the sector of the map, the
+ * southernmost one not reached yet, and select it (fork): a unit to align, a warning, an address missing in OSM and not
+ * reported, one without some tags in OSM, a postponed one still in OSM, one to correct there, or one to validate. The last
+ * five are loaded by the first call in a sector, which does not wait for them. A message tells what is to do for them.
  * @returns false when the gestures on the units do not apply
  */
 export function goToNextAddress(context: iD.Context): boolean {
