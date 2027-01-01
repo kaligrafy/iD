@@ -7,8 +7,9 @@ import type { AddressToProcess, RegistryAddress, Sector } from '../core/registry
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { services } from '../services';
+import { utilDisplayLabel } from '../util/utilDisplayLabel';
 import { goToItem, isAligning, savePoints, showMessage, whenSectorLoaded } from './address_points';
-import { addressSourcesAround, hasOneOf, MAX_DISTANCE_M } from './address_sources';
+import { addressSourcesAround, hasOneOf, MAX_DISTANCE_M, poisWith } from './address_sources';
 import { decidedPlace, savedRemarks } from './decisions';
 import { addressesToComplete } from './incomplete_address';
 import { rqaAddressesOf } from './missing_address';
@@ -73,6 +74,16 @@ function missingInOsm(context: iD.Context, { units, addresses, loc }: Place): st
     return uniq([...withNumber.filter((address) => !isInOsm(address)), ...ofRqa].map(({ text }) => text));
 }
 
+/** Doors around a place with one of its addresses */
+function doorsWithAddress(context: iD.Context, { loc, addresses }: Place) {
+    return doorsIn(context, new geoExtent(loc).padByMeters(MAX_DISTANCE_M)).filter(({ tags }) => hasOneOf(tags, addresses));
+}
+
+/** Door of a place */
+function doorOfPlace(context: iD.Context, { units, loc }: Place) {
+    return units.length ? placeDoor(context, units) : doorAt(context, loc);
+}
+
 /** Whether nothing is left to do for an address since the API made its list: with the decisions taken and the OSM data as
  * edited in iD. Undefined when it is not known, before its place or the OSM data there is loaded.
  * An address to validate is settled once it is in OSM with its tags, even if the web interface still has it to validate. One to
@@ -94,12 +105,11 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean | un
     if (remarks.some(({ kind }) => kind !== 'note' || problem === 'not_in_osm')) return true;
 
     if (!isOsmKnown) return undefined;
-    const nodes = doorsIn(context, new geoExtent(loc).padByMeters(MAX_DISTANCE_M)).filter(({ tags }) => hasOneOf(tags, addresses));
+    const nodes = doorsWithAddress(context, place);
     const isComplete = !addressesToComplete(nodes).length;
     if (problem === 'to_complete') return nodes.length > 0 && isComplete;
     if (problem === 'to_correct_in_osm') {
-        const door = units.length ? placeDoor(context, units) : doorAt(context, loc);
-        return nodes.length === 1 && nodes[0].id === door?.id && isComplete;
+        return nodes.length === 1 && nodes[0].id === doorOfPlace(context, place)?.id && isComplete;
     }
     return addresses.length > 0 && !missingInOsm(context, place).length && (problem !== 'to_validate' || isComplete);
 }
@@ -112,13 +122,28 @@ async function whenKnown(context: iD.Context, address: AddressToProcess): Promis
     }
 }
 
+/** What is to do for an address to correct in OSM: to add it on its door when only a point of interest has it, and to
+ * complete it when it is only on its door */
+function correctionOf(context: iD.Context, place: Place, addresses: string): string {
+    const [node, ...others] = doorsWithAddress(context, place);
+    const [poi] = node ? [] : poisWith(context, new geoExtent(place.loc), place.addresses);
+    if (poi) {
+        return t('address_validation.next_address_only_on_poi', { addresses, poi: utilDisplayLabel(poi, context.graph()) });
+    }
+    const isOnDoor = node && !others.length && node.id === doorOfPlace(context, place)?.id;
+    return t(`address_validation.next_address_${isOnDoor ? 'to_complete' : 'to_correct_in_osm'}`, { addresses });
+}
+
 /** What is to do for an address */
 function reasonOf(context: iD.Context, address: AddressToProcess): string {
     const place = placeOf(address);
     if (!place || isSettled(context, address) === undefined) return t('address_validation.next_address_not_loaded');
     const ofPlace = place.addresses.filter(({ civics }) => civics.length).map(({ text }) => text);
     const addresses = address.problem === 'not_in_osm' ? missingInOsm(context, place) : uniq(ofPlace);
-    return t(`address_validation.next_address_${address.problem}`, { addresses: addresses.join(', ') });
+    const text = addresses.join(', ');
+    return address.problem === 'to_correct_in_osm'
+        ? correctionOf(context, place, text)
+        : t(`address_validation.next_address_${address.problem}`, { addresses: text });
 }
 
 /** What is left to do for the addresses of a place in the list of the sector, once its data is loaded: each reason once */

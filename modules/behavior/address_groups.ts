@@ -119,10 +119,11 @@ function differByPostcode(context: iD.Context, addresses: Tags[]): boolean {
 }
 
 /** Addresses of units which are in the RQA and not in OSM, with all their tags. None before the units are on their door,
- * nor when they are postponed, ignored or separated from OSM. */
-function missingAddresses(context: iD.Context, units: PlacedUnit[]): AddressChoices['missing'] {
+ * nor when they are postponed, ignored or separated from OSM. Without door, an address which is only on a point of interest,
+ * e.g. a shop, is missing too. */
+function missingAddresses(context: iD.Context, units: PlacedUnit[], hasDoor: boolean): AddressChoices['missing'] {
     if (!units.length || !units.every((unit) => unit.aligned && !unit.separated && !isSetAside(unit))) return [];
-    return rqaAddressesOf(units, addressSourcesAround(context, new geoExtent(units[0].loc)))
+    return rqaAddressesOf(units, addressSourcesAround(context, new geoExtent(units[0].loc), { withPois: hasDoor }))
         .filter((address): address is RqaAddress & { osmTags: Tags } => !address.isInOsm && Boolean(address.osmTags));
 }
 
@@ -172,7 +173,7 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
     const ownUnits = node ? placesOfDoor(context, node).flatMap(({ units }) => units) : placeUnits;
     // An address of the lot which is not the one of its units, e.g. a suffix
     const lotUnits = ownUnits.length ? ownUnits : service.lotPlace(place.loc)?.units ?? [];
-    const missingOfUnits = missingAddresses(context, lotUnits);
+    const missingOfUnits = missingAddresses(context, lotUnits, Boolean(node));
     const own = node ? numbersOf(node.tags) : [];
     // The ones of units elsewhere are made first
     const alone = node && own.length && (ownUnits.length || !missingOfUnits.length)

@@ -428,6 +428,7 @@
             "next_address_not_loaded": "The data here is not loaded yet: this address may already be settled.",
             "next_address_to_validate": "{addresses} is to validate: put it in OSM on its door, or take a decision in its panel.",
             "next_address_to_correct_in_osm": "{addresses} is too far from its place in OSM, or is there several times: keep a single one, on its door.",
+            "next_address_only_on_poi": "{addresses} is in OSM only on a point of interest, {poi}: create its address on its door.",
             "add_addresses": "Add the addresses",
             "add_addresses_title": "Add to OSM the missing addresses of the points of this view already on their door. Nothing is sent before the changeset.",
             "complete_addresses": "Complete the addresses",

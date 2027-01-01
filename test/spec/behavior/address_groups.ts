@@ -66,6 +66,12 @@ describe('behavior/address_groups', () => {
     it.each<ChoicesCase>([
         { description: 'one address is missing in OSM', content: { rqaPoints: [rqa('12')] }, expected: { missing: ['12'], isCreation: true } },
         {
+            description: 'the address is only on a shop',
+            content: { rqaPoints: [rqa('12')] },
+            nodes: [{ loc: at(6, 0), tags: tagsOf('12', { shop: 'yes' }) }],
+            expected: { missing: ['12'], isCreation: true }
+        },
+        {
             description: 'an address with units is missing',
             content: { rqaPoints: [rqaWithUnits(3)] },
             expected: { missing: ['12'], isCreation: true, separate: 'units' }
