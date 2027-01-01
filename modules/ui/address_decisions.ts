@@ -1,6 +1,7 @@
 import { approximablePoint, setMaxError } from '../behavior/approximate_points';
 import { decisionChoices, isIgnoreChoice, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
+import { elementsStillInOsm, postponedPart, removeFromOsm } from '../behavior/removed_address';
 import { t } from '../core/localizer';
 import { errorBetween, farthestCorner, locAtDistance, MAX_ERROR_M } from '../core/registry_approximation';
 import type { DecidedPlace } from '../core/registry_lots';
@@ -45,7 +46,8 @@ function listedDecisions(place: DecidedPlace): ListedDecision[] {
 }
 
 /**
- * Draw the decisions on the addresses of a door (fork): the saved ones, each with a button to undo it, then a menu and a
+ * Draw the decisions on the addresses of a door (fork): the saved ones, each with a button to undo it, a button removing
+ * the postponed ones from OSM when they are still there, then a menu and a
  * text to take another one or to change the text of a saved one. An approximate point has a distance instead of a
  * text, also given by a line on the map: the one to the farthest corner of its lot at first. What is typed is kept when it
  * is drawn again for the same place.
@@ -90,6 +92,20 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         if (decision === 'approximate') setMaxError(context, place, null);
         else undoDecision(context, place, decision);
     });
+
+    sections.selectAll('.registry-still-in-osm')
+        .data(elementsStillInOsm(context, place).length ? [0] : [])
+        .join((enter: any) => {
+            const stillInOsm = enter.insert('div', 'form').attr('class', 'registry-still-in-osm');
+            stillInOsm.append('p').text(t('address_validation.postpone.still_in_osm'));
+            stillInOsm.append('button').text(t('address_validation.postpone.remove'));
+            return stillInOsm;
+        })
+        .select('button')
+        .on('click', () => {
+            removeFromOsm(context, postponedPart(place));
+            renderDecisions(context, body, place);
+        });
 
     const form = sections.select('form').classed('hide', !choices.length);
     form.select('select').selectAll('option')

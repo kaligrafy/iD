@@ -5,7 +5,9 @@ import { behaviorAddressPoints, placeUnits } from '../../../modules/behavior/add
 import { takeDecision, undoDecision } from '../../../modules/behavior/decisions';
 import { addressNotInRqa } from '../../../modules/behavior/missing_address';
 import { linkedPlace } from '../../../modules/behavior/registry_links';
+import { elementsStillInOsm, removeFromOsm } from '../../../modules/behavior/removed_address';
 import type { Postponed, RegistryUnit } from '../../../modules/core/registry_types';
+import { geoExtent } from '../../../modules/geo';
 import { modeSelect } from '../../../modules/modes/select';
 import { osmWay } from '../../../modules/osm';
 import { addressMap } from '../../address_map';
@@ -140,6 +142,46 @@ describe('behavior/decisions', () => {
         map.socket.answer = () => ({ status: 'ok', result: { units: { 'unit-1': { postponed: null, remarks: [] } }, rqa: {} } });
         expect(await takeDecision(map.context, place(), choice, 'A reason')).toBe(true);
         expect(map.context.hasEntity(id) === undefined).toBe(isRemoved);
+    });
+
+    describe('a postponed address still in OSM', () => {
+        const stillThere = (units = map.service.units(new geoExtent(FAKE_LOC).padByMeters(50))) => (
+            elementsStillInOsm(map.context, { units, rqaPoints: [] }).map(({ id }) => id)
+        );
+
+        it.each<{ description: string; units: Partial<RegistryUnit>[]; tags?: Tags; expected: boolean }>([
+            { description: 'postponed', units: [{ postponed: POSTPONED }], expected: true },
+            { description: 'with another number too', units: [{ postponed: POSTPONED }], tags: { ...TAGS, 'addr:housenumber': '12;14' }, expected: true },
+            { description: 'with another number only', units: [{ postponed: POSTPONED }], tags: { ...TAGS, 'addr:housenumber': '14' }, expected: false },
+            { description: 'without address', units: [{ postponed: POSTPONED }], tags: { entrance: 'yes' }, expected: false },
+            { description: 'not postponed', units: [{}], expected: false },
+            { description: 'to validate again', units: [{ postponed: TO_VALIDATE }], expected: false },
+            { description: 'of another unit not postponed', units: [{ postponed: POSTPONED }, {}], expected: false },
+            { description: 'of units all postponed', units: [{ postponed: POSTPONED }, { postponed: POSTPONED }], expected: true }
+        ])('is found when it is $description: $expected', async ({ units, tags = TAGS, expected }) => {
+            await start(units);
+            const { id } = map.addNode(DOOR, tags);
+            expect(stillThere()).toEqual(expected ? [id] : []);
+        });
+
+        it('is no longer found once it is removed', async () => {
+            await start([{ postponed: POSTPONED }]);
+            map.addNode(DOOR, TAGS);
+            removeFromOsm(map.context, place());
+            expect(stillThere()).toEqual([]);
+            map.context.undo();
+            expect(stillThere()).toHaveLength(1);
+        });
+
+        it('is found on an RQA point without unit', async () => {
+            await start([]);
+            const { id } = map.addNode(DOOR, TAGS);
+            const [point] = map.service.rqaPoints(new geoExtent(FAKE_LOC).padByMeters(50));
+            const found = (postponed: Postponed | null) => (
+                elementsStillInOsm(map.context, { units: [], rqaPoints: [{ ...point, postponed }] }).map((entity) => entity.id)
+            );
+            expect([found(null), found(POSTPONED)]).toEqual([[], [id]]);
+        });
     });
 
     describe('an ignored address', () => {

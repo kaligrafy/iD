@@ -1,13 +1,14 @@
 import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } from 'd3-polygon';
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
-import { addressSourcesAround, isAmong, osmAddressSourcesAround, type SourcesOf } from '../behavior/address_sources';
+import { addressSourcesAround, isAmong, MAX_DISTANCE_M, osmAddressSourcesAround, type SourcesOf } from '../behavior/address_sources';
 import { draggedLoc } from '../behavior/dragged_point';
 import { addressesToComplete } from '../behavior/incomplete_address';
 import { selectedPlaces } from '../behavior/selected_units';
 import { areMissingInOsm } from '../behavior/missing_address';
 import { doorsIn, placeDoor } from '../behavior/registry_links';
 import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
+import { elementsStillInOsm } from '../behavior/removed_address';
 import { t } from '../core/localizer';
 import { isSamePoint, roundedLoc } from '../core/registry_doors';
 import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
@@ -153,6 +154,8 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     let _missingKeys = new Set<string>();
     /** Keys of the places of the OSM addresses without all their tags */
     let _incompleteKeys = new Set<string>();
+    /** Keys of the places of the postponed addresses which are still in OSM */
+    let _toRemoveKeys = new Set<string>();
     /** OSM addresses with a ring */
     let _ringIds = new Set<string>();
     const redrawIfStale = throttle(() => {
@@ -241,15 +244,28 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     function outerRadiusOf(place: Place<PlacedUnit>): number {
         if (_missingKeys.has(keyOf(place.loc))) return _rings.notInOsm.outerRadius;
         if (_incompleteKeys.has(keyOf(place.loc))) return _rings.incomplete.outerRadius;
+        if (_toRemoveKeys.has(keyOf(place.loc))) return _rings.toRemove.outerRadius;
         if (place.members.some(({ approximate }) => approximate)) return _rings.approximate.outerRadius;
         if (!isSettled(place)) return _rings.toAlign.outerRadius;
         return place.members.length > 1 ? COUNT.radius : ALIGNED_POINT.radius;
     }
 
     /** Radius of what is drawn at an OSM address without units */
-    const osmRadiusOf = ({ loc }: osmNode) => (
-        _incompleteKeys.has(keyOf(loc)) ? _rings.incomplete.outerRadius : _rings.osmAddress.outerRadius
-    );
+    function osmRadiusOf({ loc }: osmNode): number {
+        if (_incompleteKeys.has(keyOf(loc))) return _rings.incomplete.outerRadius;
+        return _toRemoveKeys.has(keyOf(loc)) ? _rings.toRemove.outerRadius : _rings.osmAddress.outerRadius;
+    }
+
+    /** Where the OSM elements with a postponed address are in the view: the center of a building. Their units and RQA
+     * points can be around it. */
+    function locsToRemove(extent: geoExtent): Vec2[] {
+        const graph = context.graph();
+        const { units, rqaPoints } = getService()!;
+        const around = extent.padByMeters(MAX_DISTANCE_M);
+        return elementsStillInOsm(context, { units: units(around), rqaPoints: rqaPoints(around) })
+            .map((entity) => entity.extent(graph).center())
+            .filter((loc) => extent.contains(loc));
+    }
 
     /** Dots of the aligned units */
     function alignedPaths(places: Place<PlacedUnit>[]): StyledPath[] {
@@ -330,6 +346,10 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     function incompletePaths(nodes: osmNode[]): StyledPath[] {
         const centers = nodes.filter(({ loc }) => _incompleteKeys.has(keyOf(loc))).map(({ loc }) => projection(loc));
         return [{ className: 'registry-incomplete', ...ringPath('incomplete', centers) }];
+    }
+
+    function toRemovePaths(locs: Vec2[]): StyledPath[] {
+        return [{ className: 'registry-to-remove', ...ringPath('toRemove', locs.map((loc) => projection(loc))) }];
     }
 
     function countPaths(places: Place<PlacedUnit>[]): StyledPath[] {
@@ -631,7 +651,10 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         _missingKeys = new Set(units
             .filter((place) => isSettled(place) && areMissingInOsm(context, place.members, sourcesOf))
             .map(({ loc }) => keyOf(loc)));
-        _incompleteKeys = new Set(addressesToComplete(osm).map(({ loc }) => keyOf(loc)));
+        const toRemove = locsToRemove(extent).filter((loc) => isLeft({ loc }));
+        _toRemoveKeys = new Set(toRemove.map(keyOf));
+        // Nothing is to complete in an address to remove
+        _incompleteKeys = new Set(addressesToComplete(osm).map(({ loc }) => keyOf(loc)).filter((key) => !_toRemoveKeys.has(key)));
         const destroyed = isWritten ? service.destroyedAddresses(extent) : [];
         const stacks = isWritten ? units.filter(({ members }) => members.length > 1) : [];
 
@@ -640,6 +663,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             ...lotPaths(lots),
             ...toCheckPaths(extent),
             ...incompletePaths(osm),
+            ...toRemovePaths(toRemove),
             ...(isWritten ? [...doorPaths(units), ...warningPaths(extent)] : []),
             ...rqaPaths(rqa.filter(({ loc }) => !ringed.has(keyOf(loc)))),
             ...unitPaths(units, rqa),

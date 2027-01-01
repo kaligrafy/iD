@@ -11,6 +11,7 @@ import { decidedPlace, savedRemarks } from './decisions';
 import { addressesToComplete } from './incomplete_address';
 import { rqaAddressesOf } from './missing_address';
 import { doorAt, doorsIn, placeDoor } from './registry_links';
+import { elementsStillInOsm } from './removed_address';
 import { warnedLoc, warningsLeft } from './registry_warnings';
 
 /** Next places whose data is loaded in advance, so that the ones settled since the list was made are passed over without
@@ -64,6 +65,10 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean {
     const point = units.length ? undefined : rqaPointOf(address);
     if (!units.length && !point) return false;
 
+    if (problem === 'to_remove') {
+        return context.connection().isDataLoaded((point ?? units[0]).loc)
+            && !elementsStillInOsm(context, { units, rqaPoints: point ? [point] : [] }).length;
+    }
     if (units.some(isSetAside) || (point && isSetAside(point))) return true;
     const points = point ? [point] : services.addressValidation.rqaPointsOf(units);
     // An address without postal code is still to add or to complete
@@ -153,7 +158,7 @@ function goToNext(context: iD.Context) {
 /**
  * Save the pending points and, without waiting for it, go to the next address to process of the sector of the map, from
  * south to north, and select it (fork): a unit to align, a warning, an address missing in OSM and not reported, one without
- * some tags in OSM, one to correct there, or one to validate. The last four are loaded by the first call in a sector, which
+ * some tags in OSM, a postponed one still in OSM, one to correct there, or one to validate. The last five are loaded by the first call in a sector, which
  * does not wait for them.
  * @returns false when the gestures on the units do not apply
  */

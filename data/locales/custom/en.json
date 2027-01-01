@@ -351,6 +351,8 @@
                 },
                 "postponed": "Postponed",
                 "to_validate": "To validate again",
+                "still_in_osm": "This postponed address is still in OSM.",
+                "remove": "Remove it from OSM",
                 "panel": {
                     "postponed": "{decision}. The address is to validate again once its source changes, or after a year.",
                     "to_validate": "{decision}. Its source changed since it was postponed, or a year has passed."

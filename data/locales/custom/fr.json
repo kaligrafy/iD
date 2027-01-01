@@ -351,6 +351,8 @@
                 },
                 "postponed": "Reportée",
                 "to_validate": "À revalider",
+                "still_in_osm": "Cette adresse reportée est encore dans OSM.",
+                "remove": "La retirer d’OSM",
                 "panel": {
                     "postponed": "{decision}. L’adresse sera à revalider quand sa source changera, ou après un an.",
                     "to_validate": "{decision}. Sa source a changé depuis le report, ou un an a passé."
