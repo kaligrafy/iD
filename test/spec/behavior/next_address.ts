@@ -1,3 +1,4 @@
+import { actionDeleteNode } from '../../../modules/actions/delete_node';
 import { behaviorAddressPoints } from '../../../modules/behavior/address_points';
 import { goToNextAddress } from '../../../modules/behavior/next_address';
 import { t } from '../../../modules/core/localizer';
@@ -87,6 +88,15 @@ describe('behavior/next_address', () => {
         await expectNext(A, 'a');
     });
 
+    it('goes back to the south for what is no longer settled there only once nothing else is left', async () => {
+        await start([toProcess(), toProcess({ unitId: 'c', loc: C })], { sector: fakeSector({ units: [] }) });
+        map.addNode(B, COMPLETE_TAGS, 'n1');
+        await expectNext(C, 'c');
+        map.context.perform(actionDeleteNode('n1'), 'Delete');
+        await expectNext(B, 'b');
+        expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' }));
+    });
+
     it('asks to complete an address added since the list was made without some of its tags', async () => {
         await start([toProcess()], {
             sector: fakeSector({ units: [] }),
@@ -113,8 +123,9 @@ describe('behavior/next_address', () => {
         await expectNext(D, 'd');
         asked.resolve({ status: 'ok', result: [toProcess()] });
         await vi.waitFor(() => expect(map.service.toProcess.list(map.service.sector.current()!)).toHaveLength(1));
-        await expectNext(A, 'a');
+        // South of the last one
         await expectNext(B, 'b');
+        await expectNext(A, 'a');
         expect(map.socket.requests.filter(({ event }) => event === EVENT)).toEqual([
             { event: EVENT, arg: { municipalityCode: 65005, name: 'Secteur A' } }
         ]);
