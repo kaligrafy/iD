@@ -1,6 +1,7 @@
 import type { Geometry } from '@openstreetmap/id-tagging-schema';
 import type { GeoJSON } from 'geojson';
 import { debug, createEntity, osmIdManager, type OsmType, type EntityId } from '../index';
+import { sortedHouseNumbers } from './house_numbers';
 import { osmIsInterestingTag } from './tags';
 import { utilArrayUnion } from '../util/array';
 import { utilUnicodeCharsTruncated } from '../util/util';
@@ -109,8 +110,10 @@ export abstract class OsmAbstractEntity implements OsmEntityProps {
                 merged[k] = t2;
             } else if (t1 !== t2) {
                 changed = true;
+                const values = utilArrayUnion(t1.split(/;\s*/), t2.split(/;\s*/));
                 merged[k] = utilUnicodeCharsTruncated(
-                    utilArrayUnion(t1.split(/;\s*/), t2.split(/;\s*/)).join(';'),
+                    // house numbers are in order whichever entity is kept (fork)
+                    (k === 'addr:housenumber' ? sortedHouseNumbers(values) : values).join(';'),
                     255 // avoid exceeding character limit; see also context.maxCharsForTagValue()
                 );
             }

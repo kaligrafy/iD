@@ -856,6 +856,12 @@
                 "reference": "Le tag simple « {tag} » est rendu redondant par ses variantes directionnelles (« {tag}:both », ou « {tag}:left » et « {tag}:right »). Le tag simple devrait être retiré pour éviter l'ambiguïté."
             },
             "invalid_format": {
+                "addr_housenumber_order": {
+                    "message": "{feature} a des numéros civiques en désordre: « {housenumber} »",
+                    "reference": "Plusieurs numéros dans addr:housenumber sont en ordre croissant, chaque numéro avant ses suffixes, par exemple « 12;12A;14 ».",
+                    "fix": "Mettre les numéros civiques en ordre",
+                    "annotation": "Numéros civiques mis en ordre."
+                },
                 "addr_unit": {
                     "message": "{feature} a plusieurs unités dans addr:unit : « {unit} »",
                     "reference": "addr:unit contient l’unité d’une seule porte. Les unités accessibles par cette porte vont dans addr:flats, séparées par des points-virgules, avec des plages comme « 1-4;6 »."

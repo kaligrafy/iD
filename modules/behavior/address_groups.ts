@@ -14,6 +14,7 @@ import { geoExtent, geoSphericalDistance } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { modeSelect } from '../modes/select';
 import type { osmNode } from '../osm';
+import { sortedHouseNumbers } from '../osm/house_numbers';
 import { services } from '../services';
 import { utilOldestID } from '../util';
 import { addressNodesActions, movesToNodes, separatedNodes } from './address_nodes';
@@ -84,9 +85,7 @@ const addressTags = (tags: Tags): Tags => tagsWhere(tags, (key) => key.startsWit
 const placeTags = (tags: Tags): Tags => tagsWhere(addressTags(tags), (key) => !PART_TAGS.includes(key));
 
 /** All the numbers of addresses, once each and in their order, as in `addr:housenumber` */
-const joinedNumbers = (addresses: Tags[]) => uniq(addresses.flatMap(numbersOf))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    .join(';');
+const joinedNumbers = (addresses: Tags[]) => sortedHouseNumbers(uniq(addresses.flatMap(numbersOf))).join(';');
 
 /** Whether several addresses can be on the same node: none has a street, a city, etc. that another one contradicts, and
  * OSM accepts a value with all their numbers */

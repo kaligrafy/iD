@@ -178,6 +178,16 @@ describe('iD.OsmAbstractEntity', function () {
             expect(b.mergeTags(a.tags).tags).toEqual({a: 'b;a'});
         });
 
+        it.each([
+            { description: 'numbers', own: '1260', other: '1250', expected: '1250;1260' },
+            { description: 'numbers of different lengths', own: '100', other: '20', expected: '20;100' },
+            { description: 'suffixes', own: '12B', other: '12C;12A', expected: '12A;12B;12C' },
+            { description: 'a number and its suffix', own: '12A', other: '12', expected: '12;12A' }
+        ])('puts the house numbers in order: $description', function ({ own, other, expected }) {
+            const node = new iD.osmNode({ tags: { 'addr:housenumber': own } });
+            expect(node.mergeTags({ 'addr:housenumber': other }).tags).toEqual({ 'addr:housenumber': expected });
+        });
+
         it('accepts override tags', function () {
             const a = new iD.osmNode({tags: {a: 'a', c: '1'}});
             const b = new iD.osmNode({tags: {b: 'b', c: '2'}});

@@ -271,4 +271,30 @@ describe('iD.validations.invalid_format', function () {
             });
         });
     });
+
+    describe('addr:housenumber order validation', function() {
+        it.each([
+            { description: 'a single number', housenumber: '1250' },
+            { description: 'numbers in order', housenumber: '20;100' },
+            { description: 'suffixes in order', housenumber: '12; 12A; 12B; 14' },
+            { description: 'an empty value', housenumber: '' }
+        ])('does not flag $description', ({ housenumber }) => {
+            expect(validate(createPointWithTags({ 'addr:housenumber': housenumber }))).toEqual([]);
+        });
+
+        it.each([
+            { description: 'numbers', housenumber: '1260;1250', expected: '1250;1260' },
+            { description: 'numbers of different lengths', housenumber: '100;20', expected: '20;100' },
+            { description: 'suffixes', housenumber: '12B; 12; 12A', expected: '12;12A;12B' }
+        ])('flags $description out of order, and puts them in order', ({ housenumber, expected }) => {
+            const entity = createPointWithTags({ 'addr:housenumber': housenumber, 'addr:street': 'Rue A' });
+            const issues = validate(entity);
+            expect(issues.map(({ type, subtype, severity }) => ({ type, subtype, severity }))).toEqual([
+                { type: 'invalid_format', subtype: 'addr_housenumber_order', severity: 'warning' }
+            ]);
+            const [fix] = issues[0].fixes(context);
+            fix.onClick();
+            expect(context.entity(entity.id).tags).toEqual({ 'addr:housenumber': expected, 'addr:street': 'Rue A' });
+        });
+    });
 });
