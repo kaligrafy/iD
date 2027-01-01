@@ -22,6 +22,13 @@ function sharedRows<T>(addresses: T[], columns: [key: string, valueOf: (address:
 /** `1 234 567, 2 345 678`, as the lots of the cadastre */
 const lotNumbers = (lots: string | null) => lots && lots.split(',').map((lot) => lot.replace(/^(\d)(\d{3})(\d{3})$/, '$1 $2 $3')).join(', ');
 
+/** Category of the RQA with its meaning in the user guide of the RQA (MRNF, version 1.2, September 2026), e.g.
+ * `TRIN (Transport and infrastructure)`, or its code alone when the guide does not have it */
+function rqaCategory(code: string): string {
+    const meaning = t(`address_validation.details.rqa_categories.${code}`, { default: '' });
+    return meaning ? `${code} (${meaning})` : code;
+}
+
 const rqaRows = (addresses: RqaDetails[]) => sharedRows(addresses, [
     ['address', ({ civic, street }) => [civic, street].filter((part) => part).join(' ')],
     ['unit_type', ({ unitType }) => unitType],
@@ -32,7 +39,7 @@ const rqaRows = (addresses: RqaDetails[]) => sharedRows(addresses, [
     ['state', ({ state }) => state],
     ['positioning', ({ positioning }) => positioning],
     ['characteristic', ({ characteristic }) => characteristic],
-    ['category', ({ category }) => category],
+    ['category', ({ category }) => category && rqaCategory(category)],
     ['use_code', ({ useCode }) => useCode],
     ['unit_count', ({ unitCount }) => unitCount],
     ['lots', ({ lots }) => lotNumbers(lots)],
