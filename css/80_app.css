@@ -7457,6 +7457,9 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     vertical-align: top;
     overflow-wrap: anywhere;
 }
+.address-details table + table {
+    margin-top: 20px;
+}
 
 /* Completeness zones (fork) */
 .layer-completeness-zones path {

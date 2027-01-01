@@ -50,6 +50,15 @@ describe('behavior/door_addresses', () => {
             expected: { units: ['a'], rqa: ['rqa-1'], civics: ['12', '14'] }
         },
         {
+            description: 'those with each of its numbers',
+            content: {
+                units: [fakeUnit({ id: 'a' }), fakeUnit({ id: 'b', loc: OTHER_DOOR, civic: '14', addresses: [fakeAddress('14 Rue A')] })],
+                rqaPoints: duplex.rqaPoints
+            },
+            tags: { ...ADDRESS, 'addr:housenumber': '12;14' },
+            expected: { units: ['a', 'b'], rqa: ['r12', 'r14'], civics: ['12', '14'] }
+        },
+        {
             description: 'its numbers, not only the one of its units',
             content: { units: [fakeUnit({ id: 'a', loc: DOOR })], rqaPoints: [] },
             tags: { ...ADDRESS, 'addr:housenumber': '12;14' },

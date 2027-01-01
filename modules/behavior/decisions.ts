@@ -7,7 +7,7 @@ import { geoExtent, geoSphericalDistance } from '../geo';
 import type { OsmEntity } from '../osm';
 import { services } from '../services';
 import { areUnitsShown, showMessage } from './address_points';
-import { isAmong, MAX_DISTANCE_M } from './address_sources';
+import { hasOneOf, MAX_DISTANCE_M } from './address_sources';
 import { approximablePoint } from './approximate_points';
 import { addressesOfDoor } from './door_addresses';
 import { isAddressDoor } from './registry_links';
@@ -43,7 +43,7 @@ export function decidedPlace(units: PlacedUnit[], rqaPoints: PlacedRqaPoint[]): 
 }
 
 /** What the decisions of an OSM door are taken on: see `decidedPlace`, or else, without anything at this door, the RQA
- * points with its address around, e.g. a station far from the point of the RQA. Without unit, the point of this OSM
+ * points with one of its addresses around, e.g. a station far from the point of the RQA. Without unit, the point of this OSM
  * address can be approximate. */
 export function decidedPlaceOfDoor(context: iD.Context, node: OsmEntity): DecidedPlace {
     const { units, rqaPoints } = addressesOfDoor(context, node);
@@ -53,7 +53,7 @@ export function decidedPlaceOfDoor(context: iD.Context, node: OsmEntity): Decide
     return {
         units,
         rqaPoints: around.filter(({ loc, address }) => (
-            isAmong(node.tags, [address]) && geoSphericalDistance(loc, node.loc) <= MAX_DISTANCE_M
+            hasOneOf(node.tags, [address]) && geoSphericalDistance(loc, node.loc) <= MAX_DISTANCE_M
         )),
         door: node
     };
