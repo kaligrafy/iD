@@ -385,8 +385,8 @@
                     "ignore_nonexistent": "Does not exist",
                     "ignore_gone": "No longer exists"
                 },
-                "removed": "The ignored address is removed from OSM: undo the last edit to put it back.",
-                "removed_annotation": "Removed an ignored address.",
+                "removed": "The address is removed from OSM: undo the last edit to put it back.",
+                "removed_annotation": "Removed an ignored or postponed address.",
                 "undo": "Undo",
                 "failed": "The decision is not saved: {error}"
             },

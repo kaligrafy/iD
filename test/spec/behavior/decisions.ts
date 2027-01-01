@@ -126,6 +126,22 @@ describe('behavior/decisions', () => {
         });
     });
 
+    it.each<{ choice: Parameters<typeof takeDecision>[2]; isRemoved: boolean }>([
+        { choice: 'postpone', isRemoved: true },
+        { choice: 'probably_demolished', isRemoved: true },
+        { choice: 'ignore_other', isRemoved: true },
+        { choice: 'note', isRemoved: false },
+        { choice: 'report', isRemoved: false },
+        { choice: 'report_mamh', isRemoved: false },
+        { choice: 'no_postal_code', isRemoved: false }
+    ])('$choice removes the address from OSM: $isRemoved', async ({ choice, isRemoved }) => {
+        await start();
+        const { id } = map.addNode(DOOR, TAGS);
+        map.socket.answer = () => ({ status: 'ok', result: { units: { 'unit-1': { postponed: null, remarks: [] } }, rqa: {} } });
+        expect(await takeDecision(map.context, place(), choice, 'A reason')).toBe(true);
+        expect(map.context.hasEntity(id) === undefined).toBe(isRemoved);
+    });
+
     describe('an ignored address', () => {
         const IGNORED = { units: { 'unit-1': { postponed: null, remarks: [{ kind: 'ignore', text: 'Gone' }] } }, rqa: {} };
 
