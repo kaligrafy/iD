@@ -1,4 +1,4 @@
-import { uniq } from 'es-toolkit';
+import { groupBy, uniq } from 'es-toolkit';
 
 import type { DoorAddresses } from '../../behavior/door_addresses';
 import { t } from '../../core/localizer';
@@ -77,8 +77,8 @@ export function uiSectionsAddressDetails(context: iD.Context, addresses: () => D
         return asked;
     }
 
-    /** Section of a source whose details are asked once it is expanded */
-    function detailsSection(id: string, title: string, isThere: (addresses: DoorAddresses) => boolean, rows: (answer: AddressDetails) => DetailRow[]) {
+    /** Section of a source whose details are asked once it is expanded, with a table for each address */
+    function detailsSection(id: string, title: string, isThere: (addresses: DoorAddresses) => boolean, tables: (answer: AddressDetails) => DetailRow[][]) {
         return (uiSection(id, context) as any)
             .label(() => t.append(title))
             .expandedByDefault(false)
@@ -91,13 +91,13 @@ export function uiSectionsAddressDetails(context: iD.Context, addresses: () => D
                     .join('div')
                     .attr('class', 'address-details-state')
                     .text((text: string) => text);
-                const tables = selection.selectAll('table').data(answer ? [answer] : [])
+                const lines = selection.selectAll('table').data(answer ? tables(answer) : [])
                     .join((enter: any) => {
                         const table = enter.append('table');
                         table.append('tbody');
                         return table;
                     });
-                renderRows(tables.select('tbody'), rows, 'address_validation.details');
+                renderRows(lines.select('tbody'), (rows: DetailRow[]) => rows, 'address_validation.details');
             });
     }
 
@@ -108,8 +108,12 @@ export function uiSectionsAddressDetails(context: iD.Context, addresses: () => D
 
     // uiSection is authored in JS; its fluent setters are not visible to TS
     const sections: any[] = [
-        detailsSection('rqa-addresses', 'address_validation.details.rqa', ({ rqaPoints }) => rqaPoints.length > 0, ({ rqa }) => rqaRows(rqa)),
-        detailsSection('dgeq-addresses', 'address_validation.details.dgeq', isInDgeq, ({ dgeq }) => dgeqRows(dgeq))
+        detailsSection('rqa-addresses', 'address_validation.details.rqa', ({ rqaPoints }) => rqaPoints.length > 0, ({ rqa }) => (
+            Object.values(groupBy(rqa, ({ civic, street }) => `${civic} ${street}`)).map(rqaRows)
+        )),
+        detailsSection('dgeq-addresses', 'address_validation.details.dgeq', isInDgeq, ({ dgeq }) => (
+            Object.values(groupBy(dgeq, ({ civic }) => civic)).map(dgeqRows)
+        ))
     ];
 
     return {

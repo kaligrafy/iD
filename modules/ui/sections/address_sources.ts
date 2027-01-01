@@ -1,5 +1,5 @@
 import { select as d3_select } from 'd3-selection';
-import { uniq } from 'es-toolkit';
+import { groupBy, uniq } from 'es-toolkit';
 
 import { decidedPlaceOfDoor, decisionChoices } from '../../behavior/decisions';
 import { addressesOfDoor, type DoorAddresses } from '../../behavior/door_addresses';
@@ -54,14 +54,17 @@ export function uiSectionsAddressSources(context: iD.Context) {
 
     const details = uiSectionsAddressDetails(context, addresses);
 
-    /** What the decisions are taken on: the addresses of the door, then each other RQA address at its point, e.g. the one of
-     * another street. A decision on one is not for the others. */
+    /** What the decisions are taken on: the addresses of the door, each one apart without unit, then each other RQA address at
+     * its point, e.g. the one of another street. A decision on one is not for the others. */
     function decidedPlaces(): DecidedPlace[] {
         const node = selectedNode();
         if (!node) return [];
         const ofDoor = decidedPlaceOfDoor(context, node);
         const others = rqaPointsAloneAt(context, node).filter(({ id }) => ofDoor.rqaPoints.every((point) => point.id !== id));
-        return [ofDoor, ...others.map((point) => ({ units: [], rqaPoints: [point] }))]
+        const places = ofDoor.units.length
+            ? [ofDoor]
+            : Object.values(groupBy(ofDoor.rqaPoints, ({ address }) => address.text)).map((rqaPoints) => ({ ...ofDoor, rqaPoints }));
+        return [...places, ...others.map((point) => ({ units: [], rqaPoints: [point] }))]
             .filter((place) => decisionChoices(place).length > 0);
     }
 

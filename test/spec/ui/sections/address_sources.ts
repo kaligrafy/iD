@@ -122,6 +122,33 @@ describe('ui/sections/address_sources', () => {
         expect(map.context.hasEntity('n1')).toBeDefined();
     });
 
+    it.each([
+        { description: 'in its lot', loc: FAKE_LOC },
+        { description: 'out of its lot', loc: metersFrom(DOOR, 60, 0) }
+    ])('has the decisions of each RQA address of a node with several numbers, $description', async ({ loc }) => {
+        const rqaPoints = ['12', '14'].map((civic) => fakeRqaPoint({ ids: [`rqa-${civic}`], loc, civic, address: fakeAddress(`${civic} Rue A`) }));
+        await start({ content: { units: [], rqaPoints } });
+        await vi.waitFor(() => expect(map.service.getError('rqa-12')).toBeDefined());
+        map.addNode(DOOR, { 'addr:housenumber': '12;14', 'addr:street': 'Rue A' }, 'n3');
+        show(['n3']);
+        expect(texts('.registry-place h3')).toEqual(['12 Rue A', '14 Rue A']);
+    });
+
+    it('shows what the RQA and the DGEQ know of each address apart', async () => {
+        await start({ details: {
+            rqa: [fakeRqaDetails({ id: 'a', category: 'SACO' }), fakeRqaDetails({ id: 'b', civic: '14' }), fakeRqaDetails({ id: 'c', civic: '14' })],
+            dgeq: [fakeDgeqDetails({ id: 1, civic: '12' }), fakeDgeqDetails({ id: 2, civic: '14' })]
+        } });
+        expand('rqa-addresses');
+        expand('dgeq-addresses');
+        const shown = (name: string, key: string) => rows(name).filter(([title_]) => title_ === title(key)).map(([, value]) => value);
+        await vi.waitFor(() => expect(shown('rqa-addresses', 'address')).toEqual(['12 Rue A', '14 Rue A']));
+        expect(shown('rqa-addresses', 'category')).toEqual(['SACO', 'RESI']);
+        expect(shown('rqa-addresses', 'id')).toEqual(['a', 'b, c']);
+        expect(all('.section-rqa-addresses table')).toHaveLength(2);
+        expect(shown('dgeq-addresses', 'id')).toEqual(['1', '2']);
+    });
+
     it('has no title for the only address of the door', async () => {
         await start();
         expect(texts('.registry-place h3')).toEqual([]);

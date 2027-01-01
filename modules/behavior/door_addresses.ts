@@ -6,7 +6,7 @@ import type { Vec2 } from '../geo/vector';
 import type { OsmEntity } from '../osm';
 import { services } from '../services';
 import { areUnitsShown } from './address_points';
-import { isAmong } from './address_sources';
+import { hasOneOf } from './address_sources';
 import { isDoorNode, placesOfDoor } from './registry_links';
 
 /** What the property registry and the RQA have at a door of OSM (fork) */
@@ -18,7 +18,7 @@ export interface DoorAddresses {
 }
 
 /**
- * Units and RQA points of a door: the ones linked to it, or else the ones of its lot with its address, which are not
+ * Units and RQA points of a door: the ones linked to it, or else the ones of its lot with one of its addresses, which are not
  * linked in a lot with several doors, nor once separated by hand. Nothing when the units are not shown.
  */
 export function addressesOfDoor(context: iD.Context, node: OsmEntity): DoorAddresses {
@@ -31,10 +31,10 @@ export function addressesOfDoor(context: iD.Context, node: OsmEntity): DoorAddre
     let units = places.flatMap((place) => place.units);
     let rqaPoints = places.flatMap((place) => place.rqaPoints);
     if (lot && !units.length) {
-        units = inLot(service.units(lotExtent(lot))).filter(({ addresses }) => isAmong(node.tags, addresses));
+        units = inLot(service.units(lotExtent(lot))).filter(({ addresses }) => hasOneOf(node.tags, addresses));
     }
     if (lot && !rqaPoints.length) {
-        rqaPoints = inLot(service.rqaPoints(lotExtent(lot))).filter(({ address }) => isAmong(node.tags, [address]));
+        rqaPoints = inLot(service.rqaPoints(lotExtent(lot))).filter(({ address }) => hasOneOf(node.tags, [address]));
     }
 
     const own = (node.tags['addr:housenumber'] ?? '').split(';').map(civicOf).filter((civic) => civic !== null);
