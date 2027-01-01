@@ -10,7 +10,7 @@ import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } fr
 
 describe('ui/address_decisions', () => {
     const DEMOLISHED = 'Bâtiment probablement démoli';
-    const IGNORES = ['ignore_nonexistent', 'ignore_gone', 'ignore_other'];
+    const IGNORES = ['ignore_nonexistent', 'ignore_gone', 'ignore_no_place', 'ignore_other'];
     const NOTE = { kind: 'note' as const, text: 'A note' };
     let map: Awaited<ReturnType<typeof addressMap>>;
     let panel: any;
@@ -104,6 +104,7 @@ describe('ui/address_decisions', () => {
         { choice: 'ignore_nonexistent', text: undefined, sent: { decision: 'ignore', text: 'N\'existe pas' } },
         { choice: 'ignore_gone', text: undefined, sent: { decision: 'ignore', text: 'N\'existe plus' } },
         { choice: 'ignore_gone', text: 'N\'existe plus: incendie', sent: { decision: 'ignore', text: 'N\'existe plus: incendie' } },
+        { choice: 'ignore_no_place', text: undefined, sent: { decision: 'ignore', text: 'Pas de porte ni de lieu précis' } },
         { choice: 'ignore_other', text: 'Vacant lot', sent: { decision: 'ignore', text: 'Vacant lot' } }
     ])('saves $choice with the text "$text" on the units and the RQA addresses', async ({ choice, text, sent }) => {
         await start({ rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'] })] });
@@ -323,6 +324,11 @@ describe('ui/address_decisions', () => {
             description: 'an address which no longer exists',
             unit: { remarks: [{ kind: 'ignore', text: 'N\'existe plus: incendie' }] },
             expected: ['ignore_gone', 'N\'existe plus: incendie']
+        },
+        {
+            description: 'an address without door nor precise place',
+            unit: { remarks: [{ kind: 'ignore', text: 'Pas de porte ni de lieu précis' }] },
+            expected: ['ignore_no_place', 'Pas de porte ni de lieu précis']
         },
         {
             description: 'an address ignored for another reason',
