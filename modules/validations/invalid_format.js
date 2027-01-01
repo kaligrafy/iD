@@ -2,6 +2,7 @@ import { t } from '../core/localizer';
 import { utilDisplayLabel } from '../util/utilDisplayLabel';
 import { validationIssue, validationIssueFix } from '../core/validation';
 import { actionChangeTags } from '../actions/change_tags';
+import { sortedHouseNumbers } from '../osm/house_numbers';
 import { osmUrlKeys } from '../osm/tags';
 import { showTagDiffReference } from './outdated_tags';
 import { utilTagDiff, utilIsValidURL as isValidURL } from '../util/util';
@@ -295,6 +296,44 @@ export function validationFormatting(context) {
                 },
                 entityIds: [entity.id],
                 hash: unit
+            }));
+        }
+
+        // Several house numbers are listed in ascending order (fork)
+        const housenumber = entity.tags['addr:housenumber'] ?? '';
+        const numbers = housenumber.split(';').map(number => number.trim()).filter(Boolean);
+        const orderedHousenumber = sortedHouseNumbers(numbers).join(';');
+        if (numbers.join(';') !== orderedHousenumber) {
+            issues.push(new validationIssue({
+                type: type,
+                subtype: 'addr_housenumber_order',
+                severity: 'warning',
+                message: function(context) {
+                    const entity = context.hasEntity(this.entityIds[0]);
+                    return entity ? t.append('issues.invalid_format.addr_housenumber_order.message', {
+                        feature: utilDisplayLabel(entity, context.graph()), housenumber
+                    }) : '';
+                },
+                dynamicFixes: function(context) {
+                    return [new validationIssueFix({
+                        title: t.append('issues.invalid_format.addr_housenumber_order.fix'),
+                        onClick: function() {
+                            const entityID = this.issue.entityIds[0];
+                            const tags = { ...context.entity(entityID).tags, 'addr:housenumber': orderedHousenumber };
+                            context.perform(
+                                actionChangeTags(entityID, tags),
+                                t('issues.invalid_format.addr_housenumber_order.annotation')
+                            );
+                        }
+                    })];
+                },
+                reference: selection => showTagDiffReference(
+                    selection,
+                    t.append('issues.invalid_format.addr_housenumber_order.reference'),
+                    utilTagDiff(entity.tags, { ...entity.tags, 'addr:housenumber': orderedHousenumber })
+                ),
+                entityIds: [entity.id],
+                hash: housenumber
             }));
         }
 
