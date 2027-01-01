@@ -107,6 +107,33 @@ describe('core/registry_sector', () => {
         expect(onChange).toHaveBeenCalledTimes(2);
     });
 
+    it('stays the same once frozen, until another one is chosen or it follows the map again', async () => {
+        sector.freeze(true);
+        expect(sector.isFrozen()).toBe(false);
+        await sector.follow(FAKE_LOC);
+        sector.freeze(true);
+        socket.answer = () => ({ status: 'ok', result: fakeSector({ name: 'Other' }) });
+        await sector.follow(FAR);
+        expect([sector.current()!.name, socket.requests.length]).toEqual(['Secteur A', 1]);
+        await sector.choose('Other');
+        expect([sector.current()!.name, sector.isFrozen()]).toEqual(['Other', true]);
+        sector.freeze(false);
+        socket.answer = () => ({ status: 'ok', result: fakeSector({ name: 'Far', loc: FAR }) });
+        await sector.follow(FAR);
+        expect(sector.current()!.name).toBe('Far');
+    });
+
+    it('is not replaced by the one being loaded when it is frozen', async () => {
+        await sector.follow(FAKE_LOC);
+        const answer = Promise.withResolvers();
+        socket.answer = () => answer.promise;
+        const loading = sector.follow(FAR);
+        sector.freeze(true);
+        answer.resolve({ status: 'ok', result: fakeSector({ name: 'Far', loc: FAR }) });
+        await loading;
+        expect(sector.current()!.name).toBe('Secteur A');
+    });
+
     it('is empty out of Quebec, without telling it at each map movement', async () => {
         await sector.follow(FAKE_LOC);
         const onChange = vi.fn();

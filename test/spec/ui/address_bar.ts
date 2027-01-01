@@ -129,6 +129,24 @@ describe('ui/address_bar', () => {
         expect(bar()!.querySelector('.address-bar-sector')!.textContent).toBe('Secteur C');
     });
 
+    it('stays in the frozen sector out of it, then follows the map again at once', async () => {
+        const far = metersFrom(FAKE_LOC, 10000, 0);
+        await show(fakeSector({ units: UNITS }));
+        const checkbox = bar()!.querySelector<HTMLInputElement>('.address-bar-freeze input')!;
+        const name = () => bar()!.querySelector('.address-bar-sector')!.textContent;
+        expect([checkbox.disabled, checkbox.checked]).toEqual([false, false]);
+        checkbox.click();
+        map.answer({ units: [fakeUnit({ id: 'a' })] }, fakeSector({ name: 'Secteur B', loc: far }));
+        map.context.map().center(far);
+        bar()!.querySelector<HTMLButtonElement>('.address-bar-next')!.click();
+        await vi.waitFor(() => expect(map.center()).toEqual(FAKE_LOC.map((degrees) => expect.closeTo(degrees, 6))));
+        expect([name(), checkbox.checked]).toEqual(['Secteur A', true]);
+        map.context.map().center(far);
+        checkbox.click();
+        await vi.waitFor(() => expect(name()).toBe('Secteur B'));
+        expect(checkbox.checked).toBe(false);
+    });
+
     it('shows the active sector again when the chosen one cannot be loaded', async () => {
         await show(fakeSector({ units: UNITS, others: ['Secteur B'] }));
         const select = bar()!.querySelector('select')!;
