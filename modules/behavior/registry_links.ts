@@ -39,6 +39,17 @@ export function isOsmLoaded(context: iD.Context, lot: Lot): boolean {
     return [...extent.polygon(), extent.center()].every((loc) => context.connection().isDataLoaded(loc));
 }
 
+/** Whether the OSM data of a lot is loaded (see `isOsmLoaded`), or the one at a location of a huge lot, e.g. a golf course,
+ * which is seldom all loaded. The data up to this distance, in metres, is then asked for: the map only loads its view. */
+export function isOsmLoadedIn(context: iD.Context, lot: Lot, loc: Vec2, meters: number): boolean {
+    if (isOsmLoaded(context, lot)) return true;
+    const around = new geoExtent(loc).padByMeters(meters);
+    const { isDataLoaded } = context.connection();
+    if (around.contains(lotExtent(lot)) || !isDataLoaded(loc)) return false;
+    for (const corner of around.polygon().slice(1)) if (!isDataLoaded(corner)) context.loadTileAtLoc(corner);
+    return true;
+}
+
 /** Door at exactly this location */
 export function doorAt(context: iD.Context, loc: Vec2): osmNode | undefined {
     return doorsIn(context, around(loc)).find((node) => isSamePoint(node.loc, loc));

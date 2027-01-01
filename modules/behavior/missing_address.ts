@@ -164,6 +164,37 @@ function placeTagsAround(loc: Vec2, street: string): Tags {
     }));
 }
 
+/** Tags of an address with a single number, without its postal code, which is not known here */
+function tagsOfAddress({ civics, street }: RegistryAddress & { street: string }, loc: Vec2): Tags {
+    return {
+        'addr:housenumber': civics[0],
+        // Without its section, e.g. `1re Rue (Chomedey)`
+        'addr:street': street.split(' (')[0],
+        ...placeTagsAround(loc, street)
+    };
+}
+
+/**
+ * Addresses of units having several ones which neither the RQA nor OSM has around (fork), e.g. the other entrance of a golf
+ * course. Neither the ranges, whose numbers are the ones of the RQA, nor the addresses without number or ignored.
+ * @param units Units at the same place
+ * @param sourcesOf Sources of the addresses around
+ * @returns Their text and their tags, without postal code
+ */
+export function addressesElsewhere(units: PlacedUnit[], sourcesOf: SourcesOf): { text: string; osmTags: Tags }[] {
+    const [{ loc }] = units;
+    const withNumber = units.flatMap(({ addresses }) => addresses).filter(({ civics }) => civics.length);
+    const addresses = uniqBy(withNumber, ({ text }) => text);
+    if (addresses.length < 2) return [];
+    const around = services.addressValidation.rqaPoints(new geoExtent(loc).padByMeters(MAX_DISTANCE_M));
+    return addresses
+        .filter((address): address is RegistryAddress & { street: string } => (
+            Boolean(address.street) && address.civics.length === 1 && !sourcesOf(address).includes('OSM')
+            && !around.some(({ civic, address: { street } }) => civic === address.civics[0] && street === address.street)
+        ))
+        .map((address) => ({ text: address.text, osmTags: tagsOfAddress(address, loc) }));
+}
+
 /**
  * Tags of the address of units on their door which neither the RQA nor OSM has (fork), to add to OSM with its postal
  * code, which is not known here. Undefined when it is postponed or ignored, and when it is not the only address of its lot,
@@ -185,12 +216,7 @@ export function addressNotInRqa(context: iD.Context, placeUnits: PlacedUnit[]): 
     if (!address?.street || others.length || address.civics.length > 1) return undefined;
     const sources = addressSourcesAround(context, new geoExtent(loc))(address);
     if (sources.includes('RQA') || sources.includes('OSM')) return undefined;
-    return {
-        'addr:housenumber': address.civics[0],
-        // Without its section, e.g. `1re Rue (Chomedey)`
-        'addr:street': address.street.split(' (')[0],
-        ...placeTagsAround(loc, address.street)
-    };
+    return tagsOfAddress({ ...address, street: address.street }, loc);
 }
 
 /** Edit of OSM adding an address: to a door, or else as a node at a location */
