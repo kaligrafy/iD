@@ -290,6 +290,7 @@
             "add_address": {
                 "title": "Add to OSM",
                 "description": "{address} is neither in the RQA nor in OSM. Check that the building still exists, and its postal code: nothing is sent before the changeset.",
+                "range": "The registry only has the two ends of this range: check whether there are numbers between them.",
                 "postal_code_format": "Postal code, e.g. H7X 1A1",
                 "annotation": "Add an address the RQA does not have"
             },

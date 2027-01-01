@@ -326,6 +326,12 @@ describe('behavior/missing_address addressNotInRqa', () => {
         expect(await found({ units: [unit({ addresses })] })).toEqual({ ...ADDRESS, ...PLACE });
     });
 
+    const RANGE = { addresses: [fakeAddress('12 - 12A Rue A', { street: 'Rue A', civics: ['12', '12A'], sources: ['PR', 'DGEQ'] })] };
+
+    it('has the two ends of a range', async () => {
+        expect(await found({ units: [unit(RANGE)] })).toEqual({ ...ADDRESS, ...PLACE, 'addr:housenumber': '12;12A' });
+    });
+
     type NoneCase = { description: string; content?: Partial<RegistryTile>; prepare?: () => void };
     it.each<NoneCase>([
         { description: 'the unit is not on its door yet', content: { units: [unit({ aligned: null })] } },
@@ -334,7 +340,8 @@ describe('behavior/missing_address addressNotInRqa', () => {
         { description: 'the RQA has another number in the lot', content: { rqaPoints: [neighbour('14', { loc: IN_LOT })] } },
         { description: 'the RQA declares its number in this lot, from another one', content: { rqaPoints: [{ ...neighbour('12', { street: 'Rue B' }), declaredLots: ['1'] }] } },
         { description: 'its street is not a combined one', content: { units: [unit({ addresses: [fakeAddress('12 RUE A', { street: null, sources: [] })] })] } },
-        { description: 'it is a range', content: { units: [unit({ addresses: [fakeAddress('12 - 16 Rue A', { street: 'Rue A', civics: ['12', '16'], sources: ['PR'] })] })] } },
+        { description: 'the RQA has an end of its range around', content: { units: [unit(RANGE)], rqaPoints: [neighbour('12A')] } },
+        { description: 'OSM has an end of its range around', content: { units: [unit(RANGE)] }, prepare: () => { map.addNode(NEXT_LOT, ADDRESS, 'n1'); } },
         { description: 'it has no number', content: { units: [unit({ addresses: [fakeAddress('Rue A', { street: 'Rue A', civics: [], sources: ['PR'] })] })] } },
         { description: 'the units have several addresses', content: { units: [unit(), unit({ id: 'b', ...notInRqa('14 Rue A') })] } },
         { description: 'the lot has units elsewhere', content: { units: [unit(), unit({ id: 'b', loc: IN_LOT })] } },

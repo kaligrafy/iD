@@ -290,6 +290,7 @@
             "add_address": {
                 "title": "Ajouter dans OSM",
                 "description": "{address} n’est ni dans le RQA ni dans OSM. Vérifier que le bâtiment existe encore, et son code postal: rien n’est envoyé avant le changeset.",
+                "range": "Le rôle n’a que les deux bouts de cette plage: vérifier s’il y a des numéros entre les deux.",
                 "postal_code_format": "Code postal, p. ex. H7X 1A1",
                 "annotation": "Ajouter une adresse absente du RQA"
             },

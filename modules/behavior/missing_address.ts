@@ -164,10 +164,10 @@ function placeTagsAround(loc: Vec2, street: string): Tags {
     }));
 }
 
-/** Tags of an address with a single number, without its postal code, which is not known here */
+/** Tags of an address with its number, or both ends of its range, without its postal code, which is not known here */
 function tagsOfAddress({ civics, street }: RegistryAddress & { street: string }, loc: Vec2): Tags {
     return {
-        'addr:housenumber': civics[0],
+        'addr:housenumber': civics.join(';'),
         // Without its section, e.g. `1re Rue (Chomedey)`
         'addr:street': street.split(' (')[0],
         ...placeTagsAround(loc, street)
@@ -197,8 +197,9 @@ export function addressesElsewhere(units: PlacedUnit[], sourcesOf: SourcesOf): {
 
 /**
  * Tags of the address of units on their door which neither the RQA nor OSM has (fork), to add to OSM with its postal
- * code, which is not known here. Undefined when it is postponed or ignored, and when it is not the only address of its lot,
- * or not known: what the lot has is then for the user to tell.
+ * code, which is not known here. A range has its two ends, e.g. `12;12A`: the registry does not tell the numbers between
+ * them. Undefined when it is postponed or ignored, when the RQA or OSM has one of its ends, and when it is not the only
+ * address of its lot, or not known: what the lot has is then for the user to tell.
  * @param context The iD application context
  * @param placeUnits Units at the same place
  */
@@ -213,10 +214,15 @@ export function addressNotInRqa(context: iD.Context, placeUnits: PlacedUnit[]): 
 
     const withNumber = units.flatMap(({ addresses }) => addresses).filter(({ civics }) => civics.length);
     const [address, ...others] = uniqBy(withNumber, ({ civics, street }) => `${civics} ${street}`);
-    if (!address?.street || others.length || address.civics.length > 1) return undefined;
-    const sources = addressSourcesAround(context, new geoExtent(loc))(address);
-    if (sources.includes('RQA') || sources.includes('OSM')) return undefined;
-    return tagsOfAddress({ ...address, street: address.street }, loc);
+    if (!address?.street || others.length || address.sources.includes('RQA')) return undefined;
+    const { civics, street } = address;
+    const sourcesOf = addressSourcesAround(context, new geoExtent(loc));
+    const ofRqa = service.rqaPoints(new geoExtent(loc).padByMeters(MAX_DISTANCE_M)).filter((point) => point.address.street === street);
+    const isKnown = (civic: string) => (
+        sourcesOf({ ...address, civics: [civic] }).includes('OSM') || ofRqa.some((point) => point.civic === civic)
+    );
+    if (civics.some(isKnown)) return undefined;
+    return tagsOfAddress({ ...address, street }, loc);
 }
 
 /** Edit of OSM adding an address: to a door, or else as a node at a location */

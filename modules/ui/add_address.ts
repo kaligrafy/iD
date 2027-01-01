@@ -13,9 +13,9 @@ import { formattedPostalCode } from './registry_units';
 const POSTAL_CODE_PATTERN = '\\s*[A-Za-z]\\d[A-Za-z]\\s?\\d[A-Za-z]\\d\\s*';
 
 /** Write the postal code of the DGEQ in the field, unless one is already typed, or the DGEQ does not have a single one */
-async function prefill(input: HTMLInputElement, units: PlacedUnit[], civic: string) {
+async function prefill(input: HTMLInputElement, units: PlacedUnit[], civics: string[]) {
     try {
-        const { dgeq } = await services.addressValidation.addressDetails(units.map(({ id }) => id), [], [civic]);
+        const { dgeq } = await services.addressValidation.addressDetails(units.map(({ id }) => id), [], civics);
         const [code, ...others] = uniq(dgeq.flatMap(({ postalCode }) => postalCode ?? []));
         if (code && !others.length && !input.value) input.value = formattedPostalCode(code);
     } catch {
@@ -32,7 +32,8 @@ async function prefill(input: HTMLInputElement, units: PlacedUnit[], civic: stri
  */
 export function renderAddAddress(context: iD.Context, body: any, units: PlacedUnit[]) {
     const tags = units.length ? addressNotInRqa(context, units) : undefined;
-    const address = tags && `${tags['addr:housenumber']} ${tags['addr:street']}`;
+    const civics = tags?.['addr:housenumber'].split(';') ?? [];
+    const address = tags && `${civics.join(', ')} ${tags['addr:street']}`;
 
     /** On the click of the button, which Enter in the field does too: iD prevents the forms from being submitted */
     function add(event: Event) {
@@ -50,7 +51,10 @@ export function renderAddAddress(context: iD.Context, body: any, units: PlacedUn
         .data(tags ? [address] : [], (text: string) => text)
         .join((enter: any) => {
             const form = enter.append('form').attr('class', 'registry-add-address');
-            form.append('p').text((text: string) => t('address_validation.add_address.description', { address: text }));
+            form.append('p').text((text: string) => [
+                t('address_validation.add_address.description', { address: text }),
+                ...(civics.length > 1 ? [t('address_validation.add_address.range')] : [])
+            ].join(' '));
             const label = form.append('label');
             label.append('span').text(t('address_validation.details.postal_code'));
             label.append('input')
@@ -58,7 +62,7 @@ export function renderAddAddress(context: iD.Context, body: any, units: PlacedUn
                 .attr('required', '')
                 .attr('pattern', POSTAL_CODE_PATTERN)
                 .attr('title', t('address_validation.add_address.postal_code_format'))
-                .each(function(this: HTMLInputElement) { prefill(this, units, tags!['addr:housenumber']); });
+                .each(function(this: HTMLInputElement) { prefill(this, units, civics); });
             form.append('button').attr('type', 'submit').text(t('address_validation.add_address.title'));
             return form;
         })
