@@ -466,16 +466,45 @@ describe('behavior/next_address', () => {
             expect(map.context.selectedErrorID()).toBe('a');
         });
 
-        it('goes there after 5 s without it, and tells that it is not known', async () => {
-            vi.useFakeTimers({ shouldAdvanceTime: true });
-            try {
+        describe('for 5 s', () => {
+            async function waitInVain() {
                 await startWaiting();
                 await vi.advanceTimersByTimeAsync(5500);
                 await vi.waitFor(() => expect(map.center()).toEqual(at(B)));
-                expect(map.message()).toBe(t('address_validation.next_address_not_loaded'));
-            } finally {
-                vi.useRealTimers();
             }
+
+            beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+
+            afterEach(() => { vi.useRealTimers(); });
+
+            it('goes there, and tells that it is not known', async () => {
+                await waitInVain();
+                expect(map.message()).toBe(t('address_validation.next_address_not_loaded'));
+            });
+
+            it('goes on by itself once the address is there', async () => {
+                await waitInVain();
+                map.addNode(B, COMPLETE_TAGS, 'n1');
+                map.isDataLoaded.mockReturnValue(true);
+                await vi.waitFor(() => expect(map.center()).toEqual(at(D)));
+            });
+
+            it('tells what is to do once the address is not there', async () => {
+                await waitInVain();
+                map.isDataLoaded.mockReturnValue(true);
+                const message = t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' });
+                await vi.waitFor(() => expect(map.message()).toBe(message));
+                expect(map.center()).toEqual(at(B));
+            });
+
+            it('does not go on when something else is selected meanwhile', async () => {
+                await waitInVain();
+                map.context.enter(modeSelectError(map.context, 'a', 'addressValidation') as any);
+                map.addNode(B, COMPLETE_TAGS, 'n1');
+                map.isDataLoaded.mockReturnValue(true);
+                await vi.advanceTimersByTimeAsync(500);
+                expect(map.center()).toEqual(at(B));
+            });
         });
     });
 

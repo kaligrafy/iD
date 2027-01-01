@@ -28,6 +28,9 @@ const PRELOADED_COUNT = 5;
 const MAX_WAIT_MS = 5000;
 const WAIT_STEP_MS = 100;
 
+/** How long it is then waited for there, in milliseconds (chosen by us): OSM can be slow to answer */
+const MAX_WAIT_THERE_MS = 60_000;
+
 /** Something left to do in the sector */
 interface Candidate {
     /** Unit, or else RQA address, to select */
@@ -133,10 +136,14 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean | un
     return addresses.length > 0 && !missingInOsm(context, place).length && isComplete;
 }
 
-/** Load the place of an address and its OSM data, for at most `MAX_WAIT_MS` */
-async function whenKnown(context: iD.Context, address: AddressToProcess): Promise<void> {
-    const end = Date.now() + MAX_WAIT_MS;
-    while (isSettled(context, address) === undefined && Date.now() < end) {
+/** Wait for the place of an address and its OSM data to be loaded, for a limited time and as long as it is useful */
+async function whenKnown(
+    context: iD.Context,
+    address: AddressToProcess,
+    { maxWait, isUseful = () => true }: { maxWait: number; isUseful?: () => boolean }
+): Promise<void> {
+    const end = Date.now() + maxWait;
+    while (isUseful() && isSettled(context, address) === undefined && Date.now() < end) {
         await delay(WAIT_STEP_MS);
     }
 }
@@ -230,6 +237,23 @@ function goToNode(context: iD.Context, address: AddressToProcess) {
     if (node) context.enter(modeSelect(context, [node.id]));
 }
 
+/** Once the data of the address reached is loaded, go on when it is already settled, or else tell what is to do for it.
+ * Nothing when the map was moved or something else selected meanwhile. */
+function goOnOnceKnown(context: iD.Context, address: AddressToProcess, id: string) {
+    const center = context.map().center().join();
+    const isThere = () => {
+        const selected = context.selectedErrorID();
+        return context.map().center().join() === center && (selected ? selected === id : context.mode()!.id === 'browse');
+    };
+    const known = whenKnown(context, address, { maxWait: MAX_WAIT_THERE_MS, isUseful: isThere });
+    whenSectorLoaded(context, known, () => {
+        const isDone = isSettled(context, address);
+        if (isDone === undefined || !isThere() || !isAligning(context)) return;
+        if (isDone) goToNext(context);
+        else showMessage(context, reasonOf(context, address));
+    });
+}
+
 /**
  * Go to the next place of the sector of the map. When the data to know whether it is settled is not loaded, wait for it
  * first, unless the mode of iD changes or another place is asked for meanwhile.
@@ -266,7 +290,7 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
     if (next?.address && next.address !== waited && isSettled(context, next.address) === undefined) {
         const { address } = next;
         const mode = context.mode();
-        whenSectorLoaded(context, whenKnown(context, address), () => {
+        whenSectorLoaded(context, whenKnown(context, address, { maxWait: MAX_WAIT_MS }), () => {
             if (context.mode() === mode && isAligning(context)) goToNext(context, address);
         });
         return;
@@ -279,6 +303,7 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
         const itsLoc = address && (service.unitLoc(id) ?? service.rqaLoc(id));
         if (itsLoc && isFarFrom(address, itsLoc)) goToNode(context, address);
         else goToItem(context, itsLoc ?? next.loc, id);
+        if (address && isSettled(context, address) === undefined) goOnOnceKnown(context, address, id);
     }
     if (isToLoad && error) showMessage(context, t('address_validation.load_failed', { error: error.message }));
     else if (isToLoad || !next) tellNone(context, sector, !toProcess.isLoading(sector));
