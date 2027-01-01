@@ -10,8 +10,8 @@ import { areUnitsShown, showMessage } from './address_points';
 import { isAmong, MAX_DISTANCE_M } from './address_sources';
 import { approximablePoint } from './approximate_points';
 import { addressesOfDoor } from './door_addresses';
-import { removeFromOsm } from './ignored_address';
 import { isAddressDoor } from './registry_links';
+import { removeFromOsm } from './removed_address';
 
 /** Decisions taken by hand on the addresses of a door (fork): the API saves them with the ones of the address validation
  * page. The texts of iD have their names. */
@@ -96,24 +96,22 @@ async function saveOrTell(context: iD.Context, request: Promise<void>): Promise<
 }
 
 /**
- * Save a decision on a place. When it fails, nothing changes and a message tells it. An ignored address is then removed
- * from OSM.
+ * Save a decision on a place. When it fails, nothing changes and a message tells it. An ignored or postponed address is
+ * then removed from OSM.
  * @param text Reason of the decision, or text of the note: without it, the saved one is kept
  * @returns Whether it is saved
  */
 export async function takeDecision(context: iD.Context, place: DecidedPlace, choice: Exclude<DecisionChoice, 'approximate'>, text = ''): Promise<boolean> {
     const service = services.addressValidation;
-    if (choice === 'probably_demolished') {
-        const reason = t('address_validation.postpone.probably_demolished.title');
-        return saveOrTell(context, service.decide(place, 'postpone', text ? `${reason}: ${text}` : reason));
-    }
-    if (isIgnoreChoice(choice)) {
-        const isSaved = await saveOrTell(context, service.decide(place, 'ignore', text || null));
-        if (isSaved) removeFromOsm(context, place);
-        return isSaved;
-    }
-    const decision = choice === 'report_missing' ? 'report' : choice as DoorDecision;
-    return saveOrTell(context, service.decide(place, decision, text || null));
+    const isDemolished = choice === 'probably_demolished';
+    const decision = isIgnoreChoice(choice) ? 'ignore'
+        : isDemolished ? 'postpone'
+        : choice === 'report_missing' ? 'report'
+        : choice as DoorDecision;
+    const reason = isDemolished ? [t('address_validation.postpone.probably_demolished.title'), text].filter(Boolean).join(': ') : text;
+    const isSaved = await saveOrTell(context, service.decide(place, decision, reason || null));
+    if (isSaved && (decision === 'ignore' || decision === 'postpone')) removeFromOsm(context, place);
+    return isSaved;
 }
 
 /** Undo a decision on a place, as `takeDecision` */

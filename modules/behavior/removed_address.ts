@@ -13,7 +13,7 @@ import { isAmong, MAX_DISTANCE_M } from './address_sources';
 import { isAddressDoor } from './registry_links';
 
 /**
- * Remove from OSM the addresses of a place which are ignored (fork), in one step to undo, and tell it. Only their numbers
+ * Remove from OSM the addresses of a place which are ignored or postponed (fork), in one step to undo, and tell it. Only their numbers
  * are removed from an element with other ones. A node with nothing else is deleted; an entrance, a building, a shop, etc.
  * only loses its `addr:*` tags.
  * @param context The iD application context

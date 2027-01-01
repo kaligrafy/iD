@@ -385,8 +385,8 @@
                     "ignore_nonexistent": "N’existe pas",
                     "ignore_gone": "N’existe plus"
                 },
-                "removed": "L’adresse ignorée est retirée d’OSM: annuler la dernière modification pour la remettre.",
-                "removed_annotation": "Retrait d’une adresse ignorée.",
+                "removed": "L’adresse est retirée d’OSM: annuler la dernière modification pour la remettre.",
+                "removed_annotation": "Retrait d’une adresse ignorée ou reportée.",
                 "undo": "Annuler",
                 "failed": "La décision n’est pas enregistrée: {error}"
             },
