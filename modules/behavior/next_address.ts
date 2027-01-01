@@ -1,5 +1,7 @@
+import { delay, uniq } from 'es-toolkit';
+
 import { t } from '../core/localizer';
-import type { PlacedRqaPoint, PlacedUnit } from '../core/registry_lots';
+import type { PlacedRqaPoint } from '../core/registry_lots';
 import { isSetAside } from '../core/registry_postponed';
 import type { AddressToProcess, RegistryAddress, Sector } from '../core/registry_types';
 import { geoExtent } from '../geo';
@@ -17,6 +19,11 @@ import { warnedLoc, warningsLeft } from './registry_warnings';
 /** Next places whose data is loaded in advance, so that the ones settled since the list was made are passed over without
  * waiting for it (chosen by us) */
 const PRELOADED_COUNT = 5;
+
+/** How long the data of the next place is waited for before going there without knowing whether it is settled, and how often
+ * it is looked at, in milliseconds (chosen by us) */
+const MAX_WAIT_MS = 5000;
+const WAIT_STEP_MS = 100;
 
 /** Something left to do in the sector */
 interface Candidate {
@@ -40,34 +47,45 @@ function rqaPointOf({ rqaId, lon, lat }: AddressToProcess): PlacedRqaPoint | und
         ?? rqaPoints(new geoExtent([lon, lat]).padByMeters(1)).find(({ ids }) => ids.includes(rqaId));
 }
 
-/**
- * Whether the addresses of a place are in OSM. The ones without number, e.g. the other street of a corner lot, are not
- * expected there. An end of a range can be missing when the RQA does not have it either: all the
- * ones it has there are in OSM.
- * @param units Units of the place, none for an RQA point alone
- * @param addresses Addresses of the units, or of the RQA point
- */
-function areInOsm(context: iD.Context, units: PlacedUnit[], addresses: RegistryAddress[], loc: Vec2): boolean {
+/** Where an address to process is, undefined before its place is loaded */
+function placeOf(address: AddressToProcess) {
+    const { unitId } = address;
+    const units = (unitId && services.addressValidation.getError(unitId)?.units) || [];
+    const point = units.length ? undefined : rqaPointOf(address);
+    const loc = (point ?? units[0])?.loc;
+    if (!loc) return undefined;
+    return { units, point, loc, addresses: point ? [point.address] : units.flatMap((unit) => unit.addresses) };
+}
+
+type Place = NonNullable<ReturnType<typeof placeOf>>;
+
+/** Addresses of a place missing in OSM. The ones without number, e.g. the other street of a corner lot, are not expected
+ * there when another one has a number. An end of a range can be missing when the RQA does not have it either: all the ones
+ * it has there are in OSM. */
+function missingInOsm(context: iD.Context, { units, addresses, loc }: Place): string[] {
     const sourcesOf = addressSourcesAround(context, new geoExtent(loc));
     const withNumber = addresses.filter(({ civics }) => civics.length);
-    return withNumber.length > 0
-        && withNumber.every((address) => address.civics.some((civic) => sourcesOf({ ...address, civics: [civic] }).includes('OSM')))
-        && (!units.length || rqaAddressesOf(units, sourcesOf).every(({ isInOsm }) => isInOsm));
+    if (!withNumber.length) return addresses.map(({ text }) => text);
+    const isInOsm = (address: RegistryAddress) => (
+        address.civics.some((civic) => sourcesOf({ ...address, civics: [civic] }).includes('OSM'))
+    );
+    const ofRqa = units.length ? rqaAddressesOf(units, sourcesOf).filter((address) => !address.isInOsm) : [];
+    return uniq([...withNumber.filter((address) => !isInOsm(address)), ...ofRqa].map(({ text }) => text));
 }
 
 /** Whether nothing is left to do for an address since the API made its list: with the decisions taken and the OSM data as
- * edited in iD. False when it is not known, before its place is loaded.
+ * edited in iD. Undefined when it is not known, before its place or the OSM data there is loaded.
  * An address to validate is settled once it is in OSM with its tags, even if the web interface still has it to validate. One to
  * correct is settled once it is only in OSM on the door of its place. */
-function isSettled(context: iD.Context, address: AddressToProcess): boolean {
-    const { unitId, problem } = address;
-    const units = (unitId && services.addressValidation.getError(unitId)?.units) || [];
-    const point = units.length ? undefined : rqaPointOf(address);
-    if (!units.length && !point) return false;
+function isSettled(context: iD.Context, address: AddressToProcess): boolean | undefined {
+    const { problem } = address;
+    const place = placeOf(address);
+    if (!place) return undefined;
+    const { units, point, loc, addresses } = place;
+    const isOsmKnown = context.connection().isDataLoaded(loc);
 
     if (problem === 'to_remove') {
-        return context.connection().isDataLoaded((point ?? units[0]).loc)
-            && !elementsStillInOsm(context, { units, rqaPoints: point ? [point] : [] }).length;
+        return isOsmKnown ? !elementsStillInOsm(context, { units, rqaPoints: point ? [point] : [] }).length : undefined;
     }
     if (units.some(isSetAside) || (point && isSetAside(point))) return true;
     const points = point ? [point] : services.addressValidation.rqaPointsOf(units);
@@ -75,9 +93,7 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean {
     const remarks = savedRemarks(decidedPlace(units, points)).filter(({ kind }) => kind !== 'no_postal_code');
     if (remarks.some(({ kind }) => kind !== 'note' || problem === 'not_in_osm')) return true;
 
-    const { loc } = point ?? units[0];
-    if (!context.connection().isDataLoaded(loc)) return false;
-    const addresses = point ? [point.address] : units.flatMap((unit) => unit.addresses);
+    if (!isOsmKnown) return undefined;
     const nodes = doorsIn(context, new geoExtent(loc).padByMeters(MAX_DISTANCE_M)).filter(({ tags }) => hasOneOf(tags, addresses));
     const isComplete = !addressesToComplete(nodes).length;
     if (problem === 'to_complete') return nodes.length > 0 && isComplete;
@@ -85,7 +101,22 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean {
         const door = units.length ? placeDoor(context, units) : doorAt(context, loc);
         return nodes.length === 1 && nodes[0].id === door?.id && isComplete;
     }
-    return areInOsm(context, units, addresses, loc) && (problem !== 'to_validate' || isComplete);
+    return addresses.length > 0 && !missingInOsm(context, place).length && (problem !== 'to_validate' || isComplete);
+}
+
+/** Load the place of an address and its OSM data, for at most `MAX_WAIT_MS` */
+async function whenKnown(context: iD.Context, address: AddressToProcess): Promise<void> {
+    const end = Date.now() + MAX_WAIT_MS;
+    while (isSettled(context, address) === undefined && Date.now() < end) {
+        await delay(WAIT_STEP_MS);
+    }
+}
+
+/** What is to do for an address */
+function reasonOf(context: iD.Context, address: AddressToProcess): string {
+    const place = placeOf(address);
+    if (!place || isSettled(context, address) === undefined) return t('address_validation.next_address_not_loaded');
+    return t(`address_validation.next_address_${address.problem}`, { addresses: missingInOsm(context, place).join(', ') });
 }
 
 /** What is left to do in a sector, from the place after the last one reached to the north, then from the south again */
@@ -121,7 +152,12 @@ function tellNone(context: iD.Context, { name: sector }: Sector, isComplete: boo
     showMessage(context, t(`address_validation.${key}`, { sector }));
 }
 
-function goToNext(context: iD.Context) {
+/**
+ * Go to the next place of the sector of the map. When the data to know whether it is settled is not loaded, wait for it
+ * first, unless the mode of iD changes or another place is asked for meanwhile.
+ * @param waited Address already waited for, not to wait again
+ */
+function goToNext(context: iD.Context, waited?: AddressToProcess) {
     const service = services.addressValidation;
     const { toProcess } = service;
     const sector = service.sector.current();
@@ -137,29 +173,36 @@ function goToNext(context: iD.Context) {
     const last = _lastByContext.get(context);
     const candidates = candidatesFrom(context, sector, last?.sector === sector ? last.loc : undefined);
     const [next, ...upcoming] = firstLeft(context, candidates, 1 + PRELOADED_COUNT);
+    for (const place of [next, ...upcoming]) {
+        if (!place) break;
+        service.loadTilesAround(place.loc);
+        context.loadTileAtLoc(place.loc);
+    }
+    if (next?.address && next.address !== waited && isSettled(context, next.address) === undefined) {
+        const { address } = next;
+        const mode = context.mode();
+        whenSectorLoaded(context, whenKnown(context, address), () => {
+            if (context.mode() === mode && isAligning(context)) goToNext(context, address);
+        });
+        return;
+    }
     if (next) {
         _lastByContext.set(context, { sector, loc: next.loc });
         const { address } = next;
         // By its first id, the one it is selected with
         const id = (address && !address.unitId && rqaPointOf(address)?.id) || next.id;
         goToItem(context, (address && (service.unitLoc(id) ?? service.rqaLoc(id))) ?? next.loc, id);
-        for (const place of upcoming) {
-            service.loadTilesAround(place.loc);
-            context.loadTileAtLoc(place.loc);
-        }
     }
     if (isToLoad && error) showMessage(context, t('address_validation.load_failed', { error: error.message }));
     else if (isToLoad || !next) tellNone(context, sector, !toProcess.isLoading(sector));
-    else if (next.address?.problem === 'to_validate' || next.address?.problem === 'to_correct_in_osm') {
-        showMessage(context, t(`address_validation.next_address_${next.address.problem}`));
-    }
+    else if (next.address) showMessage(context, reasonOf(context, next.address));
 }
 
 /**
  * Save the pending points and, without waiting for it, go to the next address to process of the sector of the map, from
  * south to north, and select it (fork): a unit to align, a warning, an address missing in OSM and not reported, one without
- * some tags in OSM, a postponed one still in OSM, one to correct there, or one to validate. The last five are loaded by the first call in a sector, which
- * does not wait for them.
+ * some tags in OSM, a postponed one still in OSM, one to correct there, or one to validate. The last five are loaded by the
+ * first call in a sector, which does not wait for them. A message tells what is to do for them.
  * @returns false when the gestures on the units do not apply
  */
 export function goToNextAddress(context: iD.Context): boolean {

@@ -3,7 +3,7 @@ import { goToNextAddress } from '../../../modules/behavior/next_address';
 import { t } from '../../../modules/core/localizer';
 import type { AddressToProcess, RegistryTile, Sector, Warning } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
-import { modeAddPoint } from '../../../modules/modes';
+import { modeAddPoint, modeSelectError } from '../../../modules/modes';
 import { addressMap } from '../../address_map';
 import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
 
@@ -24,7 +24,6 @@ type SettledCase = {
     osm?: Tags;
     /** Where it is, on B by default */
     osmLoc?: Vec2;
-    isOsmLoaded?: boolean;
     isPassed: boolean;
 };
 
@@ -80,7 +79,7 @@ describe('behavior/next_address', () => {
         await start([toProcess()], { warnings: [fakeWarning({ ids: ['x'], loc: C, unitId: 'c' })] });
         await expectNext(A, 'a');
         await expectNext(B, 'b');
-        expect(map.message()).toBe('');
+        expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' }));
         await expectNext(C, 'c');
         await expectNext(D, 'd');
         await expectNext(A, 'a');
@@ -180,7 +179,6 @@ describe('behavior/next_address', () => {
             osm: OSM_TAGS,
             isPassed: true
         },
-        { description: 'before the OSM data is loaded', osm: OSM_TAGS, isOsmLoaded: false, isPassed: false },
         {
             description: 'whose RQA suffix is missing in OSM',
             osm: OSM_TAGS,
@@ -354,7 +352,7 @@ describe('behavior/next_address', () => {
         }
     ];
 
-    it.each(settledCases)('an address $description is passed over: $isPassed', async ({ address, content, osm, osmLoc = B, isOsmLoaded = true, isPassed }) => {
+    it.each(settledCases)('an address $description is passed over: $isPassed', async ({ address, content, osm, osmLoc = B, isPassed }) => {
         await start([toProcess(address)], {
             sector: fakeSector({ units: [['d', ...D]] }),
             content: {
@@ -364,9 +362,103 @@ describe('behavior/next_address', () => {
             }
         });
         if (osm) map.addNode(osmLoc, osm, 'n1');
-        map.isDataLoaded.mockReturnValue(isOsmLoaded);
         goToNextAddress(map.context);
         await vi.waitFor(() => expect(map.center()).toEqual(at(isPassed ? D : B)));
+    });
+
+    describe('goToNextAddress before the OSM data of the next address is loaded', () => {
+        beforeEach(async () => {
+            await start([toProcess()], {
+                sector: fakeSector({ units: [['d', ...D]] }),
+                content: {
+                    units: [
+                        fakeUnit({ id: 'a', loc: A, aligned: true }),
+                        fakeUnit({ id: 'b', loc: B, aligned: true }),
+                        fakeUnit({ id: 'd', loc: D })
+                    ],
+                    rqaPoints: [fakeRqaPoint({ loc: B })]
+                }
+            });
+            map.isDataLoaded.mockReturnValue(false);
+        });
+
+        /** Call it, and wait until it asks for the OSM data */
+        async function startWaiting() {
+            const load = vi.spyOn(map.context, 'loadTileAtLoc');
+            goToNextAddress(map.context);
+            await vi.waitFor(() => expect(load).toHaveBeenCalledWith(B));
+        }
+
+        it('waits for it, then passes over the address which is there', async () => {
+            const center = map.center();
+            await startWaiting();
+            expect(map.center()).toEqual(center);
+            map.addNode(B, OSM_TAGS, 'n1');
+            map.isDataLoaded.mockReturnValue(true);
+            await vi.waitFor(() => expect(map.center()).toEqual(at(D)));
+        });
+
+        it('waits for it, then goes to the address which is not there', async () => {
+            await startWaiting();
+            map.isDataLoaded.mockReturnValue(true);
+            await vi.waitFor(() => expect(map.center()).toEqual(at(B)));
+            expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' }));
+        });
+
+        it('stays where it is when something else is selected meanwhile', async () => {
+            const center = map.center();
+            await startWaiting();
+            map.context.enter(modeSelectError(map.context, 'a', 'addressValidation') as any);
+            map.isDataLoaded.mockReturnValue(true);
+            await new Promise((resolve) => { setTimeout(resolve, 300); });
+            expect(map.center()).toEqual(center);
+            expect(map.context.selectedErrorID()).toBe('a');
+        });
+
+        it('goes there after 5 s without it, and tells that it is not known', async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            try {
+                await startWaiting();
+                await vi.advanceTimersByTimeAsync(5500);
+                await vi.waitFor(() => expect(map.center()).toEqual(at(B)));
+                expect(map.message()).toBe(t('address_validation.next_address_not_loaded'));
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+    });
+
+    it.each([
+        { problem: 'to_complete' as const, osm: OSM_TAGS },
+        { problem: 'to_remove' as const, osm: OSM_TAGS, postponed: { reason: null, revalidate: false } },
+        { problem: 'to_correct_in_osm' as const, osm: undefined }
+    ])('tells why it goes to an address: $problem', async ({ problem, osm, postponed = null }) => {
+        await start([toProcess({ problem })], {
+            sector: fakeSector(),
+            content: {
+                units: [fakeUnit({ id: 'b', loc: B, aligned: true, postponed })],
+                rqaPoints: [fakeRqaPoint({ loc: B, osmTags: { ...OSM_TAGS, 'addr:city': 'Laval' } })]
+            }
+        });
+        if (osm) map.addNode(B, osm, 'n1');
+        await expectNext(B, 'b');
+        expect(map.message()).toBe(t(`address_validation.next_address_${problem}`));
+    });
+
+    it('tells which suffix of the RQA is missing in OSM', async () => {
+        await start([toProcess()], {
+            sector: fakeSector(),
+            content: {
+                lots: [fakeLot({ loc: B })],
+                units: [fakeUnit({ id: 'b', loc: B, aligned: true })],
+                rqaPoints: ['12', '12A'].map((civic) => (
+                    fakeRqaPoint({ ids: [civic], loc: B, civic, address: fakeAddress(`${civic} Rue A`) })
+                ))
+            }
+        });
+        map.addNode(B, OSM_TAGS, 'n1');
+        await expectNext(B, 'b');
+        expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12A Rue A' }));
     });
 
     it('selects an RQA address without unit, by any of its ids', async () => {
