@@ -431,8 +431,10 @@ describe('behavior/next_address', () => {
     it.each([
         { problem: 'to_complete' as const, osm: OSM_TAGS },
         { problem: 'to_remove' as const, osm: OSM_TAGS, postponed: { reason: null, revalidate: false } },
-        { problem: 'to_correct_in_osm' as const, osm: undefined }
-    ])('tells why it goes to an address: $problem', async ({ problem, osm, postponed = null }) => {
+        { problem: 'to_correct_in_osm' as const, osm: undefined },
+        { problem: 'to_correct_in_osm' as const, osm: OSM_TAGS, reason: 'to_complete' },
+        { problem: 'to_correct_in_osm' as const, osm: { ...OSM_TAGS, amenity: 'public_bookcase', name: 'Books' }, reason: 'only_on_poi' }
+    ])('tells why it goes to an address: $problem with $osm in OSM', async ({ problem, osm, postponed = null, reason = problem }) => {
         await start([toProcess({ problem })], {
             sector: fakeSector(),
             content: {
@@ -442,7 +444,7 @@ describe('behavior/next_address', () => {
         });
         if (osm) map.addNode(B, osm, 'n1');
         await expectNext(B, 'b');
-        expect(map.message()).toBe(t(`address_validation.next_address_${problem}`, { addresses: '12 Rue A' }));
+        expect(map.message()).toBe(t(`address_validation.next_address_${reason}`, { addresses: '12 Rue A', poi: 'Books' }));
     });
 
     it('tells which suffix of the RQA is missing in OSM', async () => {

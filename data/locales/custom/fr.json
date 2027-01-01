@@ -426,6 +426,7 @@
             "next_address_not_loaded": "Les données ne sont pas encore chargées ici: cette adresse est peut-être déjà réglée.",
             "next_address_to_validate": "{addresses} est à valider: mettre l’adresse dans OSM sur sa porte, ou prendre une décision dans son panneau.",
             "next_address_to_correct_in_osm": "{addresses} est trop loin de sa place dans OSM, ou y est plusieurs fois: garder un seul point, sur sa porte.",
+            "next_address_only_on_poi": "{addresses} est dans OSM seulement sur un point d’intérêt, {poi}: créer l’adresse sur sa porte.",
             "add_addresses": "Ajouter les adresses",
             "add_addresses_title": "Ajouter dans OSM les adresses manquantes des points de cette vue déjà sur leur porte. Rien n’est envoyé avant le changeset.",
             "complete_addresses": "Compléter les adresses",

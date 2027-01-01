@@ -1,4 +1,5 @@
-import { civicOf, isInterpolationEnd } from '../core/registry_doors';
+import type { coreGraph } from '../core/graph';
+import { civicOf, isDoor, isInterpolationEnd } from '../core/registry_doors';
 import type { RegistryAddress } from '../core/registry_types';
 import type { geoExtent } from '../geo';
 import type { OsmEntity } from '../osm';
@@ -11,6 +12,9 @@ import { utilStripDiacritics } from '../util/util';
 /** Largest distance between an address and the OSM one with its number and street, in metres: the one used by the address
  * API, whose RQA points are not all on their door (`MAX_UNMOVED_OSM_DISTANCE_M` of address_integrator) */
 export const MAX_DISTANCE_M = 150;
+
+/** Whether an OSM element with an address is a node which is not a door, e.g. a shop */
+const isPoi = (graph: coreGraph, entity: OsmEntity) => entity.type === 'node' && !isDoor(graph, entity);
 
 /** Name of a street without its section in parentheses, e.g. `1re Rue (Chomedey)`, case, accents nor punctuation */
 function streetKey(name: string): string {
@@ -36,6 +40,14 @@ export function hasOneOf(tags: Tags, addresses: RegistryAddress[]): boolean {
     return (tags['addr:housenumber'] ?? '').split(';').some((number) => isAmong({ ...tags, 'addr:housenumber': number }, addresses));
 }
 
+/** Points of interest around a place with one of these addresses, e.g. a shop: none of them is on a door */
+export function poisWith(context: iD.Context, place: geoExtent, addresses: RegistryAddress[]): OsmEntity[] {
+    const graph = context.graph();
+    return context.history().intersects(place.padByMeters(MAX_DISTANCE_M)).filter((entity: OsmEntity) => (
+        hasOneOf(entity.tags, addresses) && isPoi(graph, entity) && !isInterpolationEnd(graph, entity)
+    ));
+}
+
 /** Sources of an address, e.g. `['OSM', 'PR', 'RQA']`, none when its street is not a combined one */
 export type SourcesOf = (address: RegistryAddress) => string[];
 
@@ -45,13 +57,14 @@ export type SourcesOf = (address: RegistryAddress) => string[];
  * on the doors.
  * @param context The iD application context
  * @param extent Extent of the places
+ * @param options `withPois`: whether an address only on a point of interest, e.g. a shop, is in OSM
  */
-export function addressSourcesAround(context: iD.Context, extent: geoExtent): SourcesOf {
+export function addressSourcesAround(context: iD.Context, extent: geoExtent, { withPois = true } = {}): SourcesOf {
     const graph = context.graph();
     const osm = new Set<string>();
     for (const entity of context.history().intersects(extent.padByMeters(MAX_DISTANCE_M)) as OsmEntity[]) {
         const keys = osmKeys(entity.tags);
-        if (!keys.length || isInterpolationEnd(graph, entity)) continue;
+        if (!keys.length || isInterpolationEnd(graph, entity) || (!withPois && isPoi(graph, entity))) continue;
         for (const key of keys) osm.add(key);
     }
     return ({ civics, street, sources }) => {
