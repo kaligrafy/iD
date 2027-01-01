@@ -253,6 +253,7 @@
             "unreachable": "L’API des adresses ne répond pas. La démarrer dans address_integrator (yarn start:api). Si elle est démarrée, l’origine de cette page manque dans son API_ALLOWED_ORIGINS.",
             "reload": "Recharger la page pour utiliser cette adresse. Les points déplacés mais pas encore enregistrés sont gardés pour l’ancienne.",
             "show_layer": "Afficher les lots et les points",
+            "show_history": "Afficher les anciennes adresses du RQA",
             "load_failed": "Les données ne sont pas chargées: {error}",
             "no_lots": "Sans cadastre dans la base de l’API, Maj+clic ne place pas les points.",
             "move_annotation": "Déplacer un point du rôle foncier",
@@ -286,6 +287,27 @@
             "destroyed": {
                 "label": "{address} · détruite au RQA {date}",
                 "panel": "{address}, dans ce lot, est détruite selon le RQA depuis le {date}."
+            },
+            "removed": {
+                "label": "{address} · retirée du RQA, présente {versions}",
+                "panel": "{address}, dans ce lot, a été retirée du RQA. Elle y était {versions}.",
+                "versions": "de {first} à {last}",
+                "destroyed": "Détruite selon le RQA depuis le {date}.",
+                "unknown": "Le RQA ne dit pas pourquoi: le bâtiment peut encore exister."
+            },
+            "changes": {
+                "separator": ": ",
+                "absent": "absente du RQA",
+                "returned": "de retour dans le RQA",
+                "added": "ajoutée au RQA",
+                "end_date": "date de fin",
+                "civic_number": "numéro civique",
+                "unit": "unité",
+                "street": "rue",
+                "postal_code": "code postal",
+                "municipality": "municipalité",
+                "lot": "lot déclaré",
+                "point": "point déplacé"
             },
             "add_address": {
                 "title": "Ajouter dans OSM",

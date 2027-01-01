@@ -5,7 +5,7 @@ import { uiSection } from '../section';
 
 /**
  * Map data section of the address validation (fork): the address of the address API, what is missing from it, and
- * whether the layer is shown.
+ * whether the layer and the history of the RQA are shown.
  * @param context The iD application context
  * @returns The section
  */
@@ -68,18 +68,23 @@ export function uiSectionAddressValidation(context: iD.Context) {
         return service.hasLots() === false ? t('address_validation.no_lots') : null;
     }
 
-    function renderShowLayer(container: any) {
+    function renderCheckboxes(container: any) {
         const layer = context.layers().layer('address-validation');
         const list = container.selectAll('.layer-list').data(service.status() === 'off' ? [] : [0]);
         list.exit().remove();
-        const label = list.enter().append('ul').attr('class', 'layer-list')
-            .append('li').attr('class', 'address-show-layer')
-            .append('label');
-        label.append('input')
-            .attr('type', 'checkbox')
-            .on('change', function(this: HTMLInputElement) { layer.enabled(this.checked); });
-        label.append('span').call(t.append('address_validation.show_layer'));
+        const lines = list.enter().append('ul').attr('class', 'layer-list');
+
+        function addCheckbox(className: string, title: string, onChange: (isChecked: boolean) => void) {
+            const label = lines.append('li').attr('class', className).append('label');
+            label.append('input')
+                .attr('type', 'checkbox')
+                .on('change', function(this: HTMLInputElement) { onChange(this.checked); });
+            label.append('span').call(t.append(title));
+        }
+        addCheckbox('address-show-layer', 'address_validation.show_layer', (isChecked) => { layer.enabled(isChecked); });
+        addCheckbox('address-show-history', 'address_validation.show_history', service.showHistory);
         container.select('.address-show-layer input').property('checked', layer.enabled());
+        container.select('.address-show-history input').property('checked', service.isHistoryShown());
     }
 
     function renderDisclosureContent(selection: any) {
@@ -87,7 +92,7 @@ export function uiSectionAddressValidation(context: iD.Context) {
         container = container.enter().append('div').attr('class', 'address-validation-container').merge(container);
         renderUrl(container);
         renderText(container, 'address-api-state', problem());
-        renderShowLayer(container);
+        renderCheckboxes(container);
     }
 
     service?.onChange(section.reRender);

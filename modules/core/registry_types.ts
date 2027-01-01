@@ -142,6 +142,22 @@ export interface DestroyedAddress {
     destroyedOn: string;
 }
 
+/** RQA addresses with the same last known point, civic number and street name, missing from the latest version of the RQA */
+export interface RemovedAddress {
+    /** First `identifiant_unique_adresse` of the addresses */
+    id: string;
+    lon: number;
+    lat: number;
+    /** Civic number and street name in the RQA */
+    text: string;
+    /** First version of the RQA with them, e.g. `2026-03-01`, null for the oldest one the API has: they can be older */
+    firstVersion: string | null;
+    /** Last version with them */
+    lastVersion: string;
+    /** null when the RQA removed them without telling why, as most of them */
+    destroyedOn: string | null;
+}
+
 /** Answer of `propertyRegistry.tile` */
 export interface RegistryTile {
     /** null without cadastre in the database of the API */
@@ -152,6 +168,8 @@ export interface RegistryTile {
     rqaPoints: RqaPoint[];
     /** Undefined with an API older than this module */
     destroyedAddresses?: DestroyedAddress[];
+    /** Undefined with an API older than this property */
+    removedAddresses?: RemovedAddress[];
 }
 
 /** RQA address with the values of its columns, null when they are empty */
@@ -183,6 +201,19 @@ export interface RqaDetails {
     modifiedOn: string | null;
 }
 
+/** What changed in an RQA address from a version of the RQA to the next one */
+export interface RqaChange {
+    /** e.g. `2026-03-01` */
+    version: string;
+    /** Civic number and street name in the RQA */
+    address: string;
+    /** `absent` from this version, `returned` in it, `added` in it, or the value which changed */
+    kind: 'absent' | 'returned' | 'added' | 'end_date' | 'civic_number' | 'unit' | 'street' | 'postal_code' | 'municipality' | 'lot' | 'point';
+    oldValue: string | null;
+    /** Distance in metres for a moved point, without old value */
+    newValue: string | null;
+}
+
 /** DGEQ address */
 export interface DgeqDetails {
     id: number;
@@ -200,6 +231,8 @@ export interface DgeqDetails {
 /** Answer of `propertyRegistry.addressDetails`, by civic number and unit */
 export interface AddressDetails {
     rqa: RqaDetails[];
+    /** By version, undefined with an API older than this property */
+    rqaChanges?: RqaChange[];
     dgeq: DgeqDetails[];
 }
 

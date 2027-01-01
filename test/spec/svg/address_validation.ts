@@ -19,6 +19,7 @@ import {
     FAKE_LOC,
     fakeAddress,
     fakeDestroyed,
+    fakeRemoved,
     fakeLot,
     fakeOsmConnection,
     fakeProjection,
@@ -643,6 +644,23 @@ describe('svg/address_validation', () => {
         expect(textsOf('rqa-destroyed-labels').sort()).toEqual(expected);
         // Two lines for each cross
         expect(circles('rqa-destroyed')).toBe(2 * crosses);
+    });
+
+    it('marks the addresses removed from the RQA while its history is shown, as the destroyed ones when it tells so', async () => {
+        const removedAddresses = [
+            fakeRemoved(),
+            fakeRemoved({ id: 'rqa-8', loc: metersFrom(FAKE_LOC, 0, 30), text: '8 Rue A', destroyedOn: '2025-10-01' })
+        ];
+        api.service.showHistory(true);
+        await drawContent({ units: [fakeUnit({ loc: metersFrom(FAKE_LOC, 0, 60) })], removedAddresses });
+        expect(textsOf('rqa-removed-labels')).toEqual([['6 Rue A · removed from the RQA, was there from … to 2026-03-01']]);
+        expect(textsOf('rqa-destroyed-labels')).toEqual([['8 Rue A · RQA destroyed 2025-10-01']]);
+        // Two lines for each cross
+        expect([circles('rqa-removed'), circles('rqa-destroyed')]).toEqual([2, 2]);
+        api.service.showHistory(false);
+        draw();
+        expect(textsOf('rqa-removed-labels')).toEqual([]);
+        expect([circles('rqa-removed'), circles('rqa-destroyed')]).toEqual([0, 0]);
     });
 
     it('writes OSM with the addresses which are there, as edited', async () => {

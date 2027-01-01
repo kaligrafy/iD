@@ -16,6 +16,7 @@ import {
     FAKE_LOC,
     fakeAddress,
     fakeDestroyed,
+    fakeRemoved,
     fakeLot,
     fakeOsmConnection,
     fakeRqaDetails,
@@ -116,6 +117,22 @@ describe('ui/address_editor', () => {
             t('address_validation.destroyed.panel', { address, date: '2026-02-01' })
         )));
         expect(all('form.registry-add-address')).toHaveLength(1);
+    });
+
+    it('shows the addresses of the lot removed from the RQA once its history is shown', async () => {
+        const removedAddresses = [
+            fakeRemoved(),
+            fakeRemoved({ id: 'rqa-8', text: '8 Rue A', firstVersion: '2026-02-01', destroyedOn: '2026-02-15' })
+        ];
+        const editor = await show([fakeUnit()], undefined, { removedAddresses });
+        expect(texts('.registry-destroyed')).toEqual([]);
+        api.service.showHistory(true);
+        editor.error(api.service.getError('unit-1')!);
+        expect(texts('.registry-destroyed')).toEqual([
+            '6 Rue A, in this lot, was removed from the RQA. It was there from … to 2026-03-01. The RQA does not tell why: the building can still be there.',
+            '8 Rue A, in this lot, was removed from the RQA. It was there from 2026-02-01 to 2026-03-01. Destroyed according to the RQA on 2026-02-15.'
+        ]);
+        api.service.showHistory(false);
     });
 
     it('has the buttons making the OSM nodes of the addresses the RQA has, in the lot of the unit', async () => {

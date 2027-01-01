@@ -36,7 +36,8 @@ import { createRegistrySector, type RegistrySector } from '../core/registry_sect
 import { createRegistryToProcess, type RegistryToProcess } from '../core/registry_to_process';
 import { createRegistryWarnings, type RegistryWarnings } from '../core/registry_warnings';
 import { t } from '../core/localizer';
-import type { AddressDetails, DestroyedAddress, DoorDecision, Lot, RegistryTile, SavedDecisions } from '../core/registry_types';
+import { prefs } from '../core/preferences';
+import type { AddressDetails, DestroyedAddress, DoorDecision, Lot, RegistryTile, RemovedAddress, SavedDecisions } from '../core/registry_types';
 import { geoExtent, geoRawMercator, geoSphericalDistance, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
@@ -66,6 +67,9 @@ const MAX_SECOND_LOT_M = 100;
 /** Units with exactly the same location, or else an RQA point alone, selected in iD like the items of the QA services */
 export type RegistryItem = QAItem & { units: PlacedUnit[]; rqaPoint?: PlacedRqaPoint };
 
+/** Preference with whether the history of the RQA is shown: the addresses it removed, and the changes of the others */
+const HISTORY_PREF = 'address-validation-rqa-history';
+
 /** Name of the service in the items of iD */
 const SERVICE = 'addressValidation';
 
@@ -92,6 +96,11 @@ export interface AddressValidation {
     /** RQA points where they are now, moved or not */
     rqaPoints(extent: geoExtent): PlacedRqaPoint[];
     destroyedAddresses(extent: geoExtent): DestroyedAddress[];
+    /** None while the history of the RQA is hidden */
+    removedAddresses(extent: geoExtent): RemovedAddress[];
+    /** Whether the history of the RQA is shown, hidden by default */
+    isHistoryShown(): boolean;
+    showHistory(isShown: boolean): void;
     /** RQA points following these units of a place: the ones placed with them. Otherwise the ones of their lot, when it
      * (see `propertyAt`) has units and RQA points at one place each, with the same civic number. An RQA point is of the
      * lot where it is when a unit there has its number, or else of the one it declares. One placed alone is not placed
@@ -227,6 +236,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _rqaPoints = new Map<string, PlacedRqaPoint>();
     const _rqaTree = new RBush<Boxed<PlacedRqaPoint>>();
     const _destroyedTree = new RBush<Boxed<DestroyedAddress>>();
+    const _removedTree = new RBush<Boxed<RemovedAddress>>();
     /** All the ids of each RQA point, by the first one, loaded or not */
     const _rqaIds = new Map<string, string[]>();
     const _unitMoves = createRegistryMoves<UnitPosition>();
@@ -278,7 +288,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         place(_rqaPoints, _rqaTree, { ...point, ..._rqaMoves.position(point.id)! })
     );
 
-    function addTile({ lots, formerYear, units, rqaPoints, destroyedAddresses = [] }: RegistryTile) {
+    function addTile({ lots, formerYear, units, rqaPoints, destroyedAddresses = [], removedAddresses = [] }: RegistryTile) {
         _hasLots = lots !== null;
         _formerYear = formerYear;
         // A lot over several tiles is in each of them
@@ -298,6 +308,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             placeRqaPoint({ ...point, id });
         }
         _destroyedTree.load(destroyedAddresses.map((address) => pointBox(address, [address.lon, address.lat])));
+        _removedTree.load(removedAddresses.map((address) => pointBox(address, [address.lon, address.lat])));
     }
 
     async function loadTile({ id, extent }: Tile) {
@@ -330,11 +341,22 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
 
     const search = <T>(tree: RBush<Boxed<T>>, extent: geoExtent) => tree.search(extent.bbox()).map(({ data }) => data);
 
+    const isHistoryShown = () => prefs(HISTORY_PREF) === 'true';
+
     const inExtent: Pick<AddressValidation, 'lots' | 'units' | 'rqaPoints' | 'destroyedAddresses'> = {
         lots: (extent) => search(_lotTree, extent),
         units: (extent) => search(_unitTree, extent),
         rqaPoints: (extent) => search(_rqaTree, extent),
         destroyedAddresses: (extent) => search(_destroyedTree, extent)
+    };
+
+    const ofHistory: Pick<AddressValidation, 'removedAddresses' | 'isHistoryShown' | 'showHistory'> = {
+        removedAddresses: (extent) => (isHistoryShown() ? search(_removedTree, extent) : []),
+        isHistoryShown,
+        showHistory(isShown) {
+            prefs(HISTORY_PREF, isShown ? 'true' : null);
+            tellChange();
+        }
     };
 
     function smallestLotAt(loc: Vec2, isGone: boolean) {
@@ -536,6 +558,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         formerYear: () => _formerYear,
         error: () => _error,
         ...inExtent,
+        ...ofHistory,
         ...deciding,
         ...ofSector,
         rqaPointsOf,

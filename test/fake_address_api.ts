@@ -1,6 +1,7 @@
 import { createAddressApi, setAddressApiUrl, type ApiSocket } from '../modules/core/address_api';
 import type {
     DestroyedAddress,
+    RemovedAddress,
     DgeqDetails,
     Lot,
     RegistryAddress,
@@ -175,6 +176,20 @@ export function fakeDestroyed({ loc = FAKE_LOC, ...properties }: Partial<Destroy
     return { id: 'rqa-9', lon: loc[0], lat: loc[1], text: '10 Rue A', destroyedOn: '2026-02-01', ...properties };
 }
 
+/** RQA address removed from it on `FAKE_LOC` or at this location, with these properties replaced */
+export function fakeRemoved({ loc = FAKE_LOC, ...properties }: Partial<RemovedAddress> & { loc?: Vec2 } = {}): RemovedAddress {
+    return {
+        id: 'rqa-removed',
+        lon: loc[0],
+        lat: loc[1],
+        text: '6 Rue A',
+        firstVersion: null,
+        lastVersion: '2026-03-01',
+        destroyedOn: null,
+        ...properties
+    };
+}
+
 /** RQA address with its details, `12 Rue A` by default */
 export function fakeRqaDetails(properties: Partial<RqaDetails> = {}): RqaDetails {
     return {
@@ -254,7 +269,8 @@ function tileOf(content: Partial<RegistryTile>, [west, south, east, north]: numb
         formerYear: 2025,
         units: content.units?.filter(contains) ?? [],
         rqaPoints: content.rqaPoints?.filter(contains) ?? [],
-        destroyedAddresses: content.destroyedAddresses?.filter(contains)
+        destroyedAddresses: content.destroyedAddresses?.filter(contains),
+        removedAddresses: content.removedAddresses?.filter(contains)
     };
 }
 

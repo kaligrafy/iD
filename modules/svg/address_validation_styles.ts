@@ -1,9 +1,10 @@
 import { uniqBy } from 'es-toolkit';
 
 import type { SourcesOf } from '../behavior/address_sources';
+import { t } from '../core/localizer';
 import type { PlacedUnit } from '../core/registry_lots';
 import { postponedText } from '../core/registry_postponed';
-import type { Lot, RegistryAddress } from '../core/registry_types';
+import type { Lot, RegistryAddress, RemovedAddress } from '../core/registry_types';
 import type { Line } from './text_placement';
 
 /** Styles of the lots, property registry units and RQA points (fork): colors, sizes in pixels and texts */
@@ -61,6 +62,13 @@ export const ALIGNED_POINT = { radius: 2.5, stroke: '#ffffff', strokeWidth: 1, s
 export const RQA_POINT = { radius: 3.5, stroke: '#ffffff', strokeWidth: 1, opacity: 0.5 };
 /** Cross on a destroyed RQA address, with half its width, and its text */
 export const DESTROYED = { radius: 4, stroke: '#ff6b6b', strokeWidth: 2 };
+/** The same for an address the RQA removed without telling why */
+export const REMOVED = { ...DESTROYED, stroke: '#cccccc' };
+/** When an address the RQA removed was still there, e.g. `from 2026-03-01 to 2026-05-01`, or `from …` when it can be
+ * older than the versions the API has */
+export const removedVersions = ({ firstVersion, lastVersion }: RemovedAddress) => (
+    t('address_validation.removed.versions', { first: firstVersion ?? '…', last: lastVersion })
+);
 /** Where a point is while it is dragged: the center of the cursor (`insert-waypoint.svg`), elsewhere once snapped */
 export const DRAGGED_POINT = { radius: 2, fill: '#ff0000', stroke: '#ffffff', strokeWidth: 1, strokeOpacity: 0.5 };
 /** Text of the postponed units, and once they are to validate again */

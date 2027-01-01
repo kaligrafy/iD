@@ -13,7 +13,7 @@ import { t } from '../core/localizer';
 import { isSamePoint, roundedLoc } from '../core/registry_doors';
 import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import { isSetAside } from '../core/registry_postponed';
-import type { DestroyedAddress, Lot, RegistryAddress } from '../core/registry_types';
+import type { Lot, RegistryAddress } from '../core/registry_types';
 import { geoExtent, geoMetersToLon, geoVecLength, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
 import type { Vec2 } from '../geo/vector';
@@ -38,6 +38,8 @@ import {
     ownersLabel,
     placeLabels,
     placeRings,
+    REMOVED,
+    removedVersions,
     RINGS,
     RQA_POINT,
     rqaColor,
@@ -68,6 +70,17 @@ interface Place<T> {
     loc: Vec2;
     members: T[];
 }
+
+/** RQA address destroyed or removed, with its class in `GONE_STYLES` and its text */
+interface GoneAddress {
+    id: string;
+    lon: number;
+    lat: number;
+    className: string;
+    label: string;
+}
+
+const GONE_STYLES: Record<string, typeof DESTROYED> = { 'rqa-destroyed': DESTROYED, 'rqa-removed': REMOVED };
 
 /** Path of all the objects with the same style: one element per object is four times slower in a dense borough */
 interface StyledPath {
@@ -225,14 +238,32 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         }));
     }
 
-    /** Crosses on the destroyed RQA addresses */
-    function destroyedPaths(addresses: DestroyedAddress[]): StyledPath[] {
-        const { radius: r, ...style } = DESTROYED;
-        const crosses = addresses.map(({ lon, lat }) => {
-            const [x, y] = projection([lon, lat]);
-            return `M${x - r},${y - r}L${x + r},${y + r}M${x - r},${y + r}L${x + r},${y - r}`;
+    /** RQA addresses of an extent which are destroyed, and removed from it while its history is shown */
+    function goneAddresses(extent: geoExtent): GoneAddress[] {
+        const destroyed = getService()!.destroyedAddresses(extent).map((address) => ({
+            ...address,
+            className: 'rqa-destroyed',
+            label: t('address_validation.destroyed.label', { address: address.text, date: address.destroyedOn })
+        }));
+        const removed = getService()!.removedAddresses(extent).map((address) => ({
+            ...address,
+            className: address.destroyedOn ? 'rqa-destroyed' : 'rqa-removed',
+            label: address.destroyedOn
+                ? t('address_validation.destroyed.label', { address: address.text, date: address.destroyedOn })
+                : t('address_validation.removed.label', { address: address.text, versions: removedVersions(address) })
+        }));
+        return [...destroyed, ...removed];
+    }
+
+    /** Crosses on the destroyed and removed RQA addresses */
+    function gonePaths(addresses: GoneAddress[]): StyledPath[] {
+        return Object.entries(GONE_STYLES).map(([className, { radius: r, ...style }]) => {
+            const crosses = addresses.filter((address) => address.className === className).map(({ lon, lat }) => {
+                const [x, y] = projection([lon, lat]);
+                return `M${x - r},${y - r}L${x + r},${y + r}M${x - r},${y + r}L${x + r},${y - r}`;
+            });
+            return { className, d: crosses.join(''), ...style };
         });
-        return [{ className: 'rqa-destroyed', d: crosses.join(''), ...style }];
     }
 
     /** Opacity of units, or of the texts at their place: opaque while something is left to do or to save */
@@ -447,16 +478,14 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         };
     }
 
-    function destroyedText({ id, lon, lat, text, destroyedOn }: DestroyedAddress): TextBlock {
-        const lines = [{
-            text: t('address_validation.destroyed.label', { address: text, date: destroyedOn }),
-            color: DESTROYED.stroke
-        }];
-        const positions = positionsAround(projection([lon, lat]), lines, DESTROYED.radius);
-        return { id: `destroyed-${id}`, className: 'rqa-destroyed-labels', lines, positions };
+    function goneText({ id, lon, lat, className, label }: GoneAddress): TextBlock {
+        const { radius, stroke } = GONE_STYLES[className];
+        const lines = [{ text: label, color: stroke }];
+        const positions = positionsAround(projection([lon, lat]), lines, radius);
+        return { id: `${className}-${id}`, className: `${className}-labels`, lines, positions };
     }
 
-    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[], osm: osmNode[], destroyed: DestroyedAddress[], sourcesOf: SourcesOf): PlacedText[] {
+    function texts(lots: Lot[], units: Place<PlacedUnit>[], rqa: Place<PlacedRqaPoint>[], osm: osmNode[], gone: GoneAddress[], sourcesOf: SourcesOf): PlacedText[] {
         const unitsAt = new Map(units.map(({ loc, members }) => [loc.join(), members]));
         const addressesAt = groupBy([
             ...units.flatMap(({ members }) => members.map(({ loc, addresses }) => ({ loc, addresses }))),
@@ -486,7 +515,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             ...toAlign.filter((place) => place !== centered).map(unitTextOf),
             ...aligned.map(unitTextOf),
             ...osmAlone.map((node) => osmText(node, osmSourcesOf)),
-            ...destroyed.map(destroyedText),
+            ...gone.map(goneText),
             ...lots.map(ownersText),
             ...rqa.map((place) => rqaText(place, unitsAt.get(place.loc.join()) ?? [], sourcesOf))
         ];
@@ -655,7 +684,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         _toRemoveKeys = new Set(toRemove.map(keyOf));
         // Nothing is to complete in an address to remove
         _incompleteKeys = new Set(addressesToComplete(osm).map(({ loc }) => keyOf(loc)).filter((key) => !_toRemoveKeys.has(key)));
-        const destroyed = isWritten ? service.destroyedAddresses(extent) : [];
+        const gone = isWritten ? goneAddresses(extent) : [];
         const stacks = isWritten ? units.filter(({ members }) => members.length > 1) : [];
 
         drawOsmAddresses(selection, osm, units);
@@ -667,10 +696,10 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             ...(isWritten ? [...doorPaths(units), ...warningPaths(extent)] : []),
             ...rqaPaths(rqa.filter(({ loc }) => !ringed.has(keyOf(loc)))),
             ...unitPaths(units, rqa),
-            ...destroyedPaths(destroyed)
+            ...gonePaths(gone)
         ]);
         drawPaths(selection, 'registry-counts', countPaths(stacks));
-        drawTexts(selection, [...(isWritten ? texts(lots, units, rqa, osm, destroyed, sourcesOf) : []), ...stacks.map(countText)]);
+        drawTexts(selection, [...(isWritten ? texts(lots, units, rqa, osm, gone, sourcesOf) : []), ...stacks.map(countText)]);
         drawDraggedPoint(selection, dragged);
         // The dragged ones too: their target takes the events of the mouse
         drawTargets(isDetailed ? places : [], isDetailed ? rqaPoints : []);
