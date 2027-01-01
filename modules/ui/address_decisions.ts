@@ -16,6 +16,8 @@ interface ListedDecision {
     decision: DoorDecision | 'approximate';
     text: string;
     label: string;
+    /** Whether it no longer applies: the address is to validate again */
+    isToValidate?: boolean;
 }
 
 /** Text given at first by a choice, to complete or change */
@@ -23,11 +25,47 @@ function defaultText(choice: string): string {
     return choice === 'ignore_nonexistent' || choice === 'ignore_gone' ? t(`address_validation.decisions.default_texts.${choice}`) : '';
 }
 
+/** Choice of the menu and its text */
+interface FilledChoice {
+    choice: DecisionChoice | '';
+    text: string;
+}
+
+/** Decisions from the one which settles the most to a simple note: the first one saved is the active action (chosen by us) */
+const BY_IMPORTANCE: ListedDecision['decision'][] = [
+    'ignore', 'postpone', 'report', 'report_mamh', 'no_postal_code', 'approximate', 'note'
+];
+
+/** Choice and text which gave a saved decision */
+function choiceOf({ decision, text }: ListedDecision, choices: DecisionChoice[]): FilledChoice {
+    if (decision === 'ignore') {
+        const choice = (['ignore_nonexistent', 'ignore_gone'] as const).find((reason) => text.startsWith(defaultText(reason)));
+        return { choice: choice ?? 'ignore_other', text };
+    }
+    const demolished = t('address_validation.postpone.probably_demolished.title');
+    if (decision === 'postpone' && text.startsWith(demolished) && choices.includes('probably_demolished')) {
+        return { choice: 'probably_demolished', text: text.slice(demolished.length).replace(/^: /, '') };
+    }
+    return { choice: decision === 'report' && !choices.includes('report') ? 'report_missing' : decision, text };
+}
+
+/** Active action of a place, among its choices: none when nothing is saved, or when it is to validate again */
+function activeChoice(listed: ListedDecision[], choices: DecisionChoice[]): FilledChoice {
+    return BY_IMPORTANCE
+        .flatMap((decision) => listed.filter((saved) => saved.decision === decision && !saved.isToValidate))
+        .map((saved) => choiceOf(saved, choices))
+        .find(({ choice }) => choice && choices.includes(choice)) ?? { choice: '', text: '' };
+}
+
+/** Active action each form was last given */
+const _activeByForm = new WeakMap<HTMLFormElement, FilledChoice>();
+
 /** Decisions saved on a place: each text once */
 function listedDecisions(place: DecidedPlace): ListedDecision[] {
     const postponed = [...place.units, ...place.rqaPoints].flatMap(({ postponed: decision }) => decision ?? []).map((decision) => ({
         decision: 'postpone' as const,
         text: decision.reason ?? '',
+        isToValidate: decision.revalidate,
         label: t(`address_validation.postpone.panel.${decision.revalidate ? 'to_validate' : 'postponed'}`, { decision: postponedText(decision) })
     }));
     const points = place.units.length ? place.units : [approximablePoint(place) ?? []].flat();
@@ -48,9 +86,9 @@ function listedDecisions(place: DecidedPlace): ListedDecision[] {
 /**
  * Draw the decisions on the addresses of a door (fork): the saved ones, each with a button to undo it, a button removing
  * the postponed ones from OSM when they are still there, then a menu and a
- * text to take another one or to change the text of a saved one. An approximate point has a distance instead of a
- * text, also given by a line on the map: the one to the farthest corner of its lot at first. What is typed is kept when it
- * is drawn again for the same place.
+ * text to take another one or to change the text of a saved one. The active action is selected at first. An approximate
+ * point has a distance instead of a text, also given by a line on the map once it is chosen or its distance is clicked: the
+ * one to the farthest corner of its lot at first. What is typed is kept when it is drawn again for the same place.
  * @param context The iD application context
  * @param body Selection of the element with them
  * @param place What the decisions are on
@@ -137,10 +175,11 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         const lot = services.addressValidation.propertyAt(loc);
         const corner = lot && farthestCorner(lot, loc);
         const isGiven = 'given' in distanceInput!.dataset;
+        const isAdjusted = 'adjusted' in distanceInput!.dataset;
         if (!isGiven) distanceInput!.value = String(maxErrorM ?? (corner ? errorBetween(loc, corner) : ''));
         const meters = distanceInput!.valueAsNumber;
         const towards = (isGiven ? errorLineEnd(context, formNode!) : undefined) ?? corner ?? loc;
-        if (meters > 0) drawLine(locAtDistance(loc, towards, meters));
+        if (isAdjusted && meters > 0) drawLine(locAtDistance(loc, towards, meters));
         else hideErrorLine(context, formNode!);
     }
 
@@ -154,10 +193,38 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         drawLine(loc);
     }
 
+    /** Empty the form, then select the active action */
     function clear() {
         formNode!.reset();
         delete distanceInput!.dataset.given;
+        delete distanceInput!.dataset.adjusted;
+        const { choice, text } = _activeByForm.get(formNode!)!;
+        formNode!.querySelector('select')!.value = choice;
+        formNode!.querySelector('textarea')!.value = text;
+        setRequired(choice);
         showFields();
+    }
+
+    /** Select the active action when it is another one than before, unless the form was changed since */
+    function selectActive() {
+        if (!formNode) return;
+        const former = _activeByForm.get(formNode) ?? { choice: '', text: '' };
+        const active = activeChoice(listed, choices);
+        _activeByForm.set(formNode, active);
+        const isChanged = formNode.querySelector('select')!.value !== former.choice
+            || formNode.querySelector('textarea')!.value !== former.text
+            || 'adjusted' in distanceInput!.dataset;
+        if (!isChanged && (active.choice !== former.choice || active.text !== former.text)) clear();
+    }
+
+    function setRequired(choice: string) {
+        formNode!.querySelector('textarea')!.required = choice === 'note' || isIgnoreChoice(choice);
+    }
+
+    /** Show the line of the distance, to change it */
+    function adjust() {
+        distanceInput!.dataset.adjusted = '';
+        showDistance();
     }
 
     /** Give the text of the choice, or the one already saved to change it, unless another one is typed */
@@ -165,12 +232,13 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         const select = event.currentTarget as HTMLSelectElement;
         const textarea = select.form!.querySelector('textarea')!;
         const { value: choice } = select;
-        const given = [...listed.map(({ text }) => text), ...choices.map(defaultText)];
+        const saved = listed.map((decision) => choiceOf(decision, choices));
+        const given = [...saved.map(({ text }) => text), ...choices.map(defaultText)];
         const isTyped = textarea.value && !given.includes(textarea.value);
-        const isIgnored = isIgnoreChoice(choice);
-        const decision = isIgnored ? 'ignore' : choice === 'report_missing' ? 'report' : choice;
-        if (!isTyped) textarea.value = defaultText(choice) || (listed.find((saved) => saved.decision === decision)?.text ?? '');
-        textarea.required = choice === 'note' || isIgnored;
+        if (!isTyped) textarea.value = saved.find((other) => other.choice === choice)?.text ?? defaultText(choice);
+        setRequired(choice);
+        if (choice === 'approximate') distanceInput!.dataset.adjusted = '';
+        else delete distanceInput!.dataset.adjusted;
         showFields();
     }
 
@@ -195,9 +263,12 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
 
     form.select('select').on('change', choose);
     form.select('button').on('click', save);
-    form.select('input').on('input', () => {
-        distanceInput!.dataset.given = '';
-        showDistance();
-    });
+    form.select('input')
+        .on('input', () => {
+            distanceInput!.dataset.given = '';
+            adjust();
+        })
+        .on('focus', adjust);
+    selectActive();
     showFields();
 }

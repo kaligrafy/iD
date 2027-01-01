@@ -155,11 +155,13 @@ describe('ui/address_decisions', () => {
             expect(lineMeters()).toBeCloseTo(40, 0);
             button().click();
             expect(unit()).toMatchObject({ aligned: true, approximate: true, maxErrorM: 40 });
-            expect([saved(), line(), select().value]).toEqual([[LABEL], null, '']);
-            choose('approximate');
-            expect(distance().value).toBe('40');
+            expect([saved(), line(), select().value, distance().value]).toEqual([[LABEL], null, 'approximate', '40']);
+            distance().dispatchEvent(new Event('focus'));
+            expect(lineMeters()).toBeCloseTo(40, 0);
             (all('li button')[0] as HTMLButtonElement).click();
             expect(unit()).toMatchObject({ approximate: false, maxErrorM: null });
+            map.context.enter(modeBrowse(map.context) as any);
+            expect([line(), select().value]).toEqual([null, '']);
         });
 
         it.each(['', '0', '1.5'])('does not save the distance "%s"', (value) => {
@@ -269,7 +271,7 @@ describe('ui/address_decisions', () => {
         }]));
     });
 
-    it('lists what the API has saved, each text once, then empties the form', async () => {
+    it('lists what the API has saved, each text once, then selects the active action', async () => {
         const report = { kind: 'report' as const, text: null };
         await start(
             { units: [fakeUnit(), fakeUnit({ id: 'unit-2' })], rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'] })] },
@@ -284,6 +286,46 @@ describe('ui/address_decisions', () => {
         expect(button().disabled).toBe(true);
         await vi.waitFor(() => expect(button().disabled).toBe(false));
         expect(saved()).toEqual(['Note: A note', 'Reported to the RQA']);
+        expect([select().value, textarea().value]).toEqual(['report', '']);
+    });
+
+    const POSTPONED = { reason: null, revalidate: false };
+    it.each<{ description: string; unit: Partial<RegistryUnit>; expected: [choice: string, text: string] }>([
+        { description: 'nothing saved', unit: {}, expected: ['', ''] },
+        { description: 'a postponed address', unit: { postponed: POSTPONED }, expected: ['postpone', ''] },
+        {
+            description: 'a building probably demolished',
+            unit: { postponed: { reason: `${DEMOLISHED}: Seen in 2025`, revalidate: false } },
+            expected: ['probably_demolished', 'Seen in 2025']
+        },
+        { description: 'an address to validate again', unit: { postponed: { reason: null, revalidate: true } }, expected: ['', ''] },
+        {
+            description: 'an address which no longer exists',
+            unit: { remarks: [{ kind: 'ignore', text: 'No longer exists: burnt' }] },
+            expected: ['ignore_gone', 'No longer exists: burnt']
+        },
+        {
+            description: 'an address ignored for another reason',
+            unit: { remarks: [{ kind: 'ignore', text: 'Vacant lot' }] },
+            expected: ['ignore_other', 'Vacant lot']
+        },
+        { description: 'an address with a note', unit: { remarks: [NOTE] }, expected: ['note', 'A note'] },
+        { description: 'a postponed address with a note', unit: { remarks: [NOTE], postponed: POSTPONED }, expected: ['postpone', ''] },
+        {
+            description: 'an address reported as missing in the RQA',
+            unit: { ...NOT_IN_RQA, remarks: [{ kind: 'report', text: 'New street' }] },
+            expected: ['report_missing', 'New street']
+        }
+    ])('selects the active action of $description', async ({ unit, expected }) => {
+        await start({ units: [fakeUnit(unit)], rqaPoints: [] });
+        expect([select().value, textarea().value]).toEqual(expected);
+        expect(distance().parentElement!.classList.contains('hide')).toBe(true);
+    });
+
+    it('selects no action once the active one is undone', async () => {
+        await start({ units: [fakeUnit({ postponed: { reason: 'Building site', revalidate: false } })] });
+        all('li button')[0].click();
+        await vi.waitFor(() => expect(saved()).toEqual([]));
         expect([select().value, textarea().value]).toEqual(['', '']);
     });
 

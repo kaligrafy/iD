@@ -7403,6 +7403,9 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     height: 30px;
     padding: 0 5px;
 }
+:is(.address-editor, .address-details) .registry-decisions label.hide {
+    display: none;
+}
 :is(.address-editor, .address-details) .registry-decisions label:not(.hide),
 :is(.address-editor, .address-details) .registry-add-address label {
     display: flex;
