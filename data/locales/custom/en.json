@@ -385,6 +385,8 @@
                 "several_places": "The points of this lot are at several places: drag them one by one."
             },
             "sector": "Sector",
+            "freeze_sector": "Freeze",
+            "freeze_sector_title": "Stay in this sector, even when the map goes out of it",
             "sector_done": "All the points of {sector} are aligned, and its addresses to check are settled. The other checks are still to come.",
             "checks_loading": "The addresses of {sector} to check are not received yet.",
             "no_sector": "No municipality of Quebec here.",

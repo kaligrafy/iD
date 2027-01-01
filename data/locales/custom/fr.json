@@ -385,6 +385,8 @@
                 "several_places": "Les points de ce lot sont à plusieurs endroits: les glisser un par un."
             },
             "sector": "Secteur",
+            "freeze_sector": "Geler",
+            "freeze_sector_title": "Rester dans ce secteur, même quand la carte en sort",
             "sector_done": "Tous les points de {sector} sont alignés, et ses adresses à vérifier sont réglées. Les autres vérifications restent à venir.",
             "checks_loading": "Les adresses à vérifier de {sector} ne sont pas encore reçues.",
             "no_sector": "Aucune municipalité du Québec ici.",

@@ -9,7 +9,8 @@ import { services } from '../services';
 import { uiCmd } from './cmd';
 
 /**
- * Bar of the property registry over the map (fork), there when its units can be placed: the active sector, how many
+ * Bar of the property registry over the map (fork), there when its units can be placed: the active sector, with a
+ * checkbox keeping it wherever the map goes, how many
  * units are left to align and addresses to check there, the latter being a button going to the next one, the button going
  * to the next address to process, whatever is left to do there, the button adding to OSM the addresses of the aligned
  * units of the view, the one completing the OSM addresses of the view, and the one saving the moved units.
@@ -50,6 +51,14 @@ export function uiAddressBar(context: iD.Context) {
         select.property('value', sector?.name);
     }
 
+    /** Freeze the active sector, or go back at once to the one of the map */
+    function freezeSector(isFrozen: boolean) {
+        const { sector } = services.addressValidation;
+        sector.freeze(isFrozen);
+        // When it fails, tried again at the next drawing of the map
+        if (!isFrozen) sector.follow(context.map().center()).catch(() => {});
+    }
+
     function render() {
         _isShown = isToShow();
         const service = services.addressValidation;
@@ -57,6 +66,17 @@ export function uiAddressBar(context: iD.Context) {
             .data(_isShown ? [0] : [])
             .join((enter: any) => {
                 const div = enter.append('div').attr('class', 'address-bar fillD2');
+                const label = div.append('label')
+                    .attr('class', 'address-bar-freeze')
+                    .attr('title', t('address_validation.freeze_sector_title'));
+                label.append('input')
+                    .attr('type', 'checkbox')
+                    .on('change', function(this: HTMLInputElement) {
+                        // For the shortcuts, not taken while a field has the focus
+                        this.blur();
+                        freezeSector(this.checked);
+                    });
+                label.append('span').text(t('address_validation.freeze_sector'));
                 div.append('span').attr('class', 'address-bar-remaining');
                 div.append('button')
                     .attr('class', 'address-bar-to-check')
@@ -87,6 +107,9 @@ export function uiAddressBar(context: iD.Context) {
 
         const sector = service.sector.current();
         renderSector(bar, sector);
+        bar.select('.address-bar-freeze input')
+            .property('disabled', !sector)
+            .property('checked', service.sector.isFrozen());
         bar.select('.address-bar-remaining').text(sector ? t('address_validation.remaining', {
             count: service.sector.remaining().toLocaleString(localizer.localeCode())
         }) : '');

@@ -13,11 +13,16 @@ export interface UnitToAlign {
 export interface RegistrySector {
     /** Active sector, null before it is loaded and out of Quebec */
     current(): Sector | null;
-    /** Load the sector of a location, unless it is in the area of the current one. Rejects, the sector staying the
+    /** Load the sector of a location, unless it is in the area of the current one or the current one is frozen. Rejects, the sector staying the
      * same, when the API refuses or does not answer. */
     follow(loc: Vec2): Promise<void>;
     /** Load another sector of the same municipality. Rejects as `follow`. */
     choose(name: string): Promise<void>;
+    /** Whether the active sector stays the same wherever the map goes */
+    isFrozen(): boolean;
+    /** Keep the active sector wherever the map goes, or follow the map again. Another one can still be chosen. Nothing is
+     * frozen without active sector. */
+    freeze(isFrozen: boolean): void;
     /** Number of units to align in the sector */
     remaining(): number;
     /** Units to align in the sector, from south to north */
@@ -43,6 +48,7 @@ export function createRegistrySector(
     isPostponed: (id: string) => boolean
 ): RegistrySector {
     let _current: Sector | null = null;
+    let _isFrozen = false;
     /** Index of the last unit given, -1 before the first one */
     let _last = -1;
     /** Last sector asked for */
@@ -97,7 +103,7 @@ export function createRegistrySector(
         current: () => _current,
 
         async follow(loc) {
-            if (_current && shapeContains(_current.area, loc)) return;
+            if (_current && (_isFrozen || shapeContains(_current.area, loc))) return;
             if (loc.join() === _followed?.join()) return _loading;
             await load('propertyRegistry.sectorAt', { lon: loc[0], lat: loc[1] }, loc);
         },
@@ -107,6 +113,16 @@ export function createRegistrySector(
             { municipalityCode: _current!.municipalityCode, name },
             null
         ),
+
+        isFrozen: () => _isFrozen,
+
+        freeze(isFrozen) {
+            _isFrozen = isFrozen && _current !== null;
+            if (!_isFrozen || !_followed) return;
+            // The sector of the location asked for would replace the frozen one
+            _followed = null;
+            _loading = Promise.resolve();
+        },
 
         remaining: () => (_current?.units ?? []).filter(isLeft).length,
 
