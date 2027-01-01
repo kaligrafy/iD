@@ -442,7 +442,7 @@ describe('behavior/next_address', () => {
         });
         if (osm) map.addNode(B, osm, 'n1');
         await expectNext(B, 'b');
-        expect(map.message()).toBe(t(`address_validation.next_address_${problem}`));
+        expect(map.message()).toBe(t(`address_validation.next_address_${problem}`, { addresses: '12 Rue A' }));
     });
 
     it('tells which suffix of the RQA is missing in OSM', async () => {
@@ -468,7 +468,7 @@ describe('behavior/next_address', () => {
         });
         await vi.waitFor(() => expect(map.service.rqaLoc('rqa-1')).toBeDefined());
         await expectNext(B, 'rqa-1');
-        expect(map.message()).toBe(t('address_validation.next_address_to_validate'));
+        expect(map.message()).toBe(t('address_validation.next_address_to_validate', { addresses: '12 Rue A' }));
     });
 
     it('stays there and tells when nothing is left', async () => {
