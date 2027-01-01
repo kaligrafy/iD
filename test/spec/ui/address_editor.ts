@@ -2,6 +2,7 @@ import { select as d3_select } from 'd3-selection';
 
 import { setAddressApiUrl } from '../../../modules/core/address_api';
 import { localizer, t } from '../../../modules/core/localizer';
+import { prefs } from '../../../modules/core/preferences';
 import type { Lot, RegistryTile, RegistryUnit } from '../../../modules/core/registry_types';
 import { modeSelectError } from '../../../modules/modes/select_error';
 import { osmNode } from '../../../modules/osm';
@@ -17,6 +18,7 @@ import {
     fakeDestroyed,
     fakeLot,
     fakeOsmConnection,
+    fakeRqaDetails,
     fakeRqaPoint,
     fakeSector,
     fakeUnit,
@@ -40,6 +42,7 @@ describe('ui/address_editor', () => {
     });
 
     afterEach(() => {
+        prefs('disclosure.rqa_addresses.expanded', null);
         container.remove();
         setAddressApiUrl('');
         delete (services as Partial<typeof services>).addressValidation;
@@ -137,10 +140,10 @@ describe('ui/address_editor', () => {
         const rqaPoint = fakeRqaPoint({ remarks: [{ kind: 'report', text: 'Wrong point' }] });
         await show([fakeUnit({ aligned: true, postponed: { reason: 'Demolished', revalidate: false } })], undefined, { rqaPoints: [rqaPoint] });
         expect(texts('.registry-decisions li span')).toEqual([
-            'Postponed: Demolished. The address is to validate again once the property registry changes.',
+            'Postponed: Demolished. The address is to validate again once its source changes, or after a year.',
             'Reported to the RQA: Wrong point'
         ]);
-        expect(texts('.registry-decisions option')).toHaveLength(6);
+        expect(texts('.registry-decisions option')).toHaveLength(9);
     });
 
     it('shows the former number of a new lot, which the RQA can still have', async () => {
@@ -163,9 +166,25 @@ describe('ui/address_editor', () => {
         editor.error(api.service.getError('rqa-1')!);
         expect(titles()).toEqual([['RQA address'], ['14 Rue ARQA'], []]);
         expect(rows('.registry-lot')).toEqual([['Lot', '1']]);
-        expect(texts('.registry-decisions option')).toHaveLength(4);
+        expect(texts('.registry-decisions option')).toHaveLength(8);
         editor.error(api.service.getError('unit-1')!);
         expect(titles()).toEqual(ofUnits);
+    });
+
+    it('has what the RQA knows of an RQA point alone, asked once its section is expanded', async () => {
+        const rqaPoint = fakeRqaPoint({ civic: '14', address: fakeAddress('14 Rue A', { sources: ['RQA'] }) });
+        const editor = await show([fakeUnit()], undefined, { rqaPoints: [rqaPoint] });
+        const { answer } = api.socket;
+        api.socket.answer = (event, arg) => (event === 'propertyRegistry.addressDetails'
+            ? { status: 'ok', result: { rqa: [fakeRqaDetails({ civic: '14' })], dgeq: [] } }
+            : answer(event, arg));
+        const requests = () => api.socket.requests.filter(({ event }) => event === 'propertyRegistry.addressDetails');
+        editor.error(api.service.getError('rqa-1')!);
+        expect(texts('.section:not(.hide) .hide-toggle-text')).toEqual([t('address_validation.details.rqa')]);
+        expect(requests()).toEqual([]);
+        all('.section-rqa-addresses summary')[0].click();
+        await vi.waitFor(() => expect(rows('.section-rqa-addresses')).toContainEqual([t('address_validation.details.address'), '14 Rue A']));
+        expect(requests().map(({ arg }) => arg)).toEqual([{ unitIds: [], rqaIds: ['rqa-1'], civics: ['14'] }]);
     });
 
     it('has no row for a missing value, nor lot without cadastre', async () => {

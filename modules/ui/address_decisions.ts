@@ -1,4 +1,4 @@
-import { decisionChoices, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
+import { decisionChoices, isIgnoreChoice, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { t } from '../core/localizer';
 import type { DecidedPlace } from '../core/registry_lots';
 import { postponedText } from '../core/registry_postponed';
@@ -12,9 +12,14 @@ interface ListedDecision {
     label: string;
 }
 
+/** Text given at first by a choice, to complete or change */
+function defaultText(choice: string): string {
+    return choice === 'ignore_nonexistent' || choice === 'ignore_gone' ? t(`address_validation.decisions.default_texts.${choice}`) : '';
+}
+
 /** Decisions saved on a place: each text once */
 function listedDecisions(place: DecidedPlace): ListedDecision[] {
-    const postponed = place.units.flatMap((unit) => unit.postponed ?? []).map((decision) => ({
+    const postponed = [...place.units, ...place.rqaPoints].flatMap(({ postponed: decision }) => decision ?? []).map((decision) => ({
         decision: 'postpone' as const,
         text: decision.reason ?? '',
         label: t(`address_validation.postpone.panel.${decision.revalidate ? 'to_validate' : 'postponed'}`, { decision: postponedText(decision) })
@@ -74,14 +79,17 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         .attr('value', (choice: string) => choice)
         .text((choice: string) => t(`address_validation.decisions.${choice ? `choices.${choice}` : 'choose'}`));
 
-    /** Give the text already saved to change it, unless another one is typed */
+    /** Give the text of the choice, or the one already saved to change it, unless another one is typed */
     function choose(event: Event) {
         const select = event.currentTarget as HTMLSelectElement;
         const textarea = select.form!.querySelector('textarea')!;
-        const isTyped = textarea.value && !listed.some(({ text }) => text === textarea.value);
-        const decision = select.value === 'report_missing' ? 'report' : select.value;
-        if (!isTyped) textarea.value = listed.find((saved) => saved.decision === decision)?.text ?? '';
-        textarea.required = select.value === 'note';
+        const { value: choice } = select;
+        const given = [...listed.map(({ text }) => text), ...choices.map(defaultText)];
+        const isTyped = textarea.value && !given.includes(textarea.value);
+        const isIgnored = isIgnoreChoice(choice);
+        const decision = isIgnored ? 'ignore' : choice === 'report_missing' ? 'report' : choice;
+        if (!isTyped) textarea.value = defaultText(choice) || (listed.find((saved) => saved.decision === decision)?.text ?? '');
+        textarea.required = choice === 'note' || isIgnored;
     }
 
     /** On the click of the button: iD prevents the forms from being submitted */

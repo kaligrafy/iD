@@ -7,12 +7,21 @@ import { geoExtent } from '../geo';
 import { services } from '../services';
 import { showMessage } from './address_points';
 import { MAX_DISTANCE_M } from './address_sources';
+import { removeFromOsm } from './ignored_address';
 
 /** Decisions taken by hand on the addresses of a door (fork): the API saves them with the ones of the address validation
  * page. The texts of iD have their names. */
 
+/** Choices ignoring an address: it never existed, it no longer exists, or another reason */
+const IGNORE_CHOICES = ['ignore_nonexistent', 'ignore_gone', 'ignore_other'] as const;
+
 /** Choices in the panel. `report_missing`: report to the RQA of an address it does not have. */
-export type DecisionChoice = 'note' | 'postpone' | 'probably_demolished' | 'report' | 'report_missing' | 'report_mamh';
+export type DecisionChoice =
+    | 'note' | 'postpone' | 'probably_demolished' | 'report' | 'report_missing' | 'report_mamh'
+    | typeof IGNORE_CHOICES[number];
+
+/** Whether a choice ignores the address */
+export const isIgnoreChoice = (choice: string): boolean => (IGNORE_CHOICES as readonly string[]).includes(choice);
 
 /** What the decisions of a door are taken on: its units and its RQA points, or else the ones with the address of its units
  * elsewhere around, e.g. in the lot of another number */
@@ -36,13 +45,15 @@ export function decisionChoices({ units, rqaPoints }: DecidedPlace): DecisionCho
     const isMissing = withNumber.every(({ street, sources }) => street && !sources.includes('RQA'));
     return [
         'note',
-        ...(withNumber.length ? ['postpone', 'probably_demolished'] as const : []),
+        'postpone',
+        ...(withNumber.length ? ['probably_demolished'] as const : []),
         ...(rqaPoints.length ? ['report'] as const : isMissing ? ['report_missing'] as const : []),
-        'report_mamh'
+        'report_mamh',
+        ...IGNORE_CHOICES
     ];
 }
 
-/** Reports and notes saved on a place, once each */
+/** Reports, notes and ignored addresses saved on a place, once each */
 export function savedRemarks({ units, rqaPoints }: DecidedPlace): Remark[] {
     return uniqWith([...units, ...rqaPoints].flatMap(({ remarks }) => remarks ?? []), isEqual);
 }
@@ -60,17 +71,24 @@ async function saveOrTell(context: iD.Context, request: Promise<void>): Promise<
 }
 
 /**
- * Save a decision on a place. When it fails, nothing changes and a message tells it.
+ * Save a decision on a place. When it fails, nothing changes and a message tells it. An ignored address is then removed
+ * from OSM.
  * @param text Reason of the decision, or text of the note: without it, the saved one is kept
  * @returns Whether it is saved
  */
-export function takeDecision(context: iD.Context, place: DecidedPlace, choice: DecisionChoice, text = ''): Promise<boolean> {
+export async function takeDecision(context: iD.Context, place: DecidedPlace, choice: DecisionChoice, text = ''): Promise<boolean> {
     const service = services.addressValidation;
     if (choice === 'probably_demolished') {
         const reason = t('address_validation.postpone.probably_demolished.title');
         return saveOrTell(context, service.decide(place, 'postpone', text ? `${reason}: ${text}` : reason));
     }
-    return saveOrTell(context, service.decide(place, choice === 'report_missing' ? 'report' : choice, text || null));
+    if (isIgnoreChoice(choice)) {
+        const isSaved = await saveOrTell(context, service.decide(place, 'ignore', text || null));
+        if (isSaved) removeFromOsm(context, place);
+        return isSaved;
+    }
+    const decision = choice === 'report_missing' ? 'report' : choice as DoorDecision;
+    return saveOrTell(context, service.decide(place, decision, text || null));
 }
 
 /** Undo a decision on a place, as `takeDecision` */

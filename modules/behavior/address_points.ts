@@ -8,6 +8,7 @@ import type { coreGraph } from '../core/graph';
 import { civicOf, isSamePoint, roundedLoc } from '../core/registry_doors';
 import type { LinkedPlace, PlacedRqaPoint } from '../core/registry_lots';
 import { joinedMoves, type LinkedMoves } from '../core/registry_moves';
+import { isSetAside } from '../core/registry_postponed';
 import type { Warning } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
@@ -162,12 +163,13 @@ function tellNotAdded(context: iD.Context, address: string, osmTags: Tags | null
 
 /**
  * Place an RQA point which no unit follows, as one step of the edits of iD: on a door, or else at a location. Its address
- * is added there when OSM does not have it: to this door, unless it already has another one, or on a new node.
+ * is added there when OSM does not have it, unless it is postponed or ignored: to this door, unless it already has another
+ * one, or on a new node.
  */
 export function placeRqaPoint(context: iD.Context, point: PlacedRqaPoint, loc: Vec2, door?: osmNode) {
     const { address, civic, osmTags } = point;
     const to = door?.loc ?? loc;
-    const isMissing = civic !== null && context.connection().isDataLoaded(to)
+    const isMissing = civic !== null && !isSetAside(point) && context.connection().isDataLoaded(to)
         && !addressSourcesAround(context, new geoExtent(to))(address).includes('OSM');
     const { 'addr:housenumber': doorNumber, 'addr:street': doorStreet } = door?.tags ?? {};
     const isTaken = Boolean(doorNumber) && (Boolean(doorStreet) || civicOf(doorNumber) !== civic);

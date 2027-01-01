@@ -6,6 +6,8 @@ import { takeDecision, undoDecision } from '../../../modules/behavior/decisions'
 import { addressNotInRqa } from '../../../modules/behavior/missing_address';
 import { linkedPlace } from '../../../modules/behavior/registry_links';
 import type { Postponed, RegistryUnit } from '../../../modules/core/registry_types';
+import { modeSelect } from '../../../modules/modes/select';
+import { osmWay } from '../../../modules/osm';
 import { addressMap } from '../../address_map';
 import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
@@ -121,6 +123,69 @@ describe('behavior/decisions', () => {
                 units: [fakeUnit({ aligned: true, addresses: [fakeAddress('12 Rue A', { sources: ['PR', 'DGEQ'] })], postponed })]
             });
             expect(addressNotInRqa(map.context, units()) !== undefined).toBe(isProposed);
+        });
+    });
+
+    describe('an ignored address', () => {
+        const IGNORED = { units: { 'unit-1': { postponed: null, remarks: [{ kind: 'ignore', text: 'Gone' }] } }, rqa: {} };
+
+        /** Ignore the address of the unit, `12 Rue A`, with this answer of the API */
+        function ignore(answer: object = { status: 'ok', result: IGNORED }) {
+            map.socket.answer = () => answer;
+            return takeDecision(map.context, place(), 'ignore_gone', 'Gone');
+        }
+
+        it.each<{ description: string; tags: Tags; expected: Tags | undefined }>([
+            { description: 'deletes a node with only this address', tags: { ...TAGS, 'addr:city': 'Laval' }, expected: undefined },
+            { description: 'keeps an entrance', tags: { ...TAGS, entrance: 'yes' }, expected: { entrance: 'yes' } },
+            { description: 'keeps a shop', tags: { ...TAGS, shop: 'bakery' }, expected: { shop: 'bakery' } },
+            {
+                description: 'keeps the other numbers',
+                tags: { ...TAGS, 'addr:housenumber': '12;14' },
+                expected: { ...TAGS, 'addr:housenumber': '14' }
+            },
+            { description: 'keeps another number', tags: { ...TAGS, 'addr:housenumber': '14' }, expected: { ...TAGS, 'addr:housenumber': '14' } },
+            { description: 'keeps another street', tags: { ...TAGS, 'addr:street': 'Rue B' }, expected: { ...TAGS, 'addr:street': 'Rue B' } }
+        ])('$description', async ({ tags, expected }) => {
+            await start();
+            const { id } = map.addNode(DOOR, tags);
+            expect(await ignore()).toBe(true);
+            expect(map.context.hasEntity(id)?.tags).toEqual(expected);
+        });
+
+        it('keeps a building, without its address', async () => {
+            await start();
+            const nodes = [[0, 0], [10, 0], [10, 10]].map(([east, north]) => map.addNode(metersFrom(FAKE_LOC, east, north), {}));
+            const ids = nodes.map(({ id }) => id);
+            const building = new osmWay({ nodes: [...ids, ids[0]], tags: { ...TAGS, building: 'house' } });
+            map.context.history().merge([building]);
+            await ignore();
+            expect(map.context.entity(building.id).tags).toEqual({ building: 'house' });
+        });
+
+        it('is put back in OSM in one undo, and told', async () => {
+            await start();
+            const { id } = map.addNode(DOOR, TAGS);
+            map.context.enter(modeSelect(map.context, [id]));
+            await ignore();
+            expect(map.context.mode()!.id).toBe('browse');
+            expect(map.message()).toMatch(/removed from OSM/);
+            map.context.undo();
+            expect(map.context.hasEntity(id)?.tags).toEqual(TAGS);
+        });
+
+        it('stays in OSM when the decision is not saved', async () => {
+            await start();
+            const { id } = map.addNode(DOOR, TAGS);
+            expect(await ignore({ status: 'error', error: 'read only' })).toBe(false);
+            expect(map.context.hasEntity(id)).toBeTruthy();
+        });
+
+        it('is not added to OSM with the missing ones', async () => {
+            await start();
+            await ignore();
+            addAlignedAddresses(map.context);
+            expect(map.context.history().changes().created).toEqual([]);
         });
     });
 });

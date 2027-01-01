@@ -207,6 +207,18 @@ describe('behavior/next_address', () => {
             isPassed: true
         },
         {
+            description: 'since postponed on its RQA point alone',
+            address: { unitId: null, rqaId: 'rqa-1', problem: 'to_validate' },
+            content: { rqaPoints: [fakeRqaPoint({ loc: B, postponed: { reason: null, revalidate: false } })] },
+            isPassed: true
+        },
+        {
+            description: 'postponed for too long on its RQA point alone',
+            address: { unitId: null, rqaId: 'rqa-1', problem: 'to_validate' },
+            content: { rqaPoints: [fakeRqaPoint({ loc: B, postponed: { reason: null, revalidate: true } })] },
+            isPassed: false
+        },
+        {
             description: 'without its city in OSM',
             address: { problem: 'to_complete' },
             osm: OSM_TAGS,

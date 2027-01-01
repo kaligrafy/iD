@@ -1,6 +1,6 @@
 import { t } from '../core/localizer';
 import type { PlacedRqaPoint } from '../core/registry_lots';
-import { isPostponed } from '../core/registry_postponed';
+import { isSetAside } from '../core/registry_postponed';
 import type { AddressToProcess, Sector } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
@@ -47,7 +47,7 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean {
     const point = units.length ? undefined : rqaPointOf(address);
     if (!units.length && !point) return false;
 
-    if (units.some(isPostponed)) return true;
+    if (units.some(isSetAside) || (point && isSetAside(point))) return true;
     const points = point ? [point] : services.addressValidation.rqaPointsOf(units);
     const remarks = savedRemarks(decidedPlace(units, points));
     if (remarks.some(({ kind }) => kind !== 'note' || problem === 'not_in_osm')) return true;

@@ -352,8 +352,8 @@
                 "postponed": "Postponed",
                 "to_validate": "To validate again",
                 "panel": {
-                    "postponed": "{decision}. The address is to validate again once the property registry changes.",
-                    "to_validate": "{decision}. The property registry changed since it was postponed."
+                    "postponed": "{decision}. The address is to validate again once its source changes, or after a year.",
+                    "to_validate": "{decision}. Its source changed since it was postponed, or a year has passed."
                 }
             },
             "decisions": {
@@ -365,15 +365,25 @@
                     "probably_demolished": "Building probably demolished: postpone",
                     "report": "Report to the RQA",
                     "report_missing": "Report to the RQA: missing address",
-                    "report_mamh": "Report to the MAMH: property registry error"
+                    "report_mamh": "Report to the MAMH: property registry error",
+                    "ignore_nonexistent": "Ignore (does not exist)",
+                    "ignore_gone": "Ignore (no longer exists)",
+                    "ignore_other": "Ignore (other reason)"
                 },
                 "text": "Reason or note",
                 "save": "Save",
                 "saved": {
                     "note": "Note",
                     "report": "Reported to the RQA",
-                    "report_mamh": "Reported to the MAMH"
+                    "report_mamh": "Reported to the MAMH",
+                    "ignore": "Ignored"
                 },
+                "default_texts": {
+                    "ignore_nonexistent": "Does not exist",
+                    "ignore_gone": "No longer exists"
+                },
+                "removed": "The ignored address is removed from OSM: undo the last edit to put it back.",
+                "removed_annotation": "Removed an ignored address.",
                 "undo": "Undo",
                 "failed": "The decision is not saved: {error}"
             },
