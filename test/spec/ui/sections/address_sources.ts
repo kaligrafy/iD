@@ -143,10 +143,16 @@ describe('ui/sections/address_sources', () => {
         expand('dgeq-addresses');
         const shown = (name: string, key: string) => rows(name).filter(([title_]) => title_ === title(key)).map(([, value]) => value);
         await vi.waitFor(() => expect(shown('rqa-addresses', 'address')).toEqual(['12 Rue A', '14 Rue A']));
-        expect(shown('rqa-addresses', 'category')).toEqual(['SACO', 'RESI']);
+        expect(shown('rqa-addresses', 'category')).toEqual(['SACO (No match)', 'RESI (Residential)']);
         expect(shown('rqa-addresses', 'id')).toEqual(['a', 'b, c']);
         expect(all('.section-rqa-addresses table')).toHaveLength(2);
         expect(shown('dgeq-addresses', 'id')).toEqual(['1', '2']);
+    });
+
+    it('shows the code alone of an RQA category which is not known', async () => {
+        await start({ details: { rqa: [fakeRqaDetails({ category: 'ABCD' })] } });
+        expand('rqa-addresses');
+        await vi.waitFor(() => expect(rows('rqa-addresses')).toContainEqual([title('category'), 'ABCD']));
     });
 
     it('has no title for the only address of the door', async () => {
@@ -254,7 +260,7 @@ describe('ui/sections/address_sources', () => {
             [title('borough'), 'Sainte-Rose'],
             [title('state'), 'Certifiée'],
             [title('positioning'), 'Géocodée'],
-            [title('category'), 'RESI'],
+            [title('category'), 'RESI (Residential)'],
             [title('unit_count'), '1'],
             [title('lots'), '1 234 567, 2 345 678'],
             [title('assessment_id'), '804847398510000000'],
