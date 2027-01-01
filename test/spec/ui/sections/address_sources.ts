@@ -106,6 +106,16 @@ describe('ui/sections/address_sources', () => {
         expect(saved()).toEqual([]);
     });
 
+    it.each([
+        { description: 'the one around with its address', meters: 60, expected: ['Actions and notes'] },
+        { description: 'not one too far to be the same', meters: 155, expected: [] }
+    ])('takes the decisions of an address whose RQA point is out of its lot on $description', async ({ meters, expected }) => {
+        await start({ content: { units: [], rqaPoints: [fakeRqaPoint({ loc: metersFrom(DOOR, meters, 0) })] } });
+        await vi.waitFor(() => expect(map.service.getError('rqa-1')).toBeDefined());
+        show(['n1']);
+        expect(titles()).toEqual(expected);
+    });
+
     it('is at the end of the panel of iD', async () => {
         await start();
         panel.html('');

@@ -60,13 +60,13 @@ describe('ui/address_decisions', () => {
             description: 'a unit and its RQA point',
             units: [{}],
             rqaPoints: [fakeRqaPoint()],
-            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', 'no_postal_code', ...IGNORES]
         },
         {
             description: 'a unit whose RQA point is in another lot',
             units: [{}],
             rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 60, 0) })],
-            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', 'no_postal_code', ...IGNORES]
         },
         {
             description: 'a unit whose RQA point is not found',
@@ -84,7 +84,7 @@ describe('ui/address_decisions', () => {
             description: 'a RQA point alone',
             units: [],
             rqaPoints: [fakeRqaPoint()],
-            expected: ['', 'note', 'postpone', 'report', 'report_mamh', ...IGNORES]
+            expected: ['', 'note', 'postpone', 'report', 'report_mamh', 'no_postal_code', ...IGNORES]
         },
         { description: 'a unit without number', units: [WITHOUT_NUMBER], rqaPoints: [], expected: [] }
     ])('has the choices of $description', async ({ units, rqaPoints, expected }) => {
@@ -211,6 +211,40 @@ describe('ui/address_decisions', () => {
             event: 'propertyRegistry.decide',
             arg: { unitIds: [], rqaIds: ['rqa-1', 'rqa-2'], decision: 'postpone', text: 'Building site' }
         }]);
+    });
+
+    it('decides that an address has no postal code, then that it has one, its OSM tags following', async () => {
+        const tags = { 'addr:housenumber': '12', 'addr:street': 'Rue A', 'addr:city': 'Laval' };
+        const whole = { ...tags, 'addr:postcode': 'H7X 1A1' };
+        await start({ units: [], rqaPoints: [fakeRqaPoint({ osmTags: whole })] });
+        const osmTags = () => map.service.rqaPoints(new geoExtent(FAKE_LOC).padByMeters(1))[0].osmTags;
+        /** Make the API save these decisions, and give these tags from then on */
+        function answerWith(remarks: SavedDecisions['rqa'][string], after: Tags) {
+            const { answer } = map.socket;
+            map.socket.answer = (event, arg) => {
+                if (!/\.(decide|undoDecision)$/.test(event)) return answer(event, arg);
+                map.socket.answer = (other, otherArg) => (
+                    other === 'propertyRegistry.tile'
+                        ? { status: 'ok', result: { lots: [], formerYear: null, units: [], rqaPoints: [fakeRqaPoint({ osmTags: after })] } }
+                        : answer(other, otherArg)
+                );
+                return { status: 'ok', result: { units: {}, rqa: { 'rqa-1': remarks } } };
+            };
+        }
+
+        answerWith([{ kind: 'no_postal_code', text: 'Station' }], tags);
+        choose('no_postal_code', 'Station');
+        button().click();
+        await vi.waitFor(() => expect(osmTags()).toEqual(tags));
+        expect(saved()).toEqual(['No postal code: Station']);
+        answerWith([], whole);
+        all('li button')[0].click();
+        await vi.waitFor(() => expect(osmTags()).toEqual(whole));
+        expect(saved()).toEqual([]);
+        expect(requests().map(({ event, arg }) => [event, (arg as { decision: string }).decision])).toEqual([
+            ['propertyRegistry.decide', 'no_postal_code'],
+            ['propertyRegistry.undoDecision', 'no_postal_code']
+        ]);
     });
 
     it('reports an address missing in the RQA', async () => {

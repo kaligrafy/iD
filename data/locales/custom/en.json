@@ -367,6 +367,7 @@
                     "report": "Report to the RQA",
                     "report_missing": "Report to the RQA: missing address",
                     "report_mamh": "Report to the MAMH: property registry error",
+                    "no_postal_code": "No postal code: do not ask for it",
                     "ignore_nonexistent": "Ignore (does not exist)",
                     "ignore_gone": "Ignore (no longer exists)",
                     "ignore_other": "Ignore (other reason)"
@@ -377,6 +378,7 @@
                     "note": "Note",
                     "report": "Reported to the RQA",
                     "report_mamh": "Reported to the MAMH",
+                    "no_postal_code": "No postal code",
                     "ignore": "Ignored"
                 },
                 "default_texts": {

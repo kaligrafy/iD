@@ -8,7 +8,7 @@ import { services } from '../services';
 import { goToItem, isAligning, savePoints, showMessage, whenSectorLoaded } from './address_points';
 import { addressSourcesAround, isAmong, MAX_DISTANCE_M } from './address_sources';
 import { decidedPlace, savedRemarks } from './decisions';
-import { incompleteAddresses } from './incomplete_address';
+import { addressesToComplete } from './incomplete_address';
 import { rqaAddressesOf } from './missing_address';
 import { doorsIn } from './registry_links';
 import { warnedLoc, warningsLeft } from './registry_warnings';
@@ -49,7 +49,8 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean {
 
     if (units.some(isSetAside) || (point && isSetAside(point))) return true;
     const points = point ? [point] : services.addressValidation.rqaPointsOf(units);
-    const remarks = savedRemarks(decidedPlace(units, points));
+    // An address without postal code is still to add or to complete
+    const remarks = savedRemarks(decidedPlace(units, points)).filter(({ kind }) => kind !== 'no_postal_code');
     if (remarks.some(({ kind }) => kind !== 'note' || problem === 'not_in_osm')) return true;
 
     const { loc } = point ?? units[0];
@@ -58,7 +59,7 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean {
     if (problem === 'to_complete') {
         const nodes = doorsIn(context, new geoExtent(loc).padByMeters(MAX_DISTANCE_M))
             .filter(({ tags }) => isAmong(tags, addresses));
-        return nodes.length > 0 && !incompleteAddresses(nodes).length;
+        return nodes.length > 0 && !addressesToComplete(nodes).length;
     }
     const sourcesOf = addressSourcesAround(context, new geoExtent(loc));
     return addresses.every((other) => sourcesOf(other).includes('OSM'))

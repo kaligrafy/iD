@@ -3,7 +3,7 @@ import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
 import { addressSourcesAround, isAmong, osmAddressSourcesAround, type SourcesOf } from '../behavior/address_sources';
 import { draggedLoc } from '../behavior/dragged_point';
-import { incompleteAddresses } from '../behavior/incomplete_address';
+import { addressesToComplete } from '../behavior/incomplete_address';
 import { selectedPlaces } from '../behavior/selected_units';
 import { areMissingInOsm } from '../behavior/missing_address';
 import { doorsIn, placeDoor } from '../behavior/registry_links';
@@ -631,7 +631,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         _missingKeys = new Set(units
             .filter((place) => isSettled(place) && areMissingInOsm(context, place.members, sourcesOf))
             .map(({ loc }) => keyOf(loc)));
-        _incompleteKeys = new Set(incompleteAddresses(osm).map(({ node }) => keyOf(node.loc)));
+        _incompleteKeys = new Set(addressesToComplete(osm).map(({ loc }) => keyOf(loc)));
         const destroyed = isWritten ? service.destroyedAddresses(extent) : [];
         const stacks = isWritten ? units.filter(({ members }) => members.length > 1) : [];
 

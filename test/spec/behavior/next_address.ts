@@ -190,6 +190,11 @@ describe('behavior/next_address', () => {
             isPassed: true
         },
         {
+            description: 'missing in OSM without postal code',
+            content: { rqaPoints: [fakeRqaPoint({ loc: B, remarks: [{ kind: 'no_postal_code', text: null }] })] },
+            isPassed: false
+        },
+        {
             description: 'missing in OSM with a note',
             content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks: [{ kind: 'note', text: 'seen' }] })] },
             isPassed: true
@@ -227,6 +232,19 @@ describe('behavior/next_address', () => {
         {
             description: 'since completed in OSM',
             address: { problem: 'to_complete' },
+            osm: { ...OSM_TAGS, 'addr:city': 'Laval', 'addr:postcode': 'H7X 1A1' },
+            isPassed: true
+        },
+        {
+            description: 'without postal code in OSM nor in the RQA',
+            address: { problem: 'to_complete' },
+            osm: { ...OSM_TAGS, 'addr:city': 'Laval' },
+            isPassed: false
+        },
+        {
+            description: 'decided to have no postal code',
+            address: { problem: 'to_complete' },
+            content: { rqaPoints: [fakeRqaPoint({ loc: B, osmTags: null, remarks: [{ kind: 'no_postal_code', text: null }] })] },
             osm: { ...OSM_TAGS, 'addr:city': 'Laval' },
             isPassed: true
         }

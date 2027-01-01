@@ -367,6 +367,7 @@
                     "report": "Signaler au RQA",
                     "report_missing": "Signaler au RQA: adresse manquante",
                     "report_mamh": "Signaler au MAMH: erreur du rôle foncier",
+                    "no_postal_code": "Pas de code postal: ne plus le demander",
                     "ignore_nonexistent": "Ignorer (n’existe pas)",
                     "ignore_gone": "Ignorer (n’existe plus)",
                     "ignore_other": "Ignorer (autre raison)"
@@ -377,6 +378,7 @@
                     "note": "Note",
                     "report": "Signalée au RQA",
                     "report_mamh": "Signalée au MAMH",
+                    "no_postal_code": "Pas de code postal",
                     "ignore": "Ignorée"
                 },
                 "default_texts": {

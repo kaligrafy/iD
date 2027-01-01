@@ -144,7 +144,8 @@ export interface AddressValidation {
     save(): Promise<void>;
     /**
      * Save a decision on the addresses of loaded units and RQA points: the API tells which of them have it. The moves of
-     * units to postpone are saved before: the API compares them with the units as they are then. Rejects, nothing being
+     * units to postpone are saved before: the API compares them with the units as they are then. So are the moves of the RQA
+     * points without postal code, whose OSM tags are loaded again at their place. Rejects, nothing being
      * decided, when the API refuses or does not answer.
      * @param text Reason of the decision, or text of the note. null without any: the saved one is kept.
      */
@@ -460,6 +461,16 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         return saving;
     }
 
+    /** Load again the OSM tags of RQA points at their saved place: a decision can change them */
+    async function loadOsmTags(rqaPoints: PlacedRqaPoint[]) {
+        const extent = rqaPoints.reduce((sum, { loc }) => sum.extend(loc), new geoExtent()).padByMeters(1);
+        const tile = await api.request<RegistryTile>('propertyRegistry.tile', { bounds: extent.rectangle() });
+        for (const { ids: [id], osmTags } of tile.rqaPoints) {
+            const point = _rqaPoints.get(id);
+            if (point) placeRqaPoint({ ...point, osmTags });
+        }
+    }
+
     /** Send a decision, then keep what is saved */
     async function sendDecision(
         event: string,
@@ -469,7 +480,10 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         // An older API would never answer
         if ([...units, ...rqaPoints].some(({ remarks }) => remarks === undefined)) throw new Error(t('address_validation.details.no_answer'));
         const unitIds = units.map(({ id }) => id);
-        if (arg.decision === 'postpone' && unitIds.some(_unitMoves.isPending)) await save();
+        const isOnPostalCode = arg.decision === 'no_postal_code';
+        const isToSave = arg.decision === 'postpone' ? unitIds.some(_unitMoves.isPending)
+            : isOnPostalCode && rqaPoints.some(({ id }) => _rqaMoves.isPending(id));
+        if (isToSave) await save();
         const rqaIds = rqaPoints.flatMap(({ ids }) => ids);
         const saved = await api.request<SavedDecisions>(event, { unitIds, rqaIds, ...arg });
         for (const id of unitIds) placeUnit({ ..._units.get(id)!, ...saved.units[id] ?? { postponed: null, remarks: [] } });
@@ -478,6 +492,10 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             const postponed = ids.map((rqaId) => saved.rqa_postponed?.[rqaId]).find(Boolean) ?? null;
             placeRqaPoint({ ..._rqaPoints.get(id)!, postponed, remarks });
         }
+        tellChange();
+        if (!isOnPostalCode) return;
+        // The decision is saved, whatever happens then
+        await loadOsmTags(rqaPoints).catch(console.error);
         tellChange();
     }
 

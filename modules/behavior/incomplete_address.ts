@@ -1,4 +1,4 @@
-import { groupBy } from 'es-toolkit';
+import { groupBy, uniq } from 'es-toolkit';
 
 import { actionChangeTags } from '../actions/change_tags';
 import { t } from '../core/localizer';
@@ -39,6 +39,32 @@ export function incompleteAddresses(nodes: osmNode[]): IncompleteAddress[] {
         ));
         return missing.length ? [{ node, missing: Object.fromEntries(missing) }] : [];
     });
+}
+
+/**
+ * Find the OSM addresses without `addr:postcode` which the RQA has nearby, whether it has one postal code for them, several
+ * or none (fork). The ones decided by hand to have no postal code are left out.
+ * @param nodes OSM nodes, with an address or not
+ */
+function withoutPostalCode(nodes: osmNode[]): osmNode[] {
+    const lacking = nodes.filter(({ tags }) => !tags['addr:postcode'] && osmKeys(tags).length);
+    if (!lacking.length) return [];
+    const extent = lacking.reduce((sum, { loc }) => sum.extend(loc), new geoExtent());
+    const points = services.addressValidation.rqaPoints(extent.padByMeters(MAX_DISTANCE_M)).flatMap((point) => {
+        const { civic, address: { street } } = point;
+        return civic && street ? osmKeys({ 'addr:housenumber': civic, 'addr:street': street }).map((key) => ({ key, point })) : [];
+    });
+    const byKey = groupBy(points, ({ key }) => key);
+    return lacking.filter((node) => osmKeys(node.tags).some((key) => {
+        const found = (byKey[key] ?? []).filter(({ point }) => geoSphericalDistance(point.loc, node.loc) <= MAX_DISTANCE_M);
+        return found.length > 0 && !found.some(({ point }) => point.remarks?.some(({ kind }) => kind === 'no_postal_code'));
+    }));
+}
+
+/** OSM addresses left to complete (fork), with the values of the RQA (see `incompleteAddresses`) or by hand: a missing postal
+ * code is only accepted once it is decided that the address has none */
+export function addressesToComplete(nodes: osmNode[]): osmNode[] {
+    return uniq([...incompleteAddresses(nodes).map(({ node }) => node), ...withoutPostalCode(nodes)]);
 }
 
 /** Add their missing tags to OSM addresses, as one step of the edits of iD */
