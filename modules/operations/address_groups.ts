@@ -1,7 +1,7 @@
-import { addressActions, addressChoices, type AddressActionId } from '../behavior/address_groups';
+import { addressActions, addressChoices, rqaPointChoices, type AddressActionId } from '../behavior/address_groups';
 import { createSelectedAddresses, groupSelectedAddresses, selectedCreations, selectedGroups } from '../behavior/selected_addresses';
 import { t } from '../core/localizer';
-import type { PlacedUnit } from '../core/registry_lots';
+import type { PlacedRqaPoint, PlacedUnit } from '../core/registry_lots';
 import type { osmNode } from '../osm';
 
 /** Icons in the menu */
@@ -34,9 +34,10 @@ function addressOperation(id: AddressActionId, title: string, description: strin
  * @param context The iD application context
  * @param door OSM door, undefined when units are selected
  * @param units Units at the same place
+ * @param rqaPoint RQA point selected, which follows no unit
  */
-export function operationsAddressGroups(context: iD.Context, door: osmNode | undefined, units: PlacedUnit[]) {
-    const choices = door ? addressChoices(context, [door]) : addressChoices(context, [], units);
+export function operationsAddressGroups(context: iD.Context, door: osmNode | undefined, units: PlacedUnit[], rqaPoint?: PlacedRqaPoint) {
+    const choices = !door && rqaPoint ? rqaPointChoices(context, rqaPoint) : addressChoices(context, door ? [door] : [], door ? [] : units);
     if (!choices) return [];
     return addressActions(choices).map(({ id, name, description, perform }) => (
         addressOperation(id, name, description, () => { perform(context, choices); })

@@ -6,7 +6,7 @@ import { addressesOfDoor } from '../behavior/door_addresses';
 import { isDoorNode } from '../behavior/registry_links';
 import { areSeveralSelected } from '../behavior/selected_units';
 import { warnedLoc, warningsAbout, warningsLeft } from '../behavior/registry_warnings';
-import type { DecidedPlace, PlacedUnit } from '../core/registry_lots';
+import type { DecidedPlace, PlacedRqaPoint, PlacedUnit } from '../core/registry_lots';
 import type { Warning } from '../core/registry_types';
 import { geoVecLength, type Vec2 } from '../geo/vector';
 import type { osmNode } from '../osm';
@@ -34,6 +34,8 @@ function warningsAt(context: iD.Context, point: Vec2): Warning[] {
 function addressAt(context: iD.Context, point: Vec2): {
     door?: osmNode;
     units: PlacedUnit[];
+    /** RQA point selected, which follows no unit */
+    rqaPoint?: PlacedRqaPoint;
     warnings: Warning[];
     /** What its decisions are on, as in its panel */
     decided?: DecidedPlace;
@@ -49,7 +51,7 @@ function addressAt(context: iD.Context, point: Vec2): {
     const units = item?.units ?? (door ? addressesOfDoor(context, door).units : []);
     const decided = door ? decidedPlaceOfDoor(context, door)
         : item && decidedPlace(units, item.rqaPoint ? [item.rqaPoint] : services.addressValidation.rqaPointsOf(units));
-    return { door, units, decided, warnings: union(warningsAbout(context, units, door), here) };
+    return { door, units, rqaPoint: item?.rqaPoint, decided, warnings: union(warningsAbout(context, units, door), here) };
 }
 
 /**
@@ -70,7 +72,7 @@ export function editMenuOperations(context: iD.Context, point: Vec2): any[] {
             operationAcceptLot(context, address.warnings),
             ...(address.decided ? [operationConfirmOsmPlace(context, address.decided)] : []),
             ...(address.door ? [operationCompleteAddress(context, address.door)] : []),
-            ...operationsAddressGroups(context, address.door, address.units),
+            ...operationsAddressGroups(context, address.door, address.units, address.rqaPoint),
             ...operationsEntrance(context, address.door, address.units)
         ].filter((operation) => operation.available())
         : [...selected, ...operationsStreetLevel(context)];

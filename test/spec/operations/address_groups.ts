@@ -63,6 +63,14 @@ describe('operations/address_groups', () => {
         expect(created()).toEqual([]);
     });
 
+    it('creates the address of an RQA point without unit', async () => {
+        await start([rqa('14')]);
+        map.context.enter(modeSelectError(map.context, 'rqa-14', 'addressValidation') as any);
+        expect(names()).toEqual(['Create the OSM address']);
+        operations()[0]();
+        expect(created()).toEqual(['14']);
+    });
+
     it('group the nodes of each lot of the selection', async () => {
         await start([], [['12', 0], ['14', 1.2], ['20', 20], ['22', 21.2]]);
         select(['n1', 'n2', 'n3', 'n4']);
