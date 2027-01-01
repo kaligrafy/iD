@@ -1,9 +1,14 @@
 import { t } from './localizer';
-import type { Postponed, RegistryUnit } from './registry_types';
+import type { Postponed, RegistryUnit, RqaPoint } from './registry_types';
 
-/** Whether the addresses of a unit are postponed, the property registry not having changed the unit since */
-export function isPostponed({ postponed }: Pick<RegistryUnit, 'postponed'>): boolean {
+/** Whether the addresses of a unit or of an RQA point are postponed, and not to validate again yet */
+export function isPostponed({ postponed }: Pick<RegistryUnit | RqaPoint, 'postponed'>): boolean {
     return Boolean(postponed) && !postponed!.revalidate;
+}
+
+/** Whether nothing is to do for the addresses of a unit or of an RQA point by a decision taken by hand: they are postponed or ignored */
+export function isSetAside(place: Pick<RegistryUnit | RqaPoint, 'postponed' | 'remarks'>): boolean {
+    return isPostponed(place) || Boolean(place.remarks?.some(({ kind }) => kind === 'ignore'));
 }
 
 /** Text of a decision with its reason, e.g. `Postponed: under construction` */

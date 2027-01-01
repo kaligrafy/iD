@@ -29,7 +29,7 @@ import {
     type RqaPosition,
     type UnitPosition
 } from '../core/registry_moves';
-import { isPostponed } from '../core/registry_postponed';
+import { isSetAside } from '../core/registry_postponed';
 import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
 import { createRegistryToProcess, type RegistryToProcess } from '../core/registry_to_process';
 import { createRegistryWarnings, type RegistryWarnings } from '../core/registry_warnings';
@@ -224,7 +224,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _rqaIds = new Map<string, string[]>();
     const _unitMoves = createRegistryMoves<UnitPosition>();
     const _rqaMoves = createRegistryMoves<RqaPosition>();
-    const _sector = createRegistrySector(api, _unitMoves.position, (id) => _units.has(id) && isPostponed(_units.get(id)!));
+    const _sector = createRegistrySector(api, _unitMoves.position, (id) => _units.has(id) && isSetAside(_units.get(id)!));
     const _warnings = createRegistryWarnings(api);
     const _toProcess = createRegistryToProcess(api);
     let _hasLots: boolean | null = null;
@@ -470,7 +470,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         for (const id of unitIds) placeUnit({ ..._units.get(id)!, ...saved.units[id] ?? { postponed: null, remarks: [] } });
         for (const { id, ids } of rqaPoints) {
             const remarks = uniqWith(ids.flatMap((rqaId) => saved.rqa[rqaId] ?? []), isEqual);
-            placeRqaPoint({ ..._rqaPoints.get(id)!, remarks });
+            const postponed = ids.map((rqaId) => saved.rqa_postponed?.[rqaId]).find(Boolean) ?? null;
+            placeRqaPoint({ ..._rqaPoints.get(id)!, postponed, remarks });
         }
         tellChange();
     }

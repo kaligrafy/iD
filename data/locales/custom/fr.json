@@ -352,8 +352,8 @@
                 "postponed": "Reportée",
                 "to_validate": "À revalider",
                 "panel": {
-                    "postponed": "{decision}. L’adresse sera à revalider quand le rôle foncier changera.",
-                    "to_validate": "{decision}. Le rôle foncier a changé depuis le report."
+                    "postponed": "{decision}. L’adresse sera à revalider quand sa source changera, ou après un an.",
+                    "to_validate": "{decision}. Sa source a changé depuis le report, ou un an a passé."
                 }
             },
             "decisions": {
@@ -365,15 +365,25 @@
                     "probably_demolished": "Bâtiment probablement démoli: reporter",
                     "report": "Signaler au RQA",
                     "report_missing": "Signaler au RQA: adresse manquante",
-                    "report_mamh": "Signaler au MAMH: erreur du rôle foncier"
+                    "report_mamh": "Signaler au MAMH: erreur du rôle foncier",
+                    "ignore_nonexistent": "Ignorer (n’existe pas)",
+                    "ignore_gone": "Ignorer (n’existe plus)",
+                    "ignore_other": "Ignorer (autre raison)"
                 },
                 "text": "Raison ou note",
                 "save": "Enregistrer",
                 "saved": {
                     "note": "Note",
                     "report": "Signalée au RQA",
-                    "report_mamh": "Signalée au MAMH"
+                    "report_mamh": "Signalée au MAMH",
+                    "ignore": "Ignorée"
                 },
+                "default_texts": {
+                    "ignore_nonexistent": "N’existe pas",
+                    "ignore_gone": "N’existe plus"
+                },
+                "removed": "L’adresse ignorée est retirée d’OSM: annuler la dernière modification pour la remettre.",
+                "removed_annotation": "Retrait d’une adresse ignorée.",
                 "undo": "Annuler",
                 "failed": "La décision n’est pas enregistrée: {error}"
             },

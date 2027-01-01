@@ -7,6 +7,7 @@ import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } fr
 
 describe('ui/address_decisions', () => {
     const DEMOLISHED = 'Building probably demolished';
+    const IGNORES = ['ignore_nonexistent', 'ignore_gone', 'ignore_other'];
     const NOTE = { kind: 'note' as const, text: 'A note' };
     let map: Awaited<ReturnType<typeof addressMap>>;
     let panel: any;
@@ -56,31 +57,31 @@ describe('ui/address_decisions', () => {
             description: 'a unit and its RQA point',
             units: [{}],
             rqaPoints: [fakeRqaPoint()],
-            expected: ['', 'note', 'postpone', 'probably_demolished', 'report', 'report_mamh']
+            expected: ['', 'note', 'postpone', 'probably_demolished', 'report', 'report_mamh', ...IGNORES]
         },
         {
             description: 'a unit whose RQA point is in another lot',
             units: [{}],
             rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 60, 0) })],
-            expected: ['', 'note', 'postpone', 'probably_demolished', 'report', 'report_mamh']
+            expected: ['', 'note', 'postpone', 'probably_demolished', 'report', 'report_mamh', ...IGNORES]
         },
         {
             description: 'a unit whose RQA point is not found',
             units: [{}],
             rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 60, 0), civic: '14', address: fakeAddress('14 Rue A') })],
-            expected: ['', 'note', 'postpone', 'probably_demolished', 'report_mamh']
+            expected: ['', 'note', 'postpone', 'probably_demolished', 'report_mamh', ...IGNORES]
         },
         {
             description: 'a unit the RQA does not have',
             units: [NOT_IN_RQA],
             rqaPoints: [],
-            expected: ['', 'note', 'postpone', 'probably_demolished', 'report_missing', 'report_mamh']
+            expected: ['', 'note', 'postpone', 'probably_demolished', 'report_missing', 'report_mamh', ...IGNORES]
         },
         {
             description: 'a RQA point alone',
             units: [],
             rqaPoints: [fakeRqaPoint()],
-            expected: ['', 'note', 'report', 'report_mamh']
+            expected: ['', 'note', 'postpone', 'report', 'report_mamh', ...IGNORES]
         },
         { description: 'a unit without number', units: [WITHOUT_NUMBER], rqaPoints: [], expected: [] }
     ])('has the choices of $description', async ({ units, rqaPoints, expected }) => {
@@ -95,7 +96,11 @@ describe('ui/address_decisions', () => {
         { choice: 'probably_demolished', text: '', sent: { decision: 'postpone', text: DEMOLISHED } },
         { choice: 'probably_demolished', text: 'Seen in 2025', sent: { decision: 'postpone', text: `${DEMOLISHED}: Seen in 2025` } },
         { choice: 'report', text: 'Wrong point', sent: { decision: 'report', text: 'Wrong point' } },
-        { choice: 'report_mamh', text: '', sent: { decision: 'report_mamh', text: null } }
+        { choice: 'report_mamh', text: '', sent: { decision: 'report_mamh', text: null } },
+        { choice: 'ignore_nonexistent', text: undefined, sent: { decision: 'ignore', text: 'Does not exist' } },
+        { choice: 'ignore_gone', text: undefined, sent: { decision: 'ignore', text: 'No longer exists' } },
+        { choice: 'ignore_gone', text: 'No longer exists: burnt', sent: { decision: 'ignore', text: 'No longer exists: burnt' } },
+        { choice: 'ignore_other', text: 'Vacant lot', sent: { decision: 'ignore', text: 'Vacant lot' } }
     ])('saves $choice with the text "$text" on the units and the RQA addresses', async ({ choice, text, sent }) => {
         await start({ rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'] })] });
         choose(choice, text);
@@ -104,6 +109,20 @@ describe('ui/address_decisions', () => {
             event: 'propertyRegistry.decide',
             arg: { unitIds: ['unit-1'], rqaIds: ['rqa-1', 'rqa-2'], ...sent }
         }]));
+    });
+
+    it('postpones an RQA point alone, then lists it', async () => {
+        const rqa_postponed = { 'rqa-2': { reason: 'Building site', revalidate: false } };
+        await start({ units: [], rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'] })] }, { rqa_postponed });
+        choose('postpone', 'Building site');
+        button().click();
+        await vi.waitFor(() => expect(saved()).toEqual([
+            'Postponed: Building site. The address is to validate again once its source changes, or after a year.'
+        ]));
+        expect(requests()).toEqual([{
+            event: 'propertyRegistry.decide',
+            arg: { unitIds: [], rqaIds: ['rqa-1', 'rqa-2'], decision: 'postpone', text: 'Building site' }
+        }]);
     });
 
     it('reports an address missing in the RQA', async () => {
@@ -136,7 +155,9 @@ describe('ui/address_decisions', () => {
 
     it.each([
         { description: 'without choice', choice: '', text: 'A note' },
-        { description: 'with a note without text', choice: 'note', text: '' }
+        { description: 'with a note without text', choice: 'note', text: '' },
+        { description: 'with an ignored address without reason', choice: 'ignore_other', text: '' },
+        { description: 'with an ignored address whose default reason is removed', choice: 'ignore_gone', text: '' }
     ])('saves nothing $description', async ({ choice, text }) => {
         await start();
         choose(choice, text);
@@ -173,6 +194,19 @@ describe('ui/address_decisions', () => {
         textarea().value = 'Typed';
         choose('note');
         expect(textarea().value).toBe('Typed');
+    });
+
+    it('replaces the default text of a choice by the one of another choice, but not what is typed', async () => {
+        await start();
+        choose('ignore_nonexistent');
+        expect(textarea().value).toBe('Does not exist');
+        choose('ignore_gone');
+        expect(textarea().value).toBe('No longer exists');
+        choose('ignore_other');
+        expect(textarea().value).toBe('');
+        choose('ignore_other', 'Vacant lot');
+        choose('ignore_gone');
+        expect(textarea().value).toBe('Vacant lot');
     });
 
     it.each([

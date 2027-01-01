@@ -40,12 +40,13 @@ export interface RegistrySector {
  * Active sector of the property registry (borough, former municipality or municipality) and its units to align.
  * @param api Connection to the address API
  * @param positionOf Where a unit is now, undefined when it is not loaded: it is then as the sector tells
- * @param isPostponed Whether a unit was postponed since the sector is loaded, which does not have the ones postponed before
+ * @param isSetAside Whether a unit was postponed or ignored since the sector is loaded, which does not have the ones set
+ * aside before
  */
 export function createRegistrySector(
     api: AddressApi,
     positionOf: (id: string) => UnitPosition | undefined,
-    isPostponed: (id: string) => boolean
+    isSetAside: (id: string) => boolean
 ): RegistrySector {
     let _current: Sector | null = null;
     let _isFrozen = false;
@@ -77,7 +78,7 @@ export function createRegistrySector(
         return loading;
     }
 
-    const isLeft = ([id]: Sector['units'][number]) => positionOf(id)?.aligned !== true && !isPostponed(id);
+    const isLeft = ([id]: Sector['units'][number]) => positionOf(id)?.aligned !== true && !isSetAside(id);
 
     function nextIndex(): number | null {
         const units = _current?.units ?? [];

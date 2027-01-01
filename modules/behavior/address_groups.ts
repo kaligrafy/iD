@@ -8,7 +8,7 @@ import { t } from '../core/localizer';
 import { roundedLoc } from '../core/registry_doors';
 import { lotExtent, shapeContains, type LinkedPlace, type PlacedUnit } from '../core/registry_lots';
 import { joinedMoves } from '../core/registry_moves';
-import { isPostponed } from '../core/registry_postponed';
+import { isSetAside } from '../core/registry_postponed';
 import type { Lot } from '../core/registry_types';
 import { geoExtent, geoSphericalDistance } from '../geo';
 import type { Vec2 } from '../geo/vector';
@@ -116,9 +116,9 @@ function differByPostcode(context: iD.Context, addresses: Tags[]): boolean {
 }
 
 /** Addresses of units which are in the RQA and not in OSM, with all their tags. None before the units are on their door,
- * nor when they are postponed or separated from OSM. */
+ * nor when they are postponed, ignored or separated from OSM. */
 function missingAddresses(context: iD.Context, units: PlacedUnit[]): AddressChoices['missing'] {
-    if (!units.length || !units.every((unit) => unit.aligned && !unit.separated && !isPostponed(unit))) return [];
+    if (!units.length || !units.every((unit) => unit.aligned && !unit.separated && !isSetAside(unit))) return [];
     return rqaAddressesOf(units, addressSourcesAround(context, new geoExtent(units[0].loc)))
         .filter((address): address is RqaAddress & { osmTags: Tags } => !address.isInOsm && Boolean(address.osmTags));
 }
@@ -265,7 +265,12 @@ const centerOf = (locs: Vec2[]): Vec2 => roundedLoc([0, 1].map((axis) => (
 )) as Vec2);
 
 /** Without the tags of its address */
-const withoutAddress = (tags: Tags): Tags => tagsWhere(tags, (key) => !key.startsWith('addr:'));
+export const withoutAddress = (tags: Tags): Tags => tagsWhere(tags, (key) => !key.startsWith('addr:'));
+
+/** Whether a node stays once it has no address: an entrance, a corner of a building or a member of a relation */
+export function staysWithoutAddress(context: iD.Context, node: osmNode): boolean {
+    return isEntrance(node) || !isMovable(context, node) || context.graph().parentRelations(node).length > 0;
+}
 
 /**
  * Edits of OSM and moves of units putting addresses on a single node, with the ones missing in OSM: at the center of their
@@ -275,10 +280,9 @@ const withoutAddress = (tags: Tags): Tags => tagsWhere(tags, (key) => !key.start
  */
 export function groupEdit(context: iD.Context, { node: door, units, groupedMissing, grouped }: AddressChoices) {
     const service = services.addressValidation;
-    const graph = context.graph();
     const { node, isFixed } = keptNode(context, unionBy(grouped, door ? [door] : [], ({ id }) => id));
     const others = grouped.filter(({ id }) => id !== node?.id);
-    const isLeft = (other: osmNode) => isEntrance(other) || !isMovable(context, other) || graph.parentRelations(other).length > 0;
+    const isLeft = (other: osmNode) => staysWithoutAddress(context, other);
 
     const [firstMissing] = groupedMissing;
     const loc = isFixed ? node!.loc : centerOf(node ? grouped.map((other) => other.loc) : [units[0].loc]);

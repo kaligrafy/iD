@@ -11,7 +11,7 @@ import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
 import { t } from '../core/localizer';
 import { isSamePoint, roundedLoc } from '../core/registry_doors';
 import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
-import { isPostponed } from '../core/registry_postponed';
+import { isSetAside } from '../core/registry_postponed';
 import type { DestroyedAddress, Lot, RegistryAddress } from '../core/registry_types';
 import { geoExtent, geoMetersToLon, geoVecLength, geoZoomToScale } from '../geo';
 import type { Projection } from '../geo/raw_mercator';
@@ -97,8 +97,8 @@ const keyOf = (loc: Vec2) => roundedLoc(loc).join();
 /** Color of the units of a place, by their largest number of flats */
 const placeColor = ({ members }: Place<PlacedUnit>) => unitColor(Math.max(...members.map(({ flats }) => flats ?? 0)));
 
-/** Whether nothing is left to do for a unit: it is on its door, or postponed */
-const isUnitSettled = (unit: PlacedUnit) => unit.aligned || isPostponed(unit);
+/** Whether nothing is left to do for a unit: it is on its door, postponed or ignored */
+const isUnitSettled = (unit: PlacedUnit) => unit.aligned || isSetAside(unit);
 const isSettled = ({ members }: Place<PlacedUnit>) => members.every(isUnitSettled);
 
 /** Path of circles */

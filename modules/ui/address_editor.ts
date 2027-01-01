@@ -1,5 +1,8 @@
+import { uniq } from 'es-toolkit';
+
 import { addressChoices } from '../behavior/address_groups';
 import { decidedPlace } from '../behavior/decisions';
+import type { DoorAddresses } from '../behavior/door_addresses';
 import { warningsAbout } from '../behavior/registry_warnings';
 import { t } from '../core/localizer';
 import { modeBrowse } from '../modes/browse';
@@ -10,11 +13,13 @@ import { renderAddAddress } from './add_address';
 import { renderDecisions } from './address_decisions';
 import { renderAddressGroups, renderSelectedGroups } from './address_groups';
 import { renderDestroyed, renderLot, renderRqaPoint, renderUnits, renderWarnings } from './registry_units';
+import { uiSectionsAddressDetails } from './sections/address_details';
 
 /**
  * Panel of the property registry units at the same place (fork): the addresses to check, the destroyed ones of their lot,
  * the form adding to OSM the address the RQA does not have, the buttons making the nodes of the ones it has, the decisions
- * on them, the number of their lot, then each unit. For an RQA point alone, its address instead of the units.
+ * on them, the number of their lot, then each unit, and what the RQA and the DGEQ know of their
+ * addresses. For an RQA point alone, its address instead of the units.
  * @param context The iD application context
  * @returns The panel, to give the item to with `error`, named as in the panels of the QA services: already shown, it
  * follows the changes of the item
@@ -22,6 +27,13 @@ import { renderDestroyed, renderLot, renderRqaPoint, renderUnits, renderWarnings
 export function uiAddressEditor(context: iD.Context) {
     let _item: RegistryItem | undefined;
     let _selection: any;
+    const _details = uiSectionsAddressDetails(context, addresses);
+
+    function addresses(): DoorAddresses {
+        const { units, rqaPoint } = _item!;
+        const civics = rqaPoint ? rqaPoint.address.civics : units.flatMap((unit) => unit.addresses).flatMap((address) => address.civics);
+        return { units, rqaPoints: rqaPoint ? [rqaPoint] : services.addressValidation.rqaPointsOf(units), civics: uniq(civics) };
+    }
 
     function renderHeader(selection: any) {
         const enter = selection.selectAll('.header').data([0]).enter()
@@ -46,10 +58,11 @@ export function uiAddressEditor(context: iD.Context) {
         renderDestroyed(body, loc);
         renderAddAddress(context, body, units);
         renderAddressGroups(context, body, () => addressChoices(context, [], units));
-        renderDecisions(context, body, decidedPlace(units, rqaPoint ? [rqaPoint] : services.addressValidation.rqaPointsOf(units)));
+        renderDecisions(context, body, decidedPlace(units, addresses().rqaPoints));
         renderRqaPoint(context, body, rqaPoint);
         renderLot(body, loc);
         renderUnits(context, body, units);
+        for (const section of _details.sections) body.call(section.render);
     }
 
     function addressEditor(selection: any) {
@@ -58,6 +71,8 @@ export function uiAddressEditor(context: iD.Context) {
     }
 
     addressEditor.error = (item: RegistryItem) => {
+        // Tried again for the next place
+        if (_item?.id !== item.id) _details.forgetError();
         _item = item;
         render();
         return addressEditor;

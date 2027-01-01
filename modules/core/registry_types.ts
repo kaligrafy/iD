@@ -62,18 +62,18 @@ export interface RegistryUnit {
     remarks?: Remark[];
 }
 
-/** Decision to validate the addresses of a unit again later */
+/** Decision to validate the addresses of a unit, or of an RQA point, again later */
 export interface Postponed {
     reason: string | null;
-    /** Whether the property registry changed the unit since: it is to validate again */
+    /** Whether their source changed since, or a year passed: they are to validate again */
     revalidate: boolean;
 }
 
 /** Decision taken by hand on the addresses of a door. `report`: to the RQA; `report_mamh`: to the MAMH, which produces the
- * property registry; `note`: a text only. */
-export type DoorDecision = 'postpone' | 'report' | 'report_mamh' | 'note';
+ * property registry; `ignore`: not an address, in any source; `note`: a text only. */
+export type DoorDecision = 'postpone' | 'report' | 'report_mamh' | 'ignore' | 'note';
 
-/** Report or note on addresses */
+/** Report, ignored address or note */
 export interface Remark {
     kind: Exclude<DoorDecision, 'postpone'>;
     text: string | null;
@@ -84,6 +84,8 @@ export interface Remark {
 export interface SavedDecisions {
     units: Record<string, { postponed: Postponed | null; remarks: Remark[] }>;
     rqa: Record<string, Remark[]>;
+    /** Undefined with an API older than the postponed RQA addresses */
+    rqa_postponed?: Record<string, Postponed>;
 }
 
 /** What was at the point of an RQA address when it was placed there by hand */
@@ -116,6 +118,8 @@ export interface RqaPoint {
     /** Tags of its address when it is added to OSM, null when they are not all known: its street is not a combined one, or
      * its postal code or its city is to choose. Undefined with an API older than this module. */
     osmTags?: Record<string, string> | null;
+    /** null when its addresses are not postponed, undefined with an API older than this decision */
+    postponed?: Postponed | null;
     /** Reports and notes on its addresses, undefined with an API older than them */
     remarks?: Remark[];
 }
