@@ -1,7 +1,7 @@
 import { actionDeleteNode } from '../../../../modules/actions';
 import { t } from '../../../../modules/core/localizer';
 import { prefs } from '../../../../modules/core/preferences';
-import type { AddressDetails, RegistryTile, Warning } from '../../../../modules/core/registry_types';
+import type { AddressDetails, RegistryTile, RqaChange, Warning } from '../../../../modules/core/registry_types';
 import { uiEntityEditor } from '../../../../modules/ui/entity_editor';
 import { uiSectionsAddressSources } from '../../../../modules/ui/sections/address_sources';
 import { addressMap } from '../../../address_map';
@@ -77,6 +77,32 @@ describe('ui/sections/address_sources', () => {
         expect(texts('.registry-destroyed')).toEqual([t('address_validation.destroyed.panel', { address: '10 Rue A', date: '2026-02-01' })]);
         show(['n2']);
         expect(texts('.section:not(.hide) .registry-destroyed')).toEqual([]);
+    });
+
+    it('has the changes of the RQA addresses, the last ones first, only while the history is shown', async () => {
+        const change = (properties: Partial<RqaChange>): RqaChange => (
+            { version: '2026-03-01', address: '12 Rue A', kind: 'point', oldValue: null, newValue: null, ...properties }
+        );
+        await start({ details: { rqa: [fakeRqaDetails()], rqaChanges: [
+            change({ version: '2026-02-01', kind: 'added' }),
+            change({ newValue: '25' }),
+            change({ kind: 'lot', oldValue: '1234567', newValue: null }),
+            change({ version: '2026-04-01', kind: 'postal_code', oldValue: 'H7X1A1', newValue: 'H7X1A2' })
+        ] } });
+        expand('rqa-addresses');
+        await vi.waitFor(() => expect(rows('rqa-addresses')).not.toEqual([]));
+        expect(texts('.address-changes li')).toEqual([]);
+        map.service.showHistory(true);
+        show(['n1']);
+        expect(texts('.address-changes li')).toEqual([
+            '2026-04-01 · 12 Rue A · postal code: H7X 1A1 → H7X 1A2',
+            '2026-03-01 · 12 Rue A · declared lot: 1 234 567 → –',
+            '2026-03-01 · 12 Rue A · point moved: 25 m',
+            '2026-02-01 · 12 Rue A · added to the RQA'
+        ]);
+        map.service.showHistory(false);
+        show(['n1']);
+        expect(texts('.address-changes li')).toEqual([]);
     });
 
     it('has the form adding an address the RQA does not have to the entrance of its unit', async () => {

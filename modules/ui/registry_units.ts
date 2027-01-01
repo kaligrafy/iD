@@ -3,11 +3,11 @@ import { addressSourcesAround } from '../behavior/address_sources';
 import { placeDoor } from '../behavior/registry_links';
 import { localizer, t } from '../core/localizer';
 import { lotExtent, shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
-import type { DestroyedAddress, RegistryAddress, Warning } from '../core/registry_types';
+import type { RegistryAddress, Warning } from '../core/registry_types';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { services } from '../services';
-import { byNumber } from '../svg/address_validation_styles';
+import { byNumber, removedVersions } from '../svg/address_validation_styles';
 
 /** Parts of the panels about the property registry units (fork), each one drawn again in the same element once they
  * change. Nothing is edited there. */
@@ -70,25 +70,38 @@ export function formattedPostalCode(code: string): string {
     return code.trim().toUpperCase().replace(/^(\w{3})(\w{3})$/, '$1 $2');
 }
 
-/** Destroyed RQA addresses in the lot of a location, by civic number */
-export function destroyedAt(loc: Vec2): DestroyedAddress[] {
+/** RQA addresses in the lot of a location which are destroyed or, while the history of the RQA is shown, removed from it, by
+ * civic number, with what tells it */
+export function goneAddressesAt(loc: Vec2): { id: string; description: string }[] {
     const service = services.addressValidation;
     const lot = service.propertyAt(loc);
     if (!lot) return [];
-    return service.destroyedAddresses(lotExtent(lot))
+    const extent = lotExtent(lot);
+    const destroyed = service.destroyedAddresses(extent).map((address) => ({
+        ...address,
+        description: t('address_validation.destroyed.panel', { address: address.text, date: address.destroyedOn })
+    }));
+    const removed = service.removedAddresses(extent).map((address) => ({
+        ...address,
+        description: [
+            t('address_validation.removed.panel', { address: address.text, versions: removedVersions(address) }),
+            address.destroyedOn
+                ? t('address_validation.removed.destroyed', { date: address.destroyedOn })
+                : t('address_validation.removed.unknown')
+        ].join(' ')
+    }));
+    return [...destroyed, ...removed]
         .filter(({ lon, lat }) => shapeContains(lot.shape, [lon, lat]))
         .sort((a, b) => byNumber.compare(a.text, b.text));
 }
 
-/** Destroyed RQA addresses in the lot of a location, each with its date */
-export function renderDestroyed(body: any, loc: Vec2) {
+/** Destroyed and removed RQA addresses in the lot of a location, each with its dates */
+export function renderGoneAddresses(body: any, loc: Vec2) {
     body.selectAll('.registry-destroyed')
-        .data(destroyedAt(loc), ({ id }: DestroyedAddress) => id)
+        .data(goneAddressesAt(loc), ({ id }: { id: string }) => id)
         .join('p')
         .attr('class', 'registry-destroyed')
-        .text(({ text, destroyedOn }: DestroyedAddress) => (
-            t('address_validation.destroyed.panel', { address: text, date: destroyedOn })
-        ));
+        .text(({ description }: { description: string }) => description);
 }
 
 /** Number of the lot of a location, of the former one there, which the RQA can still declare, and of the one from which the

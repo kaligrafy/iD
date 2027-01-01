@@ -253,6 +253,7 @@
             "unreachable": "The address API does not answer. Start it in address_integrator (yarn start:api). If it is started, the origin of this page is missing from its API_ALLOWED_ORIGINS.",
             "reload": "Reload the page to use this address. The moved points not saved yet are kept for the former one.",
             "show_layer": "Show the lots and points",
+            "show_history": "Show the former RQA addresses",
             "load_failed": "The data is not loaded: {error}",
             "no_lots": "Without cadastre in the database of the API, Shift+click does not place the points.",
             "move_annotation": "Move a property registry point",
@@ -286,6 +287,27 @@
             "destroyed": {
                 "label": "{address} · RQA destroyed {date}",
                 "panel": "{address}, in this lot, was destroyed according to the RQA on {date}."
+            },
+            "removed": {
+                "label": "{address} · removed from the RQA, was there {versions}",
+                "panel": "{address}, in this lot, was removed from the RQA. It was there {versions}.",
+                "versions": "from {first} to {last}",
+                "destroyed": "Destroyed according to the RQA on {date}.",
+                "unknown": "The RQA does not tell why: the building can still be there."
+            },
+            "changes": {
+                "separator": ": ",
+                "absent": "no longer in the RQA",
+                "returned": "back in the RQA",
+                "added": "added to the RQA",
+                "end_date": "end date",
+                "civic_number": "civic number",
+                "unit": "unit",
+                "street": "street",
+                "postal_code": "postal code",
+                "municipality": "municipality",
+                "lot": "declared lot",
+                "point": "point moved"
             },
             "add_address": {
                 "title": "Add to OSM",

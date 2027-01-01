@@ -14,8 +14,8 @@ import { services } from '../../services';
 import { renderAddAddress } from '../add_address';
 import { renderDecisions } from '../address_decisions';
 import {
-    destroyedAt,
-    renderDestroyed,
+    goneAddressesAt,
+    renderGoneAddresses,
     renderLot,
     renderUnits,
     renderWarnings
@@ -33,7 +33,7 @@ function textOf({ units, rqaPoints }: DecidedPlace): string {
 
 /**
  * Sections of the panel of an OSM address or entrance (fork): the addresses to check of its property registry units,
- * the destroyed ones of their lot, the form adding to an entrance the address the RQA does not have, and the decisions on
+ * the destroyed and removed ones of their lot, the form adding to an entrance the address the RQA does not have, and the decisions on
  * them, then what the property registry, the RQA and the DGEQ know of it, collapsed by default. There is none for a source
  * without this address, nor for another element.
  * @param context The iD application context
@@ -96,10 +96,10 @@ export function uiSectionsAddressSources(context: iD.Context) {
         newSection('registry-destroyed')
             .shouldDisplay(() => {
                 const [unit] = addresses().units;
-                return unit !== undefined && destroyedAt(unit.loc).length > 0;
+                return unit !== undefined && goneAddressesAt(unit.loc).length > 0;
             })
             .content((selection: any) => {
-                renderDestroyed(selection.classed('address-details', true), addresses().units[0].loc);
+                renderGoneAddresses(selection.classed('address-details', true), addresses().units[0].loc);
             }),
         newSection('registry-add-address')
             .shouldDisplay(() => {

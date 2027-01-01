@@ -14,6 +14,7 @@ import {
     FAKE_LOC,
     fakeAddress,
     fakeDestroyed,
+    fakeRemoved,
     fakeLot,
     fakeProjection,
     fakeRqaPoint,
@@ -91,6 +92,22 @@ describe('services/address_validation', () => {
             await load({ lots: [fakeLot()], units: [fakeUnit()], destroyedAddresses: [fakeDestroyed(), far] });
             const extent = new geoExtent(metersFrom(FAKE_LOC, -30, -30), metersFrom(FAKE_LOC, 30, 30));
             expect(service.destroyedAddresses(extent)).toEqual([fakeDestroyed()]);
+        });
+
+        it('gives the addresses removed from the RQA of an extent only while its history is shown', async () => {
+            const far = fakeRemoved({ id: 'rqa-7', loc: metersFrom(FAKE_LOC, 100, 0) });
+            await load({ lots: [fakeLot()], units: [fakeUnit()], removedAddresses: [fakeRemoved(), far] });
+            const extent = new geoExtent(metersFrom(FAKE_LOC, -30, -30), metersFrom(FAKE_LOC, 30, 30));
+            const onChange = vi.fn();
+            service.onChange(onChange);
+            expect(service.isHistoryShown()).toBe(false);
+            expect(service.removedAddresses(extent)).toEqual([]);
+            service.showHistory(true);
+            expect(service.isHistoryShown()).toBe(true);
+            expect(service.removedAddresses(extent)).toEqual([fakeRemoved()]);
+            service.showHistory(false);
+            expect(service.removedAddresses(extent)).toEqual([]);
+            expect(onChange).toHaveBeenCalledTimes(2);
         });
 
         it('tells whether the API has the cadastre once it answers', async () => {

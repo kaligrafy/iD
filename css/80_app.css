@@ -7379,6 +7379,10 @@ textarea:focus:dir(rtl)::-webkit-resizer {
 :is(.address-editor, .address-details) .registry-destroyed {
     border-color: #ff6b6b;
 }
+.address-details .address-changes {
+    margin-top: 10px;
+    overflow-wrap: anywhere;
+}
 :is(.address-editor, .address-details) .registry-to-process {
     margin-bottom: 5px;
     font-weight: bold;

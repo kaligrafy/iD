@@ -2,12 +2,12 @@ import { groupBy, uniq } from 'es-toolkit';
 
 import type { DoorAddresses } from '../../behavior/door_addresses';
 import { t } from '../../core/localizer';
-import type { AddressDetails, DgeqDetails, RqaDetails } from '../../core/registry_types';
+import type { AddressDetails, DgeqDetails, RqaChange, RqaDetails } from '../../core/registry_types';
 import { services } from '../../services';
 import { formattedPostalCode, renderRows, type DetailRow } from '../registry_units';
 import { uiSection } from '../section';
 
-/** Largest number of values of a row, e.g. the numbers of the units of a tower (chosen by us) */
+/** Largest number of values of a row, e.g. the numbers of the units of a tower, and of changes (chosen by us) */
 const MAX_VALUES = 20;
 
 /** Rows of addresses, each value written once: the units of a building share most of them */
@@ -49,6 +49,24 @@ const rqaRows = (addresses: RqaDetails[]) => sharedRows(addresses, [
     ['id', ({ id }) => id]
 ]);
 
+/** Values of a change, e.g. `H7X 1A1 → H7X 1A2`, as they are in the details of the address */
+function changedValues({ kind, oldValue, newValue }: RqaChange): string {
+    if (kind === 'point') return `${newValue} m`;
+    const formatted = (value: string | null) => {
+        if (!value) return '–';
+        if (kind === 'postal_code') return formattedPostalCode(value);
+        return kind === 'lot' ? lotNumbers(value)! : value;
+    };
+    return `${formatted(oldValue)} → ${formatted(newValue)}`;
+}
+
+/** What changed in an RQA address in a version, in one line */
+function changeText(change: RqaChange): string {
+    const title = t(`address_validation.changes.${change.kind}`);
+    const isWhole = ['absent', 'returned', 'added'].includes(change.kind);
+    return `${change.version} · ${change.address} · ${title}${isWhole ? '' : `${t('address_validation.changes.separator')}${changedValues(change)}`}`;
+}
+
 const dgeqRows = (addresses: DgeqDetails[]) => sharedRows(addresses, [
     ['address', ({ civic }) => civic],
     ['unit_number', ({ unitNumber }) => unitNumber],
@@ -84,8 +102,9 @@ export function uiSectionsAddressDetails(context: iD.Context, addresses: () => D
         return asked;
     }
 
-    /** Section of a source whose details are asked once it is expanded, with a table for each address */
-    function detailsSection(id: string, title: string, isThere: (addresses: DoorAddresses) => boolean, tables: (answer: AddressDetails) => DetailRow[][]) {
+    /** Section of a source whose details are asked once it is expanded, with a table for each address, then what changed in
+     * them, the last changes first, while the history of the RQA is shown */
+    function detailsSection(id: string, title: string, isThere: (addresses: DoorAddresses) => boolean, tables: (answer: AddressDetails) => DetailRow[][], changesOf: (answer: AddressDetails) => RqaChange[] = () => []) {
         return (uiSection(id, context) as any)
             .label(() => t.append(title))
             .expandedByDefault(false)
@@ -105,6 +124,17 @@ export function uiSectionsAddressDetails(context: iD.Context, addresses: () => D
                         return table;
                     });
                 renderRows(lines.select('tbody'), (rows: DetailRow[]) => rows, 'address_validation.details');
+                const changes = services.addressValidation.isHistoryShown() && answer ? changesOf(answer) : [];
+                selection.selectAll('.address-changes').data(changes.length ? [changes] : [])
+                    .join('ul')
+                    .attr('class', 'address-changes')
+                    .selectAll('li')
+                    .data((listed: RqaChange[]) => [
+                        ...listed.slice(0, MAX_VALUES).map(changeText),
+                        ...(listed.length > MAX_VALUES ? [`+${listed.length - MAX_VALUES}`] : [])
+                    ])
+                    .join('li')
+                    .text((text: string) => text);
             });
     }
 
@@ -117,7 +147,7 @@ export function uiSectionsAddressDetails(context: iD.Context, addresses: () => D
     const sections: any[] = [
         detailsSection('rqa-addresses', 'address_validation.details.rqa', ({ rqaPoints }) => rqaPoints.length > 0, ({ rqa }) => (
             Object.values(groupBy(rqa, ({ civic, street }) => `${civic} ${street}`)).map(rqaRows)
-        )),
+        ), ({ rqaChanges = [] }) => [...rqaChanges].reverse()),
         detailsSection('dgeq-addresses', 'address_validation.details.dgeq', isInDgeq, ({ dgeq }) => (
             Object.values(groupBy(dgeq, ({ civic }) => civic)).map(dgeqRows)
         ))

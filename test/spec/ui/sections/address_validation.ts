@@ -87,6 +87,16 @@ describe('ui/sections/address_validation', () => {
         ));
     });
 
+    it('shows and hides the history of the RQA, hidden at first', () => {
+        const checkbox = container.select<HTMLInputElement>('.address-show-history input');
+        expect(checkbox.property('checked')).toBe(false);
+        checkbox.property('checked', true).dispatch('change');
+        expect(api.service.isHistoryShown()).toBe(true);
+        expect(isShown).toBe(true);
+        checkbox.property('checked', false).dispatch('change');
+        expect(api.service.isHistoryShown()).toBe(false);
+    });
+
     it('shows and hides the layer, when an API is used', () => {
         const checkbox = container.select<HTMLInputElement>('.address-show-layer input');
         expect(checkbox.property('checked')).toBe(true);
