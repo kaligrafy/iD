@@ -19,6 +19,10 @@ describe('behavior/address_groups', () => {
     const rqa = (civic: string, properties: Parameters<typeof fakeRqaPoint>[0] = {}) => fakeRqaPoint({
         ids: [`rqa-${civic}`], loc: at(5, 5), civic, address: fakeAddress(`${civic} Rue A`), osmTags: tagsOf(civic), unitCount: 0, ...properties
     });
+    /** RQA address of another street, at the point of the unit */
+    const OTHER_STREET = rqa('1250', {
+        loc: FAKE_LOC, address: fakeAddress('1250 Rue B', { sources: ['RQA'] }), osmTags: tagsOf('1250', { 'addr:street': 'Rue B' })
+    });
     /** RQA address without unit, with this number of units */
     const rqaWithUnits = (unitCount: number) => rqa('12', { ids: Array.from({ length: unitCount + 1 }, (_, i) => `rqa-${i}`), unitCount });
     let map: Awaited<ReturnType<typeof addressMap>>;
@@ -104,6 +108,27 @@ describe('behavior/address_groups', () => {
             description: 'the missing addresses are on two streets and two postal codes: the postal code is not all that differs',
             content: { rqaPoints: [rqa('12'), rqa('14', { osmTags: tagsOf('14', { 'addr:street': 'Rue B', 'addr:postcode': 'H7X 1A2' }) })] },
             expected: { missing: ['12', '14'], separate: 'numbers' }
+        },
+        {
+            description: 'another street has an RQA address at the same point',
+            content: { rqaPoints: [rqa('12', { loc: FAKE_LOC }), OTHER_STREET] },
+            nodes: [{ tags: tagsOf('12') }],
+            selected: ['n1'],
+            expected: { missing: ['1250'], separate: 'addresses' }
+        },
+        {
+            description: 'another street has an RQA address at the same point, without unit',
+            content: { units: [], rqaPoints: [rqa('12', { loc: FAKE_LOC }), OTHER_STREET] },
+            nodes: [{ tags: tagsOf('12') }],
+            selected: ['n1'],
+            expected: { missing: ['1250'], separate: 'addresses' }
+        },
+        {
+            description: 'another street has an ignored RQA address at the same point',
+            content: { rqaPoints: [rqa('12', { loc: FAKE_LOC }), { ...OTHER_STREET, remarks: [{ kind: 'ignore', text: 'Does not exist' }] }] },
+            nodes: [{ tags: tagsOf('12') }],
+            selected: ['n1'],
+            expected: undefined
         },
         {
             description: 'the addresses are separated',
@@ -236,6 +261,23 @@ describe('behavior/address_groups', () => {
     });
 
     describe('separateAddresses', () => {
+        it.each([
+            { description: 'with a unit', units: [unit('a')] },
+            { description: 'without unit', units: [] }
+        ])('gives its own node to the RQA address of another street at the same point, whose point goes there: $description', async ({ units }) => {
+            await start({ units, rqaPoints: [rqa('12', { loc: FAKE_LOC }), OTHER_STREET] }, [{ tags: tagsOf('12') }]);
+            separateAddresses(map.context, choices(['n1'])!);
+            expect(nodes().map(({ tags }) => tags)).toEqual([tagsOf('12'), OTHER_STREET.osmTags]);
+            const [first, other] = nodes();
+            expect(first).toMatchObject({ id: 'n1', loc: FAKE_LOC });
+            expect(geoSphericalDistance(other.loc, FAKE_LOC)).toBeGreaterThan(1);
+            expect(map.rqaPositions()).toEqual({ 'rqa-12': FAKE_LOC, 'rqa-1250': other.loc });
+            expect(choices(['n1'])).toBeUndefined();
+            map.context.undo();
+            expect(numbers()).toEqual(['12']);
+            expect(map.rqaPositions()['rqa-1250']).toEqual(FAKE_LOC);
+        });
+
         it('makes one node for each address, the first one where the unit is, and selects it', async () => {
             await start({ rqaPoints: ['12', '12A', '12B'].map((civic) => rqa(civic)) });
             separateAddresses(map.context, choices()!);

@@ -7,7 +7,7 @@ import type { Action } from '../core/history';
 import { t } from '../core/localizer';
 import { accuracyTags, ACCURACY_TAG, approximationOf } from '../core/registry_approximation';
 import { roundedLoc } from '../core/registry_doors';
-import { lotExtent, shapeContains, type LinkedPlace, type PlacedUnit } from '../core/registry_lots';
+import { lotExtent, shapeContains, type LinkedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import { joinedMoves } from '../core/registry_moves';
 import { isSetAside } from '../core/registry_postponed';
 import type { Lot } from '../core/registry_types';
@@ -19,9 +19,9 @@ import { services } from '../services';
 import { utilOldestID } from '../util';
 import { addressNodesActions, movesToNodes, separatedNodes } from './address_nodes';
 import { performMoves } from './address_points';
-import { addressSourcesAround, MAX_DISTANCE_M, osmKeys } from './address_sources';
+import { addressSourcesAround, isAmong, MAX_DISTANCE_M, osmKeys } from './address_sources';
 import { addressAction, rqaAddressesOf, type RqaAddress } from './missing_address';
-import { doorsIn, isAddressDoor, isMovable, isOsmLoaded, linkedPlace, placeDoor, placesOfDoor } from './registry_links';
+import { doorsIn, isAddressDoor, isMovable, isOsmLoaded, linkedPlace, placeDoor, placesOfDoor, rqaPointsAloneAt } from './registry_links';
 
 /** Addresses of a lot on one OSM node, or each one on its own (fork). The same edits for suffixes, for units and for civic
  * numbers: only what is done by default when units are put on their door differs (see `placeUnits`). */
@@ -50,6 +50,8 @@ export interface AddressChoices {
     areUnitsHere: boolean;
     /** Addresses that the RQA has there and that OSM does not have */
     missing: (RqaAddress & { osmTags: Tags })[];
+    /** RQA points of the missing addresses which are not the ones of the units, e.g. on another street: each follows its node */
+    alone: PlacedRqaPoint[];
     /** Whether a single address is missing, without any on the node */
     isCreation: boolean;
     /** What can be put on distinct nodes */
@@ -125,6 +127,14 @@ function missingAddresses(context: iD.Context, units: PlacedUnit[]): AddressChoi
         .filter((address): address is RqaAddress & { osmTags: Tags } => !address.isInOsm && Boolean(address.osmTags));
 }
 
+/** RQA points at a node which follow no unit and whose address is missing in OSM, e.g. on the other street of a corner lot */
+function missingAlone(context: iD.Context, node: osmNode): (PlacedRqaPoint & { civic: string; osmTags: Tags })[] {
+    const sourcesOf = addressSourcesAround(context, new geoExtent(node.loc));
+    return rqaPointsAloneAt(context, node).filter((point): point is PlacedRqaPoint & { civic: string; osmTags: Tags } => (
+        Boolean(point.civic && point.osmTags) && !isSetAside(point) && !sourcesOf(point.address).includes('OSM')
+    ));
+}
+
 /** Number of nodes on which the units of the only address of a node can be put: 1 when they cannot, or already are */
 function unitDoorsOf(context: iD.Context, node: osmNode, units: PlacedUnit[]): number {
     const extent = new geoExtent(node.loc).padByMeters(MAX_DISTANCE_M);
@@ -155,27 +165,35 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
         const group = canBeGrouped(context, addresses) ? kindOf(addresses.flatMap(numbersOf)) : undefined;
         const hasOtherPostcode = differByPostcode(context, addresses);
         return group || hasOtherPostcode
-            ? { lot, units: [], areUnitsHere: false, missing: [], isCreation: false, unitDoorCount: 1, group, hasOtherPostcode, grouped, groupedMissing: [] }
+            ? { lot, units: [], areUnitsHere: false, missing: [], alone: [], isCreation: false, unitDoorCount: 1, group, hasOtherPostcode, grouped, groupedMissing: [] }
             : undefined;
     }
 
     const node = selected[0] ?? placeDoor(context, placeUnits);
     const ownUnits = node ? placesOfDoor(context, node).flatMap(({ units }) => units) : placeUnits;
     // An address of the lot which is not the one of its units, e.g. a suffix
-    const units = ownUnits.length ? ownUnits : service.lotPlace(place.loc)?.units ?? [];
-    const missing = missingAddresses(context, units);
+    const lotUnits = ownUnits.length ? ownUnits : service.lotPlace(place.loc)?.units ?? [];
+    const missingOfUnits = missingAddresses(context, lotUnits);
     const own = node ? numbersOf(node.tags) : [];
+    // The ones of units elsewhere are made first
+    const alone = node && own.length && (ownUnits.length || !missingOfUnits.length)
+        ? missingAlone(context, node).filter(({ address }) => missingOfUnits.every(({ text }) => text !== address.text))
+        : [];
+    const units = alone.length ? ownUnits : lotUnits;
+    const missing = [...missingOfUnits, ...uniqBy(alone, ({ address }) => address.text).map(({ civic, address, osmTags }) => (
+        { civic, street: address.street, text: address.text, osmTags, unitDoorCount: 1, isInOsm: false }
+    ))];
     const numbers = [...own, ...missing.map(({ civic }) => civic)];
     if (!numbers.length) return undefined;
 
     const isAlone = numbers.length === 1;
     const unitDoorCount = isAlone ? (missing[0]?.unitDoorCount ?? unitDoorsOf(context, node!, units)) : 1;
     const hasUnitDoors = unitDoorCount > 1 && unitDoorCount <= MAX_UNIT_DOORS;
-    const areUnitsHere = !node || ownUnits.length > 0;
+    const areUnitsHere = !node || ownUnits.length > 0 || alone.length > 0;
     const grouped = doorsNear((node ?? units[0]).loc, doorsIn(context, lotExtent(lot))
         .filter((door) => isAddressDoor(context, door) && shapeContains(lot.shape, door.loc)));
     const areUnitsNear = areUnitsHere || units.some(({ loc }) => doorsNear(loc, grouped).length > 0);
-    const groupedMissing = areUnitsNear ? missing : [];
+    const groupedMissing = areUnitsNear ? missingOfUnits : [];
     const addresses = [...grouped.map(({ tags }) => tags), ...groupedMissing.map(({ osmTags }) => osmTags)];
     const isGroup = canBeGrouped(context, addresses);
     const choices: AddressChoices = {
@@ -184,8 +202,9 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
         units,
         areUnitsHere,
         missing,
+        alone,
         isCreation: isAlone && missing.length === 1,
-        separate: hasUnitDoors || !isAlone ? kindOf(numbers) : undefined,
+        separate: alone.length ? 'addresses' : hasUnitDoors || !isAlone ? kindOf(numbers) : undefined,
         unitDoorCount,
         group: isGroup ? kindOf(addresses.flatMap(numbersOf)) : undefined,
         hasOtherPostcode: differByPostcode(context, addresses),
@@ -214,16 +233,20 @@ function performAndSelect(
 
 /** Put addresses on their own nodes: the ones of the selected node beside it, and the missing ones with them, or where
  * their units are when it is elsewhere */
-function putOnNodes(context: iD.Context, { lot, node, units, areUnitsHere }: AddressChoices, own: Tags[], missing: Tags[], annotation: string) {
+function putOnNodes(context: iD.Context, { lot, node, units, areUnitsHere, alone }: AddressChoices, own: Tags[], missing: Tags[], annotation: string) {
     const unitsPlace = { loc: units[0]?.loc, door: units.length ? placeDoor(context, units) : undefined, lot };
     const nodes = areUnitsHere
         ? separatedNodes(context, [...own, ...missing], units, node ? { loc: node.loc, door: node, lot } : unitsPlace)
         : separatedNodes(context, own, [], { loc: node!.loc, door: node, lot });
     if (!areUnitsHere && missing.length) nodes.push(...separatedNodes(context, missing, units, unitsPlace, nodes.map(({ loc }) => loc)));
+    const aloneMoves = alone.flatMap((point) => {
+        const target = nodes.find(({ tags }) => isAmong(tags, [point.address]));
+        return target ? [services.addressValidation.movesTo({ units: [], rqaPoints: [point] }, target.loc)] : [];
+    });
     performAndSelect(context, {
         actions: addressNodesActions(nodes),
         // The units of the first address are already on its node, or where it is made
-        moves: movesToNodes(nodes.slice(1)),
+        moves: joinedMoves([movesToNodes(nodes.slice(1)), ...aloneMoves]),
         annotation,
         node,
         units
