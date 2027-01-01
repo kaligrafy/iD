@@ -98,7 +98,8 @@ export interface AddressValidation {
      * with a unit yet: it follows the one the registry then has. */
     rqaPointsOf(units: PlacedUnit[]): PlacedRqaPoint[];
     /** Whether no unit follows an RQA point nor is followed by it, e.g. for a new building: it is then placed by itself.
-     * False while the units of its lot are not all loaded. */
+     * False while the units of its lot around it are not all loaded. A farther one with its number can be loaded later: the
+     * point then follows it. */
     isAlone(point: PlacedRqaPoint): boolean;
     /** Whether an RQA point tells nothing more than the units of its lot: it is the only one there, and they have its address
      * with the RQA among its sources */
@@ -321,9 +322,9 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         }
     }
 
-    /** Tiles of a lot, or else of a location outside the lots, which are not loaded */
-    function missingTiles(loc: Vec2, lot: Lot | undefined): Tile[] {
-        return tilesOf(projectionOf(lot ? lotExtent(lot) : new geoExtent(loc)), 0)
+    /** Tiles of a lot, or else of a location outside the lots, which are not loaded: all of them, or the ones of an extent */
+    function missingTiles(loc: Vec2, lot: Lot | undefined, within = lot ? lotExtent(lot) : new geoExtent(loc)): Tile[] {
+        return tilesOf(projectionOf(within), 0)
             .filter(({ id, extent }) => _tiles.get(id) !== 'loaded' && (!lot || lotIntersects(lot, extent)));
     }
 
@@ -415,7 +416,12 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     function isAlone({ id, loc, civic, link }: PlacedRqaPoint) {
         if (link?.unitId) return false;
         const lot = propertyAt(loc);
-        if (missingTiles(loc, lot).length) return false;
+        if (missingTiles(loc, lot).length) {
+            // The tiles of a lot of several kilometres, e.g. a railway, are never all loaded: only the ones around the point
+            // are needed. What follows its units is not known until then (see `lotPlace`).
+            if (!lot || missingTiles(loc, lot, new geoExtent(loc).padByMeters(MAX_DECLARED_DISTANCE_M)).length) return false;
+            return !inLot(_unitTree, lot).some((unit) => unit.civic === civic);
+        }
         const extent = (lot ? lotExtent(lot) : new geoExtent(loc)).padByMeters(MAX_DECLARED_DISTANCE_M);
         return !search(_unitTree, extent).some((unit) => (
             unit.civic === civic && rqaPointsOf([unit]).some((point) => point.id === id)

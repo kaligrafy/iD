@@ -423,6 +423,22 @@ describe('services/address_validation', () => {
             expect(points.map(({ id }) => id).sort()).toEqual(expected);
         });
 
+        it('are alone in a lot larger than what is loaded, e.g. the one of a railway', async () => {
+            answerTiles(socket, { lots: [fakeLot({ size: 3000 })], rqaPoints: [fakeRqaPoint()] });
+            service.loadTilesAround(FAKE_LOC);
+            await vi.waitFor(() => expect(service.rqaPoints(everywhere)).toHaveLength(1));
+            await vi.waitFor(() => expect(service.isAlone(service.rqaPoints(everywhere)[0])).toBe(true));
+            expect(service.lotClick(FAKE_LOC)).toEqual({ blocker: 'not_loaded' });
+        });
+
+        it('are not alone in such a lot with a unit having their number', async () => {
+            answerTiles(socket, { lots: [fakeLot({ size: 3000 })], units: [fakeUnit({ loc: metersFrom(FAKE_LOC, 5, 0) })], rqaPoints: [fakeRqaPoint()] });
+            service.loadTilesAround(FAKE_LOC);
+            await vi.waitFor(() => expect(service.getError('unit-1')).toBeDefined());
+            await new Promise((resolve) => { setTimeout(resolve); });
+            expect(service.isAlone(service.rqaPoints(everywhere)[0])).toBe(false);
+        });
+
         it('following units: none before all of their lot is loaded', async () => {
             answerTiles(socket, { lots: [fakeLot({ size: 3000 })], units: [fakeUnit()], rqaPoints: [fakeRqaPoint()] });
             service.loadTilesAround(FAKE_LOC);
