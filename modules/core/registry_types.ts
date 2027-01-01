@@ -73,10 +73,11 @@ export interface Postponed {
 }
 
 /** Decision taken by hand on the addresses of a door. `report`: to the RQA; `report_mamh`: to the MAMH, which produces the
- * property registry; `ignore`: not an address, in any source; `note`: a text only. */
-export type DoorDecision = 'postpone' | 'report' | 'report_mamh' | 'ignore' | 'note';
+ * property registry; `ignore`: not an address, in any source; `no_postal_code`: its RQA addresses have no postal code of
+ * Canada Post, e.g. a station; `note`: a text only. */
+export type DoorDecision = 'postpone' | 'report' | 'report_mamh' | 'ignore' | 'no_postal_code' | 'note';
 
-/** Report, ignored address or note */
+/** Report, ignored address, address without postal code or note */
 export interface Remark {
     kind: Exclude<DoorDecision, 'postpone'>;
     text: string | null;
@@ -119,7 +120,7 @@ export interface RqaPoint {
     /** For a point placed by hand, null at the point of the RQA */
     link: RqaLink | null;
     /** Tags of its address when it is added to OSM, null when they are not all known: its street is not a combined one, or
-     * its postal code or its city is to choose. Undefined with an API older than this module. */
+     * its postal code or its city is to choose. Without postal code once it is decided that it has none. Undefined with an API older than this module. */
     osmTags?: Record<string, string> | null;
     /** null when its addresses are not postponed, undefined with an API older than this decision */
     postponed?: Postponed | null;

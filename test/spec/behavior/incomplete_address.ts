@@ -1,4 +1,4 @@
-import { completeAddresses, incompleteAddresses } from '../../../modules/behavior/incomplete_address';
+import { addressesToComplete, completeAddresses, incompleteAddresses } from '../../../modules/behavior/incomplete_address';
 import { setAddressApiUrl } from '../../../modules/core/address_api';
 import type { RqaPoint } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
@@ -15,6 +15,28 @@ describe('behavior/incomplete_address', () => {
     afterEach(() => {
         setAddressApiUrl('');
         delete (services as Partial<typeof services>).addressValidation;
+    });
+
+    it.each<{ description: string; tags?: Tags; rqaPoints: Partial<RqaPoint>[]; expected: boolean }>([
+        { description: 'the RQA has none', rqaPoints: [{ osmTags: null }], expected: true },
+        { description: 'the RQA has one', rqaPoints: [{ osmTags: WHOLE }], expected: true },
+        { description: 'it is decided that it has none', rqaPoints: [{ osmTags: null, remarks: [{ kind: 'no_postal_code', text: null }] }], expected: false },
+        {
+            description: 'it is decided for one of its RQA points',
+            rqaPoints: [{ osmTags: null, remarks: [{ kind: 'no_postal_code', text: null }] }, { osmTags: null }],
+            expected: false
+        },
+        { description: 'it only has a note', rqaPoints: [{ osmTags: null, remarks: [{ kind: 'note', text: 'seen' }] }], expected: true },
+        { description: 'the RQA has no such address', tags: { ...ADDRESS, 'addr:housenumber': '14' }, rqaPoints: [{ osmTags: null }], expected: false },
+        { description: 'OSM has it', tags: { ...ADDRESS, 'addr:postcode': 'H7X 1A1' }, rqaPoints: [{ osmTags: null }], expected: false }
+    ])('tells whether an address without postal code is to complete when $description', async ({ tags = ADDRESS, rqaPoints, expected }) => {
+        const { service, socket } = connectedAddressValidation();
+        services.addressValidation = service;
+        answerTiles(socket, { rqaPoints: rqaPoints.map((point, i) => ({ ...fakeRqaPoint({ ids: [`${i}`] }), ...point })) });
+        service.loadTiles(fakeProjection(FAKE_LOC, 18));
+        await vi.waitFor(() => expect(service.lotClick(FAKE_LOC)).not.toEqual({ blocker: 'not_loaded' }));
+        const node = new osmNode({ id: 'n1', loc: FAKE_LOC, tags });
+        expect(addressesToComplete([node])).toEqual(expected ? [node] : []);
     });
 
     /** Tags missing from an OSM address on `FAKE_LOC`, with these RQA points and an entrance 50 m from it */

@@ -3,12 +3,15 @@ import { isEqual, uniqWith } from 'es-toolkit';
 import { t } from '../core/localizer';
 import type { DecidedPlace, PlacedRqaPoint, PlacedUnit } from '../core/registry_lots';
 import type { DoorDecision, Remark } from '../core/registry_types';
-import { geoExtent } from '../geo';
+import { geoExtent, geoSphericalDistance } from '../geo';
+import type { OsmEntity } from '../osm';
 import { services } from '../services';
-import { showMessage } from './address_points';
-import { MAX_DISTANCE_M } from './address_sources';
+import { areUnitsShown, showMessage } from './address_points';
+import { isAmong, MAX_DISTANCE_M } from './address_sources';
 import { canBeApproximate } from './approximate_points';
+import { addressesOfDoor } from './door_addresses';
 import { removeFromOsm } from './ignored_address';
+import { isDoorNode } from './registry_links';
 
 /** Decisions taken by hand on the addresses of a door (fork): the API saves them with the ones of the address validation
  * page. The texts of iD have their names. */
@@ -19,7 +22,7 @@ const IGNORE_CHOICES = ['ignore_nonexistent', 'ignore_gone', 'ignore_other'] as 
 /** Choices in the panel. `report_missing`: report to the RQA of an address it does not have. `approximate` is not a decision
  * of the API: it is saved with the points (see `setMaxError`). */
 export type DecisionChoice =
-    | 'note' | 'approximate' | 'postpone' | 'probably_demolished' | 'report' | 'report_missing' | 'report_mamh'
+    | 'note' | 'approximate' | 'postpone' | 'probably_demolished' | 'report' | 'report_missing' | 'report_mamh' | 'no_postal_code'
     | typeof IGNORE_CHOICES[number];
 
 /** Whether a choice ignores the address */
@@ -39,6 +42,20 @@ export function decidedPlace(units: PlacedUnit[], rqaPoints: PlacedRqaPoint[]): 
     };
 }
 
+/** What the decisions of an OSM door are taken on: see `decidedPlace`, or else, without anything at this door, the RQA
+ * points with its address around, e.g. a station far from the point of the RQA */
+export function decidedPlaceOfDoor(context: iD.Context, node: OsmEntity): DecidedPlace {
+    const { units, rqaPoints } = addressesOfDoor(context, node);
+    if (units.length || rqaPoints.length || !areUnitsShown(context) || !isDoorNode(context, node)) return decidedPlace(units, rqaPoints);
+    const around = services.addressValidation.rqaPoints(new geoExtent(node.loc).padByMeters(MAX_DISTANCE_M));
+    return {
+        units,
+        rqaPoints: around.filter(({ loc, address }) => (
+            isAmong(node.tags, [address]) && geoSphericalDistance(loc, node.loc) <= MAX_DISTANCE_M
+        ))
+    };
+}
+
 /** Choices in the panel for a place */
 export function decisionChoices({ units, rqaPoints }: DecidedPlace): DecisionChoice[] {
     const withNumber = units.flatMap(({ addresses }) => addresses).filter(({ civics }) => civics.length);
@@ -52,6 +69,7 @@ export function decisionChoices({ units, rqaPoints }: DecidedPlace): DecisionCho
         ...(withNumber.length ? ['probably_demolished'] as const : []),
         ...(rqaPoints.length ? ['report'] as const : isMissing ? ['report_missing'] as const : []),
         'report_mamh',
+        ...(rqaPoints.length ? ['no_postal_code'] as const : []),
         ...IGNORE_CHOICES
     ];
 }

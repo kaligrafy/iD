@@ -1,4 +1,4 @@
-import { decidedPlace, decisionChoices } from '../../behavior/decisions';
+import { decidedPlaceOfDoor, decisionChoices } from '../../behavior/decisions';
 import { addressesOfDoor, type DoorAddresses } from '../../behavior/door_addresses';
 import { addressNotInRqa } from '../../behavior/missing_address';
 import { warningsAbout } from '../../behavior/registry_warnings';
@@ -42,8 +42,8 @@ export function uiSectionsAddressSources(context: iD.Context) {
     const details = uiSectionsAddressDetails(context, addresses);
 
     function decided() {
-        const { units, rqaPoints } = addresses();
-        return decidedPlace(units, rqaPoints);
+        const node = selectedNode();
+        return node ? decidedPlaceOfDoor(context, node) : { units: [], rqaPoints: [] };
     }
 
     function warnings(): Warning[] {
