@@ -307,6 +307,29 @@ describe('behavior/next_address', () => {
             isPassed: false
         },
         {
+            description: 'to correct in OSM, out of its door, at a confirmed place',
+            address: { problem: 'to_correct_in_osm' },
+            content: {
+                units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks: [{ kind: 'confirm_osm_place', text: null }] }), fakeUnit({ id: 'd', loc: D })],
+                rqaPoints: []
+            },
+            osm: OSM_TAGS,
+            osmLoc: metersFrom(B, 60, 0),
+            isPassed: true
+        },
+        {
+            description: 'to correct in OSM, without its city, at a confirmed place',
+            address: { problem: 'to_correct_in_osm' },
+            content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks: [{ kind: 'confirm_osm_place', text: null }] }), fakeUnit({ id: 'd', loc: D })] },
+            osm: OSM_TAGS,
+            isPassed: false
+        },
+        {
+            description: 'missing in OSM, at a confirmed place',
+            content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks: [{ kind: 'confirm_osm_place', text: null }] }), fakeUnit({ id: 'd', loc: D })] },
+            isPassed: false
+        },
+        {
             description: 'without its city in OSM',
             address: { problem: 'to_complete' },
             osm: OSM_TAGS,
@@ -445,6 +468,21 @@ describe('behavior/next_address', () => {
         if (osm) map.addNode(B, osm, 'n1');
         await expectNext(B, 'b');
         expect(map.message()).toBe(t(`address_validation.next_address_${reason}`, { addresses: '12 Rue A', poi: 'Books' }));
+    });
+
+    it('goes to an address to complete whose confirmed place is far from its unit', async () => {
+        await start([toProcess({ loc: C, problem: 'to_complete' })], {
+            sector: fakeSector(),
+            content: {
+                units: [fakeUnit({ id: 'b', loc: B, aligned: true })],
+                rqaPoints: [fakeRqaPoint({ loc: C, osmTags: { ...OSM_TAGS, 'addr:city': 'Laval' } })]
+            }
+        });
+        map.addNode(C, OSM_TAGS, 'n1');
+        goToNextAddress(map.context);
+        await vi.waitFor(() => expect(map.center()).toEqual(at(C)));
+        expect(map.context.selectedIDs()).toEqual(['n1']);
+        expect(map.message()).toBe(t('address_validation.next_address_to_complete', { addresses: '12 Rue A' }));
     });
 
     it('tells which suffix of the RQA is missing in OSM', async () => {

@@ -355,6 +355,9 @@
                     "to_validate": "{decision}. Its source changed since it was postponed, or a year has passed."
                 }
             },
+            "confirm_osm_place": {
+                "description": "The address node is at the right place in OSM, even far from the point of the property registry: no longer report it as an error."
+            },
             "decisions": {
                 "title": "Actions and notes",
                 "choose": "Choose an action…",
@@ -367,6 +370,7 @@
                     "report_missing": "Report to the RQA: missing address",
                     "report_mamh": "Report to the MAMH: property registry error",
                     "no_postal_code": "No postal code: do not ask for it",
+                    "confirm_osm_place": "Confirm the position of the address node",
                     "ignore_nonexistent": "Ignore (does not exist)",
                     "ignore_gone": "Ignore (no longer exists)",
                     "ignore_no_place": "Ignore (no door nor precise place)",
@@ -379,6 +383,7 @@
                     "report": "Reported to the RQA",
                     "report_mamh": "Reported to the MAMH",
                     "no_postal_code": "No postal code",
+                    "confirm_osm_place": "Position of the address node confirmed",
                     "ignore": "Ignored"
                 },
                 "removed": "The address is removed from OSM: undo the last edit to put it back.",

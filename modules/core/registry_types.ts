@@ -74,10 +74,11 @@ export interface Postponed {
 
 /** Decision taken by hand on the addresses of a door. `report`: to the RQA; `report_mamh`: to the MAMH, which produces the
  * property registry; `ignore`: not an address, in any source; `no_postal_code`: its RQA addresses have no postal code of
- * Canada Post, e.g. a station; `note`: a text only. */
-export type DoorDecision = 'postpone' | 'report' | 'report_mamh' | 'ignore' | 'no_postal_code' | 'note';
+ * Canada Post, e.g. a station; `confirm_osm_place`: its OSM nodes are at the right place, even far from its point; `note`: a
+ * text only. */
+export type DoorDecision = 'postpone' | 'report' | 'report_mamh' | 'ignore' | 'no_postal_code' | 'confirm_osm_place' | 'note';
 
-/** Report, ignored address, address without postal code or note */
+/** Report, ignored address, address without postal code, confirmed place in OSM or note */
 export interface Remark {
     kind: Exclude<DoorDecision, 'postpone'>;
     text: string | null;

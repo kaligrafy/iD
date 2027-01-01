@@ -355,6 +355,9 @@
                     "to_validate": "{decision}. Sa source a changé depuis le report, ou un an a passé."
                 }
             },
+            "confirm_osm_place": {
+                "description": "Le nœud d’adresse est au bon endroit dans OSM, même loin du point du rôle foncier: ne plus le signaler comme une erreur."
+            },
             "decisions": {
                 "title": "Actions et notes",
                 "choose": "Choisir une action…",
@@ -367,6 +370,7 @@
                     "report_missing": "Signaler au RQA: adresse manquante",
                     "report_mamh": "Signaler au MAMH: erreur du rôle foncier",
                     "no_postal_code": "Pas de code postal: ne plus le demander",
+                    "confirm_osm_place": "Confirmer la position du nœud d’adresse",
                     "ignore_nonexistent": "Ignorer (n’existe pas)",
                     "ignore_gone": "Ignorer (n’existe plus)",
                     "ignore_no_place": "Ignorer (pas de porte ni de lieu précis)",
@@ -379,6 +383,7 @@
                     "report": "Signalée au RQA",
                     "report_mamh": "Signalée au MAMH",
                     "no_postal_code": "Pas de code postal",
+                    "confirm_osm_place": "Position du nœud d’adresse confirmée",
                     "ignore": "Ignorée"
                 },
                 "removed": "L’adresse est retirée d’OSM: annuler la dernière modification pour la remettre.",

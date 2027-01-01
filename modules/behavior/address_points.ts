@@ -242,7 +242,8 @@ export async function savePoints(context: iD.Context): Promise<void> {
     }
 }
 
-function centerOn(context: iD.Context, loc: Vec2) {
+/** Center the map on a location, close enough to see its address */
+export function centerOn(context: iD.Context, loc: Vec2) {
     const map = context.map();
     map.centerZoom(loc, map.zoom() < KEPT_ZOOM ? NEXT_UNIT_ZOOM : map.zoom());
     // Drawn at once: centered, the map is only drawn a little later

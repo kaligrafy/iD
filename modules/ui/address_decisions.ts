@@ -35,7 +35,7 @@ interface FilledChoice {
 
 /** Decisions from the one which settles the most to a simple note: the first one saved is the active action (chosen by us) */
 const BY_IMPORTANCE: ListedDecision['decision'][] = [
-    'ignore', 'postpone', 'report', 'report_mamh', 'no_postal_code', 'approximate', 'note'
+    'ignore', 'postpone', 'report', 'report_mamh', 'no_postal_code', 'confirm_osm_place', 'approximate', 'note'
 ];
 
 /** Choice and text which gave a saved decision */

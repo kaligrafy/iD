@@ -61,31 +61,31 @@ describe('ui/address_decisions', () => {
             description: 'a unit and its RQA point',
             units: [{}],
             rqaPoints: [fakeRqaPoint()],
-            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', 'no_postal_code', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', 'no_postal_code', 'confirm_osm_place', ...IGNORES]
         },
         {
             description: 'a unit whose RQA point is in another lot',
             units: [{}],
             rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 60, 0) })],
-            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', 'no_postal_code', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', 'no_postal_code', 'confirm_osm_place', ...IGNORES]
         },
         {
             description: 'a unit whose RQA point is not found',
             units: [{}],
             rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 60, 0), civic: '14', address: fakeAddress('14 Rue A') })],
-            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report_mamh', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report_mamh', 'confirm_osm_place', ...IGNORES]
         },
         {
             description: 'a unit the RQA does not have',
             units: [NOT_IN_RQA],
             rqaPoints: [],
-            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report_missing', 'report_mamh', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report_missing', 'report_mamh', 'confirm_osm_place', ...IGNORES]
         },
         {
             description: 'a RQA point alone',
             units: [],
             rqaPoints: [fakeRqaPoint()],
-            expected: ['', 'note', 'postpone', 'report', 'report_mamh', 'no_postal_code', ...IGNORES]
+            expected: ['', 'note', 'postpone', 'report', 'report_mamh', 'no_postal_code', 'confirm_osm_place', ...IGNORES]
         },
         { description: 'a unit without number', units: [WITHOUT_NUMBER], rqaPoints: [], expected: [] }
     ])('has the choices of $description', async ({ units, rqaPoints, expected }) => {
@@ -101,6 +101,7 @@ describe('ui/address_decisions', () => {
         { choice: 'probably_demolished', text: 'Seen in 2025', sent: { decision: 'postpone', text: `${DEMOLISHED}: Seen in 2025` } },
         { choice: 'report', text: 'Wrong point', sent: { decision: 'report', text: 'Wrong point' } },
         { choice: 'report_mamh', text: '', sent: { decision: 'report_mamh', text: null } },
+        { choice: 'confirm_osm_place', text: '', sent: { decision: 'confirm_osm_place', text: null } },
         { choice: 'ignore_nonexistent', text: undefined, sent: { decision: 'ignore', text: 'N\'existe pas' } },
         { choice: 'ignore_gone', text: undefined, sent: { decision: 'ignore', text: 'N\'existe plus' } },
         { choice: 'ignore_gone', text: 'N\'existe plus: incendie', sent: { decision: 'ignore', text: 'N\'existe plus: incendie' } },
