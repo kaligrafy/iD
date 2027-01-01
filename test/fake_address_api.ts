@@ -135,6 +135,7 @@ export function fakeUnit({ loc = FAKE_LOC, ...properties }: Partial<RegistryUnit
         aligned: null,
         separated: false,
         approximate: false,
+        maxErrorM: null,
         flats: 1,
         rentalRooms: null,
         otherSpaces: null,

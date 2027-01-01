@@ -3,6 +3,7 @@ import { uniq } from 'es-toolkit';
 import { addressAction, addressNotInRqa } from '../behavior/missing_address';
 import { placeDoor } from '../behavior/registry_links';
 import { t } from '../core/localizer';
+import { accuracyTags } from '../core/registry_approximation';
 import type { PlacedUnit } from '../core/registry_lots';
 import { modeSelect } from '../modes/select';
 import { services } from '../services';
@@ -39,7 +40,7 @@ export function renderAddAddress(context: iD.Context, body: any, units: PlacedUn
         const form = (event.currentTarget as HTMLButtonElement).form!;
         if (!form.reportValidity()) return;
         const [{ loc }] = units;
-        const added = { ...tags, 'addr:postcode': formattedPostalCode(form.querySelector('input')!.value) };
+        const added = { ...tags, ...accuracyTags(units), 'addr:postcode': formattedPostalCode(form.querySelector('input')!.value) };
         context.perform(addressAction(added, loc, placeDoor(context, units)), t('address_validation.add_address.annotation'));
         const addedDoor = placeDoor(context, units);
         if (addedDoor) context.enter(modeSelect(context, [addedDoor.id]));

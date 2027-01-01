@@ -1,10 +1,11 @@
 import { select as d3_select } from 'd3-selection';
-import { throttle } from 'es-toolkit';
+import { omit, throttle } from 'es-toolkit';
 
 import { actionMoveNode } from '../actions/move_node';
 import type { Action } from '../core/history';
 import { t } from '../core/localizer';
 import type { coreGraph } from '../core/graph';
+import { ACCURACY_TAG, approximationOf } from '../core/registry_approximation';
 import { civicOf, isSamePoint, roundedLoc } from '../core/registry_doors';
 import type { LinkedPlace, PlacedRqaPoint } from '../core/registry_lots';
 import { joinedMoves, type LinkedMoves } from '../core/registry_moves';
@@ -39,6 +40,9 @@ const SECTOR_DELAY_MS = 300;
 
 /** Moves made by a step of the edits of iD, by the graph of this step */
 const _movesByGraph = new WeakMap<coreGraph, LinkedMoves>();
+
+/** Maps whose current step of edits is made with its moves */
+const _performing = new WeakSet<iD.Context>();
 
 /** Last sector waited for before going to its next unit: `+` typed again meanwhile goes to one unit, not several */
 const _loadingByContext = new WeakMap<iD.Context, Promise<void>>();
@@ -111,15 +115,34 @@ export function performMoves(
 ) {
     if (!action && !moves.units.length && !moves.rqaPoints.length) return;
     // Without action, another graph with the same data: nothing to send to OSM, and a key for the moves
+    _performing.add(context);
     context.perform(action ?? ((graph) => graph.update()), annotation);
+    _performing.delete(context);
     keepMoves(context, moves);
+}
+
+/** Whether the step of the edits of iD being made has its own moves, not shown yet */
+export const areMovesPerformed = (context: iD.Context): boolean => _performing.has(context);
+
+/** Add moves of units to the current step of the edits of iD, which can already have some */
+export function addToMoves(context: iD.Context, { units }: LinkedMoves) {
+    const before = _movesByGraph.get(context.graph()) ?? joinedMoves([]);
+    const startOf = new Map(before.units.map(({ id, from }) => [id, from]));
+    const ids = new Set(units.map(({ id }) => id));
+    keepMoves(context, {
+        units: [
+            ...before.units.filter(({ id }) => !ids.has(id)),
+            ...units.map((move) => ({ ...move, from: startOf.get(move.id) ?? move.from }))
+        ],
+        rqaPoints: before.rqaPoints
+    });
 }
 
 /**
  * Place units with what follows them, as one step of the edits of iD: on a door, to which they are then linked, or else at
  * a location with their own door. A door on a building does not move, which would deform it: they go to it. The addresses
  * of the RQA missing in OSM are added there (see `addressesToAdd`), the first one to the door if there is one, the others
- * on their own node beside, where the units with their number go.
+ * on their own node beside, where the units with their number go. On another door, the units are as approximate as it is.
  */
 export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, door?: osmNode) {
     const service = services.addressValidation;
@@ -135,6 +158,7 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
     });
     const [{ units: unitsThere } = place, ...others] = nodes;
     const placeThere = { ...place, units: unitsThere };
+    if (target && nodes.length) nodes[0].tags = omit(nodes[0].tags, [ACCURACY_TAG]);
 
     const actions: Action[] = [];
     if (!target && own && !isSamePoint(own.loc, loc)) actions.push(actionMoveNode(own.id, roundedLoc(loc)));
@@ -142,7 +166,7 @@ export function placeUnits(context: iD.Context, place: LinkedPlace, loc: Vec2, d
 
     const moves = joinedMoves([
         target
-            ? service.movesTo(placeThere, target.loc, { door: target, separated: false })
+            ? service.movesTo(placeThere, target.loc, { door: target, separated: false, approximation: approximationOf(target.tags) })
             : service.movesTo(placeThere, loc, { door: own }),
         movesToNodes(others)
     ]);

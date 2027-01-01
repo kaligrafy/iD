@@ -7316,6 +7316,19 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     stroke: #ff0;
     stroke-width: 2px;
 }
+/* Largest distance of an approximate point of the property registry (fork) */
+.registry-error-line {
+    pointer-events: none;
+    fill: #ff0;
+    stroke: #ff0;
+    stroke-width: 2px;
+}
+.registry-error-line .handle {
+    pointer-events: all;
+    cursor: move;
+    stroke: #333;
+    stroke-width: 1px;
+}
 /* While a node or a unit is dragged, only a dot in the open middle of the cursor hides the imagery. The cursor is the
  * same where Shift+click places units. */
 .ideditor.dragging-point .main-map,
@@ -7389,12 +7402,14 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     height: 30px;
     padding: 0 5px;
 }
+:is(.address-editor, .address-details) .registry-decisions label:not(.hide),
 :is(.address-editor, .address-details) .registry-add-address label {
     display: flex;
     align-items: center;
     gap: 10px;
     margin: 5px 0;
 }
+:is(.address-editor, .address-details) .registry-decisions input,
 :is(.address-editor, .address-details) .registry-add-address input {
     width: 100px;
 }

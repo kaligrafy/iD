@@ -26,6 +26,7 @@ import {
     COUNT,
     DESTROYED,
     DOOR_LINK,
+    dotted,
     DRAGGED_POINT,
     GONE_LOT,
     INNER_RADIUS,
@@ -76,6 +77,7 @@ interface StyledPath {
     strokeWidth?: number;
     opacity?: number;
     dash?: string;
+    linecap?: string;
 }
 
 function placesOf<T>(members: T[], locOf: (member: T) => Vec2): Place<T>[] {
@@ -239,6 +241,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     function outerRadiusOf(place: Place<PlacedUnit>): number {
         if (_missingKeys.has(keyOf(place.loc))) return _rings.notInOsm.outerRadius;
         if (_incompleteKeys.has(keyOf(place.loc))) return _rings.incomplete.outerRadius;
+        if (place.members.some(({ approximate }) => approximate)) return _rings.approximate.outerRadius;
         if (!isSettled(place)) return _rings.toAlign.outerRadius;
         return place.members.length > 1 ? COUNT.radius : ALIGNED_POINT.radius;
     }
@@ -266,6 +269,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const selectedIds = new Set([context.selectedErrorID(), ...(selectedPlaces(context) ?? []).flat().map(({ id }) => id)]);
         const selected = [...places, ...rqa].filter(({ members }) => members.some(({ id }) => selectedIds.has(id)));
         const [aligned, toAlign] = partition(places, isSettled);
+        const areAlignedShown = context.map().zoom() >= ALIGNED_POINT.minZoom;
         const having = (among: Place<PlacedUnit>[], test: (unit: PlacedUnit) => boolean) => (
             centersOf(among.filter(({ members }) => members.some(test)))
         );
@@ -275,18 +279,20 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
                 ...ringPath('recent', having(toAlign, ({ builtYear }) => builtYear !== null && builtYear >= MIN_RECENT_YEAR))
             },
             {
-                className: 'registry-approximate',
-                ...ringPath('approximate', having(toAlign, ({ approximate }) => approximate))
-            },
-            {
                 className: 'registry-selected',
                 ...ringPath('selected', centersOf<PlacedUnit | PlacedRqaPoint>(selected))
+            },
+            // Over the previous one, which is where its dots are
+            {
+                className: 'registry-approximate',
+                ...ringPath('approximate', having(areAlignedShown ? places : toAlign, ({ approximate }) => approximate)),
+                ...dotted(_rings.approximate.strokeWidth)
             },
             {
                 className: 'registry-not-in-osm',
                 ...ringPath('notInOsm', centersOf(places.filter(({ loc }) => _missingKeys.has(keyOf(loc)))))
             },
-            ...(context.map().zoom() >= ALIGNED_POINT.minZoom ? alignedPaths(aligned) : []),
+            ...(areAlignedShown ? alignedPaths(aligned) : []),
             ...pathsByColor(toAlign, placeColor, (group, stroke) => ({
                 className: 'registry-to-align',
                 ...ringPath('toAlign', centersOf(group)),
@@ -481,6 +487,7 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
             .attr('stroke', ({ stroke }) => stroke ?? 'none')
             .attr('stroke-width', ({ strokeWidth }) => strokeWidth ?? null)
             .attr('stroke-dasharray', ({ dash }) => dash ?? null)
+            .attr('stroke-linecap', ({ linecap }) => linecap ?? null)
             .attr('opacity', ({ opacity }) => opacity ?? null);
     }
 

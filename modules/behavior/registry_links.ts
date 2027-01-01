@@ -1,7 +1,7 @@
 import { unionBy } from 'es-toolkit';
 
 import { civicOf, isDoor, isSamePoint, sharedCivic } from '../core/registry_doors';
-import { lotExtent, shapeContains, type LinkedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
+import { lotExtent, positionOf, shapeContains, type LinkedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import type { LinkedMoves } from '../core/registry_moves';
 import type { Lot } from '../core/registry_types';
 import { geoChooseEdge, geoExtent } from '../geo';
@@ -121,9 +121,9 @@ export function rqaPointsAloneAt(context: iD.Context, node: OsmEntity): PlacedRq
 
 /** Moves separating the units of these places from their door, without moving them */
 export function separation(places: LinkedPlace[]): LinkedMoves {
-    const units = places.flatMap((place) => place.units).map(({ id, loc, aligned, separated }) => {
-        const from = { loc, aligned, separated };
-        return { id, from, to: { ...from, separated: true } };
+    const units = places.flatMap((place) => place.units).map((unit) => {
+        const from = positionOf(unit);
+        return { id: unit.id, from, to: { ...from, separated: true } };
     });
     return { units, rqaPoints: [] };
 }

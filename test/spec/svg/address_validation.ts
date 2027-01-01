@@ -116,6 +116,10 @@ describe('svg/address_validation', () => {
         expect(circles('registry-aligned')).toBe(1);
         expect(circles('registry-recent')).toBe(1);
         expect(circles('registry-approximate')).toBe(1);
+        // Dots: no length, with round ends
+        const [halo] = all('path.registry-approximate');
+        expect(halo.getAttribute('stroke-dasharray')).toMatch(/^0,/);
+        expect(halo.getAttribute('stroke-linecap')).toBe('round');
         expect(all('path.rqa-point')).toHaveLength(2);
         expect(circles('rqa-point')).toBe(3);
     });
@@ -522,7 +526,7 @@ describe('svg/address_validation', () => {
                 rqaPoints: [fakeRqaPoint({ address: fakeAddress('12 Rue B') })]
             });
             expect(edges('registry-aligned')[1]).toBeCloseTo(3);
-            expect(['registry-to-align', 'registry-recent', 'registry-approximate'].map(circles)).toEqual([0, 0, 0]);
+            expect(['registry-to-align', 'registry-recent', 'registry-approximate'].map(circles)).toEqual([0, 0, 1]);
             expect(opacityOf('path.registry-aligned')).toEqual([0.5]);
             expect(opacityOf('text.registry-labels')).toEqual([0.5]);
             expect(opacityOf('path.registry-count-disc, text.registry-count')).toEqual([0.5, 0.5]);

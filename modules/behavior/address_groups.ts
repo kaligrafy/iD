@@ -1,10 +1,11 @@
-import { compact, partition, unionBy, uniq, uniqBy } from 'es-toolkit';
+import { compact, omit, partition, unionBy, uniq, uniqBy } from 'es-toolkit';
 
 import { actionChangeTags } from '../actions/change_tags';
 import { actionDeleteNode } from '../actions/delete_node';
 import { actionMoveNode } from '../actions/move_node';
 import type { Action } from '../core/history';
 import { t } from '../core/localizer';
+import { accuracyTags, ACCURACY_TAG, approximationOf } from '../core/registry_approximation';
 import { roundedLoc } from '../core/registry_doors';
 import { lotExtent, shapeContains, type LinkedPlace, type PlacedUnit } from '../core/registry_lots';
 import { joinedMoves } from '../core/registry_moves';
@@ -264,8 +265,8 @@ const centerOf = (locs: Vec2[]): Vec2 => roundedLoc([0, 1].map((axis) => (
     locs.reduce((sum, loc) => sum + loc[axis], 0) / locs.length
 )) as Vec2);
 
-/** Without the tags of its address */
-export const withoutAddress = (tags: Tags): Tags => tagsWhere(tags, (key) => !key.startsWith('addr:'));
+/** Without the tags of its address, nor the one of its accuracy */
+export const withoutAddress = (tags: Tags): Tags => tagsWhere(tags, (key) => !key.startsWith('addr:') && key !== ACCURACY_TAG);
 
 /** Whether a node stays once it has no address: an entrance, a corner of a building or a member of a relation */
 export function staysWithoutAddress(context: iD.Context, node: osmNode): boolean {
@@ -275,7 +276,8 @@ export function staysWithoutAddress(context: iD.Context, node: osmNode): boolean
 /**
  * Edits of OSM and moves of units putting addresses on a single node, with the ones missing in OSM: at the center of their
  * nodes, or on the entrance that one of them is. Their units and their other tags go there. The nodes left are deleted,
- * except an entrance or a corner of a building, which only lose their address.
+ * except an entrance or a corner of a building, which only lose their address. The node is as accurate as the least
+ * accurate one.
  * @returns Them, with the node which keeps the addresses, undefined when it is a new one
  */
 export function groupEdit(context: iD.Context, { node: door, units, groupedMissing, grouped }: AddressChoices) {
@@ -288,17 +290,18 @@ export function groupEdit(context: iD.Context, { node: door, units, groupedMissi
     const loc = isFixed ? node!.loc : centerOf(node ? grouped.map((other) => other.loc) : [units[0].loc]);
     const housenumber = joinedNumbers([...grouped.map(({ tags }) => tags), ...groupedMissing.map(({ osmTags }) => osmTags)]);
 
+    const accuracy = accuracyTags([...grouped.map(({ tags }) => approximationOf(tags)), ...units]);
     const actions: Action[] = [];
     if (node) {
         const merged = others.reduce((sum, other) => (
-            sum.mergeTags(isLeft(other) ? addressTags(other.tags) : other.tags)
+            sum.mergeTags(isLeft(other) ? addressTags(other.tags) : omit(other.tags, [ACCURACY_TAG]))
         ), node);
-        actions.push(actionChangeTags(node.id, { ...placeTags(firstMissing?.osmTags ?? {}), ...merged.tags, 'addr:housenumber': housenumber }));
+        actions.push(actionChangeTags(node.id, { ...placeTags(firstMissing?.osmTags ?? {}), ...merged.tags, ...accuracy, 'addr:housenumber': housenumber }));
         actions.push(actionMoveNode(node.id, loc), ...others.map((other) => (
             isLeft(other) ? actionChangeTags(other.id, withoutAddress(other.tags)) : actionDeleteNode(other.id)
         )));
     } else {
-        actions.push(addressAction({ ...firstMissing.osmTags, 'addr:housenumber': housenumber }, loc, undefined));
+        actions.push(addressAction({ ...firstMissing.osmTags, ...accuracy, 'addr:housenumber': housenumber }, loc, undefined));
     }
 
     const places = grouped.flatMap((other) => placesOfDoor(context, other));

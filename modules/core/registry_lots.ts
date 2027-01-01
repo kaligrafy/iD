@@ -16,6 +16,11 @@ const MAX_LIMIT_GAP = 3e-6;
 /** Unit where it is now, moved or not */
 export type PlacedUnit = Omit<RegistryUnit, 'lon' | 'lat' | keyof UnitPosition> & UnitPosition;
 
+/** Point of a unit, without what does not move with it */
+export const positionOf = ({ loc, aligned, separated, approximate, maxErrorM }: UnitPosition): UnitPosition => (
+    { loc, aligned, separated, approximate, maxErrorM }
+);
+
 /** RQA point where it is now, moved or not, whose id is the first of the ones of its addresses */
 export type PlacedRqaPoint = Omit<RqaPoint, 'lon' | 'lat' | keyof RqaPosition> & RqaPosition & { id: string };
 

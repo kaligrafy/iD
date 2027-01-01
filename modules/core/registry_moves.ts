@@ -1,11 +1,12 @@
 import { isEqual } from 'es-toolkit';
 
 import type { Vec2 } from '../geo/vector';
+import type { Approximation } from './registry_approximation';
 import type { RqaLink } from './registry_types';
 
 /** Point of a unit of the property registry, whether it is on its door, null when it was never checked, and whether it
- * was separated by hand from its OSM door */
-export interface UnitPosition {
+ * was separated by hand from its OSM door and whether it is approximate */
+export interface UnitPosition extends Approximation {
     loc: Vec2;
     aligned: boolean | null;
     separated: boolean;
@@ -88,7 +89,8 @@ export function createRegistryMoves<P extends UnitPosition | RqaPosition>(): Reg
         load(id, position) {
             const moved = _pending.get(id);
             _saved.set(id, position);
-            if (moved) place(id, moved);
+            // Kept by an older page, it can have less than the position now has
+            if (moved) place(id, { ...position, ...moved });
         },
 
         position: positionOf,

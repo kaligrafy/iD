@@ -14,7 +14,7 @@ const POI_KEYS = [
 ];
 
 /** Keys, besides the uninteresting ones for iD, about the data of an address and not about what is there */
-const ADDRESS_NOTE_KEYS = /^(addr:.+|note|fixme|check_date(:.+)?)$/;
+const ADDRESS_NOTE_KEYS = /^(addr:.+|note|fixme|check_date(:.+)?|accuracy:meters)$/;
 
 /** One civic number with its suffix, as in OSM: `12`, `12A`, `12-a` */
 const CIVIC = /^(\d+)[- ]?([a-z]?)$/i;

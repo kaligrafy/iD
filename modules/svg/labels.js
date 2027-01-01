@@ -811,6 +811,7 @@ export function textWidth(text, size, container) {
 
 
 const nonPrimaryKeys = new Set([
+    'accuracy:meters',
     'building:flats',
     'check_date',
     'fixme',

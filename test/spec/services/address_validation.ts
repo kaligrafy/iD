@@ -1,6 +1,9 @@
+import { omit } from 'es-toolkit';
+
 import { setAddressApiUrl } from '../../../modules/core/address_api';
 import { roundedLoc } from '../../../modules/core/registry_doors';
 import { shapeContains, type LotClick, type PlacedUnit } from '../../../modules/core/registry_lots';
+import type { UnitPosition } from '../../../modules/core/registry_moves';
 import type { RegistryTile } from '../../../modules/core/registry_types';
 import { geoExtent } from '../../../modules/geo';
 import type { Vec2 } from '../../../modules/geo/vector';
@@ -452,7 +455,7 @@ describe('services/address_validation', () => {
 
             await service.save();
             expect(saves()[0].arg).toEqual({
-                points: [{ ids: expect.arrayContaining(['a', 'b']), lon: door[0], lat: door[1], aligned: true, separated: true }],
+                points: [{ ids: expect.arrayContaining(['a', 'b']), lon: door[0], lat: door[1], aligned: true, separated: true, approximate: false, maxErrorM: null }],
                 rqaPoints: [{ ids: ['rqa-1', 'rqa-2'], moved: { lon: door[0], lat: door[1], link: moved.link } }]
             });
             expect(service.pendingCount()).toBe(0);
@@ -460,7 +463,7 @@ describe('services/address_validation', () => {
             service.replay(moves, 'from');
             await service.save();
             expect(saves()[1].arg).toEqual({
-                points: [{ ids: expect.arrayContaining(['a', 'b']), lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: null, separated: false }],
+                points: [{ ids: expect.arrayContaining(['a', 'b']), lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: null, separated: false, approximate: false, maxErrorM: null }],
                 rqaPoints: [{ ids: ['rqa-1', 'rqa-2'], moved: null }]
             });
         });
@@ -495,8 +498,8 @@ describe('services/address_validation', () => {
             expect(service.movesTo(placeOf(service.units(everywhere)), [-73.745000149, 45.535000051])).toEqual({
                 units: [{
                     id: 'unit-1',
-                    from: { loc: FAKE_LOC, aligned: false, separated: false },
-                    to: { loc: [-73.7450001, 45.5350001], aligned: true, separated: false }
+                    from: { loc: FAKE_LOC, aligned: false, separated: false, approximate: false, maxErrorM: null },
+                    to: { loc: [-73.7450001, 45.5350001], aligned: true, separated: false, approximate: false, maxErrorM: null }
                 }],
                 rqaPoints: []
             });
@@ -543,8 +546,8 @@ describe('services/address_validation', () => {
             expect(saves()).toHaveLength(1);
             expect(saves()[0].arg).toEqual({
                 points: [
-                    { ids: expect.toSatisfy((ids: string[]) => ids.sort().join() === 'a,b,c'), lon: door[0], lat: door[1], aligned: true, separated: false },
-                    { ids: ['d'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: true, separated: false }
+                    { ids: expect.toSatisfy((ids: string[]) => ids.sort().join() === 'a,b,c'), lon: door[0], lat: door[1], aligned: true, separated: false, approximate: false, maxErrorM: null },
+                    { ids: ['d'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: true, separated: false, approximate: false, maxErrorM: null }
                 ],
                 rqaPoints: []
             });
@@ -583,7 +586,7 @@ describe('services/address_validation', () => {
             socket.answer = () => ({ status: 'ok', result: null });
             await service.save();
             expect(saves()[1].arg).toEqual({
-                points: [{ ids: ['unit-1'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: null, separated: false }],
+                points: [{ ids: ['unit-1'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: null, separated: false, approximate: false, maxErrorM: null }],
                 rqaPoints: []
             });
             expect(service.pendingCount()).toBe(0);
@@ -632,7 +635,18 @@ describe('services/address_validation', () => {
                 const { moves: { units: [{ to }] }, kept } = await movesBefore();
                 const loc = metersFrom(FAKE_LOC, 3, 0);
                 await load({ ...content, units: [fakeUnit({ loc })] });
-                expect(service.keptMoves(kept).units).toEqual([{ id: 'unit-1', from: { loc: roundedLoc(loc), aligned: null, separated: false }, to }]);
+                expect(service.keptMoves(kept).units).toEqual([{ id: 'unit-1', from: { loc: roundedLoc(loc), aligned: null, separated: false, approximate: false, maxErrorM: null }, to }]);
+            });
+
+            it.each(['before', 'after'])('keep the approximation they do not have, shown %s their tile is loaded', async (order) => {
+                const { kept: { units: [{ id, from, to }], rqaPoints } } = await movesBefore();
+                const older = (position: UnitPosition) => omit(position, ['approximate', 'maxErrorM']) as UnitPosition;
+                const kept = { units: [{ id, from: older(from), to: older(to) }], rqaPoints };
+                const tile = { ...content, units: [fakeUnit({ approximate: true, maxErrorM: 42 })] };
+                if (order === 'after') await load(tile);
+                service.replay(service.keptMoves(kept), 'to');
+                if (order === 'before') await load(tile);
+                expect(service.units(everywhere)).toMatchObject([{ loc: door, approximate: true, maxErrorM: 42 }]);
             });
 
             it('are none for a point saved there since', async () => {

@@ -10,6 +10,8 @@ import { behaviorHash } from '../behavior';
 import { behaviorAddressPoints } from '../behavior/address_points';
 import { editMenuOperations } from '../operations/edit_menu';
 import { behaviorDraggedPoint } from '../behavior/dragged_point';
+import { behaviorFollowAccuracy } from '../behavior/approximate_points';
+import { behaviorErrorLine } from '../behavior/error_line';
 import { behaviorFollowDoors } from '../behavior/follow_doors';
 import { behaviorPreciseCursor } from '../behavior/precise_cursor';
 import { behaviorPresetShortcuts } from '../behavior/preset_shortcuts';
@@ -399,6 +401,8 @@ export function uiInit(context) {
         // Setup the undo, save and warning of the moved property registry units (fork)
         d3_select(document).call(behaviorAddressPoints(context));
         d3_select(document).call(behaviorFollowDoors(context));
+        d3_select(document).call(behaviorFollowAccuracy(context));
+        d3_select(document).call(behaviorErrorLine(context));
         d3_select(document).call(behaviorDraggedPoint(context));
         d3_select(document).call(behaviorPreciseCursor(context));
 

@@ -1,6 +1,7 @@
 import { groupBy, uniqBy } from 'es-toolkit';
 
 import { t } from '../core/localizer';
+import { accuracyTags } from '../core/registry_approximation';
 import type { PlacedUnit } from '../core/registry_lots';
 import { joinedMoves } from '../core/registry_moves';
 import { modeBrowse } from '../modes/browse';
@@ -111,7 +112,7 @@ export function selectedCreations(context: iD.Context): { creations: AddressChoi
  * node where they are */
 export function createSelectedAddresses(context: iD.Context) {
     const { creations, leftCount } = selectedCreations(context);
-    const actions = creations.map(({ node, units, missing: [{ osmTags }] }) => addressAction(osmTags, units[0].loc, node));
+    const actions = creations.map(({ node, units, missing: [{ osmTags }] }) => addressAction({ ...osmTags, ...accuracyTags(units) }, units[0].loc, node));
     context.perform((graph) => actions.reduce((edited, action) => action(edited), graph), t('address_validation.add_addresses_annotation'));
     context.enter(modeBrowse(context) as any);
     showMessage(context, t('address_validation.addresses_added', { count: creations.length, left: leftCount }));

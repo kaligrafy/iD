@@ -361,6 +361,7 @@
                 "choose": "Choose an action…",
                 "choices": {
                     "note": "Note",
+                    "approximate": "Approximate point",
                     "postpone": "Postpone: validate again later",
                     "probably_demolished": "Building probably demolished: postpone",
                     "report": "Report to the RQA",
@@ -386,6 +387,16 @@
                 "removed_annotation": "Removed an ignored address.",
                 "undo": "Undo",
                 "failed": "The decision is not saved: {error}"
+            },
+            "approximate": {
+                "distance": "Largest distance, in metres (the end of the yellow line can be dragged)",
+                "confirm": "Confirm",
+                "saved": "Approximate point",
+                "saved_within": "Approximate point: at most {distance} m from the right place",
+                "annotation": {
+                    "set": "Marked a point as approximate.",
+                    "unset": "Marked a point as exact."
+                }
             },
             "save_failed": "The points are not saved, they stay pending: {error}",
             "click": {
@@ -430,6 +441,7 @@
                 "aligned": "on its door",
                 "to_align": "to align",
                 "approximate": "approximate in the registry",
+                "approximate_within": "approximate, at most {distance} m from the right place",
                 "osm": "OSM",
                 "linked": "linked",
                 "separated": "separated",

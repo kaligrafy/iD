@@ -1,8 +1,8 @@
 import { createRegistryMoves, type RegistryMoves, type RqaPosition, type UnitPosition } from '../../../modules/core/registry_moves';
 
-const ORIGINAL: UnitPosition = { loc: [-73.745, 45.535], aligned: null, separated: false };
-const DOOR: UnitPosition = { loc: [-73.7451, 45.5351], aligned: true, separated: false };
-const OTHER_DOOR: UnitPosition = { loc: [-73.7452, 45.5352], aligned: true, separated: false };
+const ORIGINAL: UnitPosition = { loc: [-73.745, 45.535], aligned: null, separated: false, approximate: false };
+const DOOR: UnitPosition = { loc: [-73.7451, 45.5351], aligned: true, separated: false, approximate: false };
+const OTHER_DOOR: UnitPosition = { loc: [-73.7452, 45.5352], aligned: true, separated: false, approximate: false };
 
 describe('core/registry_moves', () => {
     let moves: RegistryMoves<UnitPosition>;
