@@ -326,6 +326,7 @@
                         "addresses": "Agréger les adresses"
                     }
                 },
+                "elsewhere": "{addresses}: ni dans OSM ni dans le RQA à moins de 150 m. Son nœud est créé ici, à déplacer ensuite n’importe où.",
                 "missing": "Dans le RQA, pas dans OSM: {addresses}. Rien n’est envoyé avant le changeset.",
                 "units": "Les unités ne sont pas écrites dans OSM: séparées, elles ont {count} nœuds avec la même adresse.",
                 "nodes": "Nœuds OSM à agréger: {addresses}.",

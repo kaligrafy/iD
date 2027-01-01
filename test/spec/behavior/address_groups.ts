@@ -1,3 +1,4 @@
+import { actionMoveNode } from '../../../modules/actions/move_node';
 import { behaviorAddressPoints } from '../../../modules/behavior/address_points';
 import { addressChoices, createAddress, groupAddresses, separateAddresses, type AddressChoices } from '../../../modules/behavior/address_groups';
 import { isSamePoint } from '../../../modules/core/registry_doors';
@@ -353,6 +354,84 @@ describe('behavior/address_groups', () => {
             await start({ lots: [fakeLot({ loc, size })], rqaPoints: ['12', '14', '16'].map((civic) => rqa(civic)) });
             separateAddresses(map.context, choices()!);
             expect(nodes().slice(1).map(({ loc: [, lat] }) => lat > FAKE_LOC[1])).toEqual([isNorth, isNorth]);
+        });
+    });
+
+    describe('an address of the unit which the RQA has elsewhere', () => {
+        const ELSEWHERE = fakeAddress('2000 Rue B');
+        const golf = (properties: Parameters<typeof fakeUnit>[0] = {}) => fakeUnit({
+            id: 'a', civic: null, aligned: true, addresses: [fakeAddress('12 Rue A'), ELSEWHERE, fakeAddress('Rue C', { civics: [], street: 'Rue C' })], ...properties
+        });
+        const ofUnit = () => choices([], 'a');
+
+        it('is separated beside the unit, which stays there, without the one without number', async () => {
+            await start({ units: [golf()], rqaPoints: [rqa('12')] }, [{ loc: at(22, 0), tags: tagsOf('12') }]);
+            expect(summary(ofUnit())).toEqual({ separate: 'addresses' });
+            separateAddresses(map.context, ofUnit()!);
+            const [, added] = nodes();
+            expect(nodes()).toHaveLength(2);
+            expect(added.tags).toEqual({ 'addr:housenumber': '2000', 'addr:street': 'Rue B' });
+            expect(distances()).toEqual([22, 1.1]);
+            expect(map.context.selectedIDs()).toEqual([added.id]);
+            map.context.perform(actionMoveNode(added.id, at(400, 0)), 'move');
+            expect(map.positions().a.loc).toEqual(FAKE_LOC);
+        });
+
+        it('is separated from the other one on its node, and not from a node without address', async () => {
+            await start({ units: [golf()], rqaPoints: [rqa('12')] }, [{ tags: { entrance: 'yes' } }]);
+            expect(summary(ofUnit())).toEqual({ missing: ['12'], isCreation: true, separate: 'addresses' });
+            separateAddresses(map.context, ofUnit()!);
+            expect(nodes().map(({ id, tags }) => [id === 'n1', tags['addr:housenumber']])).toEqual([[true, '12'], [false, '2000']]);
+        });
+
+        it('is separated from the entrance of a building in a huge lot, before the OSM data around is loaded', async () => {
+            await start({ lots: [fakeLot({ size: 2000 })], units: [golf()], rqaPoints: [rqa('12')] }, [
+                { tags: { ...tagsOf('12'), entrance: 'main' } }, { loc: at(-30, 0), tags: {} }, { loc: at(-30, 30), tags: {} }
+            ]);
+            map.context.history().merge([new osmWay({ id: 'w1', nodes: ['n1', 'n2', 'n3', 'n1'], tags: { building: 'yes' } })]);
+            const load = vi.spyOn(map.context, 'loadTileAtLoc').mockImplementation(() => {});
+            map.isDataLoaded.mockImplementation(([, lat]) => lat < at(0, 74)[1]);
+            expect(summary(choices(['n1']))).toEqual({ separate: 'addresses' });
+            expect(load).toHaveBeenCalledTimes(2);
+            separateAddresses(map.context, choices(['n1'])!);
+            expect(nodes().map(({ id, tags, loc }) => [id === 'n1', tags['addr:housenumber'], isSamePoint(loc, FAKE_LOC)])).toEqual([
+                [true, '12', true], [false, '2000', false]
+            ]);
+            expect(map.context.entity('n1' as NodeId).tags.entrance).toBe('main');
+            expect(map.positions().a.loc).toEqual(FAKE_LOC);
+            map.isDataLoaded.mockReturnValue(false);
+            expect(choices(['n1'])).toBeUndefined();
+        });
+
+        it('is not proposed in a small lot which is not all loaded', async () => {
+            await start({ units: [golf()], rqaPoints: [rqa('12')] }, [{ tags: tagsOf('12') }]);
+            map.isDataLoaded.mockImplementation(([, lat]) => lat < at(0, 5)[1]);
+            expect(choices(['n1'])).toBeUndefined();
+        });
+
+        it('is separated from the unit alone in a huge lot, once the OSM data there is loaded', async () => {
+            await start({ lots: [fakeLot({ size: 2000 })], units: [golf()], rqaPoints: [rqa('12')] }, [{ loc: at(22, 0), tags: tagsOf('12') }]);
+            map.isDataLoaded.mockImplementation(([, lat]) => lat < at(0, 74)[1]);
+            expect(summary(ofUnit())).toEqual({ separate: 'addresses' });
+            map.isDataLoaded.mockReturnValue(false);
+            expect(ofUnit()).toBeUndefined();
+        });
+
+        it.each<{ description: string; properties?: Parameters<typeof fakeUnit>[0]; rqaPoints?: RegistryTile['rqaPoints']; node?: Tags }>([
+            { description: 'it is in OSM', node: { 'addr:housenumber': '2000', 'addr:street': 'Rue B' } },
+            { description: 'the place of its node is confirmed', properties: { remarks: [{ kind: 'confirm_osm_place', text: null }] } },
+            { description: 'the unit is not on its door yet', properties: { aligned: null } },
+            { description: 'it is the only one of the unit', properties: { addresses: [ELSEWHERE] } },
+            {
+                description: 'it is ignored',
+                rqaPoints: [rqa('2000', { address: ELSEWHERE, remarks: [{ kind: 'ignore', text: 'Does not exist' }] })]
+            }
+        ])('is not proposed when $description', async ({ properties, rqaPoints = [], node }) => {
+            await start(
+                { units: [golf(properties)], rqaPoints: [rqa('12'), ...rqaPoints] },
+                [{ loc: at(22, 0), tags: tagsOf('12') }, ...(node ? [{ loc: at(30, 0), tags: node }] : [])]
+            );
+            expect(ofUnit()).toBeUndefined();
         });
     });
 
