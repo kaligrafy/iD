@@ -7,6 +7,7 @@ import { geoExtent } from '../geo';
 import { services } from '../services';
 import { showMessage } from './address_points';
 import { MAX_DISTANCE_M } from './address_sources';
+import { canBeApproximate } from './approximate_points';
 import { removeFromOsm } from './ignored_address';
 
 /** Decisions taken by hand on the addresses of a door (fork): the API saves them with the ones of the address validation
@@ -15,9 +16,10 @@ import { removeFromOsm } from './ignored_address';
 /** Choices ignoring an address: it never existed, it no longer exists, or another reason */
 const IGNORE_CHOICES = ['ignore_nonexistent', 'ignore_gone', 'ignore_other'] as const;
 
-/** Choices in the panel. `report_missing`: report to the RQA of an address it does not have. */
+/** Choices in the panel. `report_missing`: report to the RQA of an address it does not have. `approximate` is not a decision
+ * of the API: it is saved with the points (see `setMaxError`). */
 export type DecisionChoice =
-    | 'note' | 'postpone' | 'probably_demolished' | 'report' | 'report_missing' | 'report_mamh'
+    | 'note' | 'approximate' | 'postpone' | 'probably_demolished' | 'report' | 'report_missing' | 'report_mamh'
     | typeof IGNORE_CHOICES[number];
 
 /** Whether a choice ignores the address */
@@ -45,6 +47,7 @@ export function decisionChoices({ units, rqaPoints }: DecidedPlace): DecisionCho
     const isMissing = withNumber.every(({ street, sources }) => street && !sources.includes('RQA'));
     return [
         'note',
+        ...(canBeApproximate(units) ? ['approximate'] as const : []),
         'postpone',
         ...(withNumber.length ? ['probably_demolished'] as const : []),
         ...(rqaPoints.length ? ['report'] as const : isMissing ? ['report_missing'] as const : []),
@@ -76,7 +79,7 @@ async function saveOrTell(context: iD.Context, request: Promise<void>): Promise<
  * @param text Reason of the decision, or text of the note: without it, the saved one is kept
  * @returns Whether it is saved
  */
-export async function takeDecision(context: iD.Context, place: DecidedPlace, choice: DecisionChoice, text = ''): Promise<boolean> {
+export async function takeDecision(context: iD.Context, place: DecidedPlace, choice: Exclude<DecisionChoice, 'approximate'>, text = ''): Promise<boolean> {
     const service = services.addressValidation;
     if (choice === 'probably_demolished') {
         const reason = t('address_validation.postpone.probably_demolished.title');

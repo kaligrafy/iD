@@ -1,6 +1,7 @@
 import { partition } from 'es-toolkit';
 
 import type { Action } from '../core/history';
+import { accuracyTags } from '../core/registry_approximation';
 import { roundedLoc } from '../core/registry_doors';
 import { lotExtent, shapeContains, STACKED_DISTANCE_M, type PlacedUnit } from '../core/registry_lots';
 import { joinedMoves, type LinkedMoves } from '../core/registry_moves';
@@ -56,7 +57,8 @@ function locsBeside(context: iD.Context, { loc, lot }: AddressPlace, count: numb
 
 /**
  * Put each address of a place on its own node: the first one there, the others beside it. The units go with the node of
- * their number, one on each node when several ones have it, and the ones of another number stay there.
+ * their number, one on each node when several ones have it, and the ones of another number stay there. Each node has the
+ * accuracy of its units, or else of all of them.
  * @param context The iD application context
  * @param addresses Tags of the addresses
  * @param units Units at this place
@@ -77,7 +79,9 @@ export function separatedNodes(
         const [node = nodes[0]] = own.toSorted((a, b) => a.units.length - b.units.length);
         node.units.push(unit);
     }
-    return nodes;
+    return nodes.map((node) => (
+        { ...node, tags: { ...node.tags, ...accuracyTags(node.units.length ? node.units : units) } }
+    ));
 }
 
 /** Edits of OSM making these nodes, or adding the address to an existing one */

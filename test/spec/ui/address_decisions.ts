@@ -1,6 +1,8 @@
 import { decidedPlace } from '../../../modules/behavior/decisions';
 import type { RegistryTile, RegistryUnit, SavedDecisions } from '../../../modules/core/registry_types';
-import { geoExtent } from '../../../modules/geo';
+import { behaviorErrorLine } from '../../../modules/behavior/error_line';
+import { geoExtent, geoSphericalDistance } from '../../../modules/geo';
+import { modeBrowse } from '../../../modules/modes';
 import { renderDecisions } from '../../../modules/ui/address_decisions';
 import { addressMap } from '../../address_map';
 import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
@@ -41,6 +43,7 @@ describe('ui/address_decisions', () => {
     const choices = () => (all('option') as HTMLOptionElement[]).map(({ value }) => value);
     const select = () => all('select')[0] as HTMLSelectElement;
     const textarea = () => all('textarea')[0] as HTMLTextAreaElement;
+    const distance = () => all('input')[0] as HTMLInputElement;
     const button = () => all('form button')[0] as HTMLButtonElement;
     const requests = () => map.socket.requests.filter(({ event }) => event !== 'propertyRegistry.tile');
 
@@ -57,25 +60,25 @@ describe('ui/address_decisions', () => {
             description: 'a unit and its RQA point',
             units: [{}],
             rqaPoints: [fakeRqaPoint()],
-            expected: ['', 'note', 'postpone', 'probably_demolished', 'report', 'report_mamh', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', ...IGNORES]
         },
         {
             description: 'a unit whose RQA point is in another lot',
             units: [{}],
             rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 60, 0) })],
-            expected: ['', 'note', 'postpone', 'probably_demolished', 'report', 'report_mamh', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report', 'report_mamh', ...IGNORES]
         },
         {
             description: 'a unit whose RQA point is not found',
             units: [{}],
             rqaPoints: [fakeRqaPoint({ loc: metersFrom(FAKE_LOC, 60, 0), civic: '14', address: fakeAddress('14 Rue A') })],
-            expected: ['', 'note', 'postpone', 'probably_demolished', 'report_mamh', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report_mamh', ...IGNORES]
         },
         {
             description: 'a unit the RQA does not have',
             units: [NOT_IN_RQA],
             rqaPoints: [],
-            expected: ['', 'note', 'postpone', 'probably_demolished', 'report_missing', 'report_mamh', ...IGNORES]
+            expected: ['', 'note', 'approximate', 'postpone', 'probably_demolished', 'report_missing', 'report_mamh', ...IGNORES]
         },
         {
             description: 'a RQA point alone',
@@ -109,6 +112,91 @@ describe('ui/address_decisions', () => {
             event: 'propertyRegistry.decide',
             arg: { unitIds: ['unit-1'], rqaIds: ['rqa-1', 'rqa-2'], ...sent }
         }]));
+    });
+
+    describe('approximate point', () => {
+        /** To the farthest corner of the lot of 20 m, from its center */
+        const PROPOSED = 15;
+        const LABEL = 'Approximate point: at most 40 m from the right place';
+        const line = () => map.context.surface().node()!.querySelector('.registry-error-line');
+        const unit = () => map.service.getError('unit-1')!.units[0];
+        /** Length of the line on the ground, in metres */
+        function lineMeters() {
+            const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((name) => Number(line()!.querySelector('line')!.getAttribute(name)));
+            const { projection } = map.context;
+            return geoSphericalDistance(projection.invert([x1, y1]), projection.invert([x2, y2]));
+        }
+        function type(value: string) {
+            distance().value = value;
+            distance().dispatchEvent(new Event('input'));
+        }
+
+        beforeEach(async () => {
+            await start();
+            behaviorErrorLine(map.context)();
+        });
+
+        it('proposes the distance to the farthest corner of the lot, with its line, without changing anything', () => {
+            expect(line()).toBeNull();
+            expect(distance().disabled).toBe(true);
+            choose('approximate');
+            expect(distance().value).toBe(String(PROPOSED));
+            expect(textarea().classList.contains('hide')).toBe(true);
+            expect(lineMeters()).toBeCloseTo(PROPOSED, 0);
+            expect(unit().approximate).toBe(false);
+            choose('note');
+            expect(line()).toBeNull();
+            expect(textarea().classList.contains('hide')).toBe(false);
+        });
+
+        it('saves the typed distance, lists it, then undoes it', () => {
+            choose('approximate');
+            type('40');
+            expect(lineMeters()).toBeCloseTo(40, 0);
+            button().click();
+            expect(unit()).toMatchObject({ aligned: true, approximate: true, maxErrorM: 40 });
+            expect([saved(), line(), select().value]).toEqual([[LABEL], null, '']);
+            choose('approximate');
+            expect(distance().value).toBe('40');
+            (all('li button')[0] as HTMLButtonElement).click();
+            expect(unit()).toMatchObject({ approximate: false, maxErrorM: null });
+        });
+
+        it.each(['', '0', '1.5'])('does not save the distance "%s"', (value) => {
+            choose('approximate');
+            type(value);
+            button().click();
+            expect(unit().approximate).toBe(false);
+        });
+
+        it('changes the distance with the end of the line, kept when the panel is drawn again', () => {
+            choose('approximate');
+            const end = metersFrom(FAKE_LOC, 29.5, 0);
+            const center = map.center();
+            map.mouse('mousedown', FAKE_LOC, { on: line()!.querySelector('.handle')!, buttons: 1 });
+            map.mouse('mousemove', end, { buttons: 1 });
+            map.mouse('mouseup', end);
+            map.mouse('mousemove', FAKE_LOC);
+            draw();
+            expect(distance().value).toBe('30');
+            expect(lineMeters()).toBeCloseTo(30, 0);
+            expect(map.center()).toEqual(center);
+            expect(map.context.mode()!.id).toBe('browse');
+        });
+
+        it('gives the choice up with the next selection', () => {
+            choose('approximate');
+            map.context.enter(modeBrowse(map.context) as any);
+            draw();
+            expect([line(), select().value]).toEqual([null, '']);
+        });
+
+        it('keeps its line when another panel is drawn', () => {
+            choose('approximate');
+            const units = map.service.units(new geoExtent(FAKE_LOC).padByMeters(1));
+            renderDecisions(map.context, map.container.append('div'), { units, rqaPoints: [] });
+            expect(lineMeters()).toBeCloseTo(PROPOSED, 0);
+        });
     });
 
     it('postpones an RQA point alone, then lists it', async () => {

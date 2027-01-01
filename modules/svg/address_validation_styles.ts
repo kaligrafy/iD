@@ -32,7 +32,8 @@ export const RINGS = {
     osmAddress: { meters: 0.3, minPixels: 2, stroke: '#ffffff', opacity: 0.6 },
     /** Units to align, with the color of their number of flats */
     toAlign: { meters: 0.8, minPixels: 4, opacity: 1 },
-    approximate: { gap: -2, meters: 0.3, minPixels: 3, stroke: '#ffb0b1' },
+    /** Dots, on units to align or not: see `dotted` */
+    approximate: { gap: 1.5, meters: 0.3, minPixels: 3, stroke: '#ffb0b1' },
     /** Building maybe missing from the imagery */
     recent: { gap: 2, meters: 0.2, minPixels: 2, stroke: '#FFFF00', dash: '4,3' },
     selected: { gap: 1.5, meters: 0.3, minPixels: 3, stroke: '#ffffff' },
@@ -84,6 +85,9 @@ const RQA_COLORS: Record<string, string> = {
 
 /** Use code of the dwellings (CUBF): not written, most of the units have it */
 const DWELLING_USE = 1000;
+
+/** Style of a line of dots with this width, and a space as wide between them */
+export const dotted = (strokeWidth: number) => ({ dash: `0,${2 * strokeWidth}`, linecap: 'round' });
 
 /** Ring on the map, in pixels: the radius is the one of the center of its line */
 export interface PlacedRing {

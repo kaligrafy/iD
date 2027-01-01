@@ -1,13 +1,18 @@
+import { setMaxError } from '../behavior/approximate_points';
 import { decisionChoices, isIgnoreChoice, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
+import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
 import { t } from '../core/localizer';
+import { errorBetween, farthestCorner, locAtDistance, MAX_ERROR_M } from '../core/registry_approximation';
 import type { DecidedPlace } from '../core/registry_lots';
 import { postponedText } from '../core/registry_postponed';
 import type { DoorDecision } from '../core/registry_types';
+import type { Vec2 } from '../geo/vector';
+import { services } from '../services';
 import { svgIcon } from '../svg/icon';
 
 /** Decision of the list, with its text alone and as it is shown */
 interface ListedDecision {
-    decision: DoorDecision;
+    decision: DoorDecision | 'approximate';
     text: string;
     label: string;
 }
@@ -24,17 +29,25 @@ function listedDecisions(place: DecidedPlace): ListedDecision[] {
         text: decision.reason ?? '',
         label: t(`address_validation.postpone.panel.${decision.revalidate ? 'to_validate' : 'postponed'}`, { decision: postponedText(decision) })
     }));
+    const approximate = place.units.filter((unit) => unit.approximate && unit.maxErrorM !== undefined).map(({ maxErrorM }) => ({
+        decision: 'approximate' as const,
+        text: '',
+        label: maxErrorM
+            ? t('address_validation.approximate.saved_within', { distance: maxErrorM })
+            : t('address_validation.approximate.saved')
+    }));
     const remarks = savedRemarks(place).map(({ kind, text }) => {
         const saved = t(`address_validation.decisions.saved.${kind}`);
         return { decision: kind, text: text ?? '', label: text ? `${saved}: ${text}` : saved };
     });
-    return [...new Map([...postponed, ...remarks].map((listed) => [`${listed.decision} ${listed.label}`, listed])).values()];
+    return [...new Map([...approximate, ...postponed, ...remarks].map((listed) => [`${listed.decision} ${listed.label}`, listed])).values()];
 }
 
 /**
  * Draw the decisions on the addresses of a door (fork): the saved ones, each with a button to undo it, then a menu and a
- * text to take another one or to change the text of a saved one. What is typed is kept when it is drawn again for the same
- * place.
+ * text to take another one or to change the text of a saved one. An approximate point has a distance instead of a
+ * text, also given by a line on the map: the one to the farthest corner of its lot at first. What is typed is kept when it
+ * is drawn again for the same place.
  * @param context The iD application context
  * @param body Selection of the element with them
  * @param place What the decisions are on
@@ -53,7 +66,10 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
             const form = section.append('form');
             form.append('select').attr('required', '').attr('aria-label', t('address_validation.decisions.choose'));
             form.append('textarea').attr('rows', 2).attr('placeholder', t('address_validation.decisions.text'));
-            form.append('button').attr('type', 'submit').text(t('address_validation.decisions.save'));
+            const label = form.append('label').attr('class', 'registry-max-error');
+            label.append('span').text(t('address_validation.approximate.distance'));
+            label.append('input').attr('type', 'number').attr('min', 1).attr('max', MAX_ERROR_M).attr('step', 1).attr('required', '');
+            form.append('button').attr('type', 'submit');
             return section;
         });
 
@@ -69,7 +85,10 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         })
         .order();
     items.select('span').text(({ label }: ListedDecision) => label);
-    items.select('button').on('click', (_: Event, { decision }: ListedDecision) => { undoDecision(context, place, decision); });
+    items.select('button').on('click', (_: Event, { decision }: ListedDecision) => {
+        if (decision === 'approximate') setMaxError(context, place.units, null);
+        else undoDecision(context, place, decision);
+    });
 
     const form = sections.select('form').classed('hide', !choices.length);
     form.select('select').selectAll('option')
@@ -78,6 +97,51 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         .order()
         .attr('value', (choice: string) => choice)
         .text((choice: string) => t(`address_validation.decisions.${choice ? `choices.${choice}` : 'choose'}`));
+
+    const formNode: HTMLFormElement | null = form.node();
+    const distanceInput = formNode?.querySelector('input');
+    const isApproximate = () => formNode?.querySelector('select')!.value === 'approximate';
+
+    /** Show what the choice needs, and the line of the distance */
+    function showFields() {
+        if (!formNode || !distanceInput) return;
+        const isDistance = isApproximate();
+        formNode.querySelector('textarea')!.classList.toggle('hide', isDistance);
+        distanceInput.disabled = !isDistance;
+        distanceInput.parentElement!.classList.toggle('hide', !isDistance);
+        formNode.querySelector('button')!.textContent = t(isDistance ? 'address_validation.approximate.confirm' : 'address_validation.decisions.save');
+        if (isDistance) showDistance();
+        else hideErrorLine(context, formNode);
+    }
+
+    /** Propose a distance, until another one is given, and draw it from the point */
+    function showDistance() {
+        const [{ loc, maxErrorM }] = place.units;
+        const lot = services.addressValidation.propertyAt(loc);
+        const corner = lot && farthestCorner(lot, loc);
+        const isGiven = 'given' in distanceInput!.dataset;
+        if (!isGiven) distanceInput!.value = String(maxErrorM ?? (corner ? errorBetween(loc, corner) : ''));
+        const meters = distanceInput!.valueAsNumber;
+        const towards = (isGiven ? errorLineEnd(context, formNode!) : undefined) ?? corner ?? loc;
+        if (meters > 0) drawLine(locAtDistance(loc, towards, meters));
+        else hideErrorLine(context, formNode!);
+    }
+
+    const drawLine = (end: Vec2) => {
+        showErrorLine(context, { form: formNode!, start: place.units[0].loc, end, onDrag, onCancel: clear });
+    };
+
+    function onDrag(loc: Vec2) {
+        distanceInput!.dataset.given = '';
+        distanceInput!.value = String(errorBetween(place.units[0].loc, loc));
+        drawLine(loc);
+    }
+
+    function clear() {
+        formNode!.reset();
+        delete distanceInput!.dataset.given;
+        showFields();
+    }
 
     /** Give the text of the choice, or the one already saved to change it, unless another one is typed */
     function choose(event: Event) {
@@ -90,6 +154,7 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         const decision = isIgnored ? 'ignore' : choice === 'report_missing' ? 'report' : choice;
         if (!isTyped) textarea.value = defaultText(choice) || (listed.find((saved) => saved.decision === decision)?.text ?? '');
         textarea.required = choice === 'note' || isIgnored;
+        showFields();
     }
 
     /** On the click of the button: iD prevents the forms from being submitted */
@@ -98,13 +163,24 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         const button = event.currentTarget as HTMLButtonElement;
         const { form: filled } = button;
         if (!filled!.reportValidity()) return;
+        if (isApproximate()) {
+            const meters = distanceInput!.valueAsNumber;
+            clear();
+            setMaxError(context, place.units, meters);
+            return;
+        }
         button.disabled = true;
-        const choice = filled!.querySelector('select')!.value as DecisionChoice;
+        const choice = filled!.querySelector('select')!.value as Exclude<DecisionChoice, 'approximate'>;
         const isSaved = await takeDecision(context, place, choice, filled!.querySelector('textarea')!.value.trim());
         button.disabled = false;
-        if (isSaved) filled!.reset();
+        if (isSaved) clear();
     }
 
     form.select('select').on('change', choose);
     form.select('button').on('click', save);
+    form.select('input').on('input', () => {
+        distanceInput!.dataset.given = '';
+        showDistance();
+    });
+    showFields();
 }

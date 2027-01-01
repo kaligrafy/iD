@@ -488,7 +488,7 @@ describe('behavior/address_points', () => {
             await map.service.save();
             expect(map.socket.requests).toEqual([{
                 event: 'propertyRegistry.savePoints',
-                arg: { points: [{ ids: ['a'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: false, separated: false }], rqaPoints: [] }
+                arg: { points: [{ ids: ['a'], lon: FAKE_LOC[0], lat: FAKE_LOC[1], aligned: false, separated: false, approximate: false, maxErrorM: null }], rqaPoints: [] }
             }]);
         });
 

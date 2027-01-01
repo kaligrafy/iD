@@ -361,6 +361,7 @@
                 "choose": "Choisir une action…",
                 "choices": {
                     "note": "Note",
+                    "approximate": "Point approximatif",
                     "postpone": "Reporter: revalider plus tard",
                     "probably_demolished": "Bâtiment probablement démoli: reporter",
                     "report": "Signaler au RQA",
@@ -386,6 +387,16 @@
                 "removed_annotation": "Retrait d’une adresse ignorée.",
                 "undo": "Annuler",
                 "failed": "La décision n’est pas enregistrée: {error}"
+            },
+            "approximate": {
+                "distance": "Distance maximale, en mètres (le bout de la ligne jaune se déplace)",
+                "confirm": "Confirmer",
+                "saved": "Point approximatif",
+                "saved_within": "Point approximatif: à {distance} m au plus du bon endroit",
+                "annotation": {
+                    "set": "Point marqué comme approximatif.",
+                    "unset": "Point marqué comme exact."
+                }
             },
             "save_failed": "Les points ne sont pas enregistrés, ils restent en attente: {error}",
             "click": {
@@ -428,6 +439,7 @@
                 "aligned": "sur sa porte",
                 "to_align": "à aligner",
                 "approximate": "approximatif dans le rôle",
+                "approximate_within": "approximatif, à {distance} m au plus du bon endroit",
                 "osm": "OSM",
                 "linked": "lié",
                 "separated": "séparé",

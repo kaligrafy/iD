@@ -1,4 +1,4 @@
-import { isEqual, partition, uniqWith } from 'es-toolkit';
+import { isEqual, partition, pick, uniqWith } from 'es-toolkit';
 import RBush, { type BBox } from 'rbush';
 
 import {
@@ -7,12 +7,14 @@ import {
     type AddressApi,
     type AddressApiStatus
 } from '../core/address_api';
+import type { Approximation } from '../core/registry_approximation';
 import { roundedLoc, sharedCivic } from '../core/registry_doors';
 import {
     areNeighboursOfSameOwners,
     areStacked,
     lotExtent,
     lotIntersects,
+    positionOf,
     shapeContains,
     type DecidedPlace,
     type LinkedPlace,
@@ -120,8 +122,9 @@ export interface AddressValidation {
     /** Moves placing units on their door at this location, with the RQA points following them, or RQA points without units,
      * not applied yet: none for a point already there.
      * @param options.separated Whether the units are separated from their OSM door, as they are by default
-     * @param options.door OSM node at this location */
-    movesTo(place: LinkedPlace, loc: Vec2, options?: { separated?: boolean; door?: osmNode }): LinkedMoves;
+     * @param options.door OSM node at this location
+     * @param options.approximation Approximation of the units there, theirs by default */
+    movesTo(place: LinkedPlace, loc: Vec2, options?: { separated?: boolean; door?: osmNode; approximation?: Approximation }): LinkedMoves;
     /** Put the points where they were after (`to`) or before (`from`) these moves, without saving them */
     replay(moves: LinkedMoves, side: 'from' | 'to'): void;
     /** Those of these moves whose point is still where it was moved */
@@ -194,10 +197,12 @@ function tilesOf(projection: Projection, margin: number): Tile[] {
 const changed = <P>(moves: Move<P>[]) => moves.filter(({ from, to }) => !isEqual(from, to));
 
 /** These moves from where the points are now: where they were then, when they are not loaded yet */
-function fromNow<P>(moves: RegistryMoves<P>, kept: Move<P>[]): Move<P>[] {
+function fromNow<P extends object>(moves: RegistryMoves<P>, kept: Move<P>[]): Move<P>[] {
     return kept.map(({ id, from, to }) => {
         if (!moves.position(id)) moves.load(id, from);
-        return { id, from: moves.position(id)!, to };
+        const now = moves.position(id)!;
+        // Kept by an older page, they can have less than a position now has
+        return { id, from: now, to: { ...now, ...to } };
     });
 }
 
@@ -280,8 +285,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         _lotTree.load(newLots.map((lot) => boxed(lot, lotExtent(lot))));
         // The API can give points placed together with coordinates differing by their last binary digit: rounded, they are
         // at the same place
-        for (const { lon, lat, aligned, separated, ...unit } of units) {
-            _unitMoves.load(unit.id, { loc: roundedLoc([lon, lat]), aligned, separated });
+        for (const { lon, lat, aligned, separated, approximate, maxErrorM, ...unit } of units) {
+            _unitMoves.load(unit.id, { loc: roundedLoc([lon, lat]), aligned, separated, approximate, maxErrorM });
             placeUnit(unit);
         }
         for (const { lon, lat, link, ...point } of rqaPoints) {
@@ -421,11 +426,11 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         const [{ sent: units }, { sent: rqaPoints }] = saves;
         if (!units.size && !rqaPoints.size) return;
         const points = new Map<string, { ids: string[]; lon: number; lat: number } & Omit<UnitPosition, 'loc'>>();
-        for (const [id, { loc: [lon, lat], aligned, separated }] of units) {
-            const key = [lon, lat, aligned, separated].join();
+        for (const [id, { loc: [lon, lat], ...state }] of units) {
+            const key = [lon, lat, ...Object.values(pick(state, ['aligned', 'separated', 'approximate', 'maxErrorM']))].join();
             const point = points.get(key);
             if (point) point.ids.push(id);
-            else points.set(key, { ids: [id], lon, lat, aligned, separated });
+            else points.set(key, { ids: [id], lon, lat, ...state });
         }
         const isConnected = api.status() === 'connected';
         try {
@@ -564,16 +569,17 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             return areStacked(units) ? { units } : { blocker: 'several_places' };
         },
 
-        movesTo({ units, rqaPoints }, location, { separated, door } = {}) {
+        movesTo({ units, rqaPoints }, location, { separated, door, approximation } = {}) {
             const loc = roundedLoc(location);
             const unitId = units.map(({ id }) => id).sort()[0] ?? null;
             const lot = lotAt([...units, ...rqaPoints][0].loc)?.number ?? null;
             return {
-                units: changed(units.map(({ id, ...unit }) => ({
-                    id,
-                    from: { loc: unit.loc, aligned: unit.aligned, separated: unit.separated },
-                    to: { loc, aligned: true, separated: separated ?? unit.separated }
-                }))),
+                units: changed(units.map((unit) => {
+                    const from = positionOf(unit);
+                    // An older API does not save it
+                    const taken = unit.maxErrorM === undefined ? undefined : approximation;
+                    return { id: unit.id, from, to: { ...from, loc, aligned: true, separated: separated ?? unit.separated, ...taken } };
+                })),
                 rqaPoints: changed(rqaPoints.map(({ id, link, ...point }) => ({
                     id,
                     from: { loc: point.loc, link },

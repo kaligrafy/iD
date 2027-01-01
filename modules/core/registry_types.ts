@@ -38,8 +38,11 @@ export interface RegistryUnit {
     aligned: boolean | null;
     /** Whether it was separated by hand from its OSM door */
     separated: boolean;
-    /** Whether its original point is approximate */
+    /** Whether its point is approximate */
     approximate: boolean;
+    /** Largest distance between its approximate point and the right one, in metres, null when it is not known, undefined with
+     * an API older than it */
+    maxErrorM?: number | null;
     flats: number | null;
     rentalRooms: number | null;
     /** Spaces which are not flats, e.g. shops */

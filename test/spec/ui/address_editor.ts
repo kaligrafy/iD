@@ -83,7 +83,8 @@ describe('ui/address_editor', () => {
             levelsAreaM2: 1234.4,
             landAreaM2: 5000,
             buildingValue: 1250000,
-            approximate: true
+            approximate: true,
+            maxErrorM: 42
         });
         await show([unit], [fakeLot({ number: '1 234 567', owners: ['Proprio A'] })]);
         expect(rows('.registry-lot')).toEqual([['Lot', '1 234 567']]);
@@ -91,7 +92,7 @@ describe('ui/address_editor', () => {
         expect(texts('.registry-unit h3')).toEqual(['12 Rue APR RQA DGEQ', '14 RUE A', 'Rue B']);
         expect(texts('.registry-sources')).toEqual(['PR RQA DGEQ']);
         expect(rows('.registry-unit')).toEqual([
-            [title('position'), `${title('to_align')}, ${title('approximate')}`],
+            [title('position'), `${title('to_align')}, ${t('address_validation.unit.approximate_within', { distance: 42 })}`],
             [title('use'), 'Maison pour retraités (1541)'],
             [title('flats'), '6'],
             [title('rental_rooms'), '3'],
@@ -102,7 +103,7 @@ describe('ui/address_editor', () => {
             [title('land_area'), '5,000 m²'],
             [title('building_value'), '1,250,000 $']
         ]);
-        expect(texts('button:not(.close)')).toEqual(['Save']);
+        expect(texts('button:not(.close)')).toEqual(['', 'Save']);
     });
 
     it('shows the destroyed RQA addresses of the lot, and the form adding to OSM the address the RQA has no more', async () => {
@@ -143,7 +144,7 @@ describe('ui/address_editor', () => {
             'Postponed: Demolished. The address is to validate again once its source changes, or after a year.',
             'Reported to the RQA: Wrong point'
         ]);
-        expect(texts('.registry-decisions option')).toHaveLength(9);
+        expect(texts('.registry-decisions option')).toHaveLength(10);
     });
 
     it('shows the former number of a new lot, which the RQA can still have', async () => {

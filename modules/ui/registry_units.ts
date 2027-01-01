@@ -27,9 +27,10 @@ function rowsOf(unit: PlacedUnit, isLinked: boolean): DetailRow[] {
     const quantity = (value: number | null, symbol: string) => (
         value === null ? null : `${Math.round(value).toLocaleString(localizer.localeCode())} ${symbol}`
     );
-    const { aligned, approximate, useCode, useDescription } = unit;
+    const { aligned, approximate, maxErrorM, useCode, useDescription } = unit;
+    const approximation = maxErrorM ? t('address_validation.unit.approximate_within', { distance: maxErrorM }) : text('approximate');
     const rows: [key: string, value: string | number | null][] = [
-        ['position', [text(aligned ? 'aligned' : 'to_align'), ...(approximate ? [text('approximate')] : [])].join(', ')],
+        ['position', [text(aligned ? 'aligned' : 'to_align'), ...(approximate ? [approximation] : [])].join(', ')],
         ['osm', unit.separated ? text('separated') : isLinked ? text('linked') : null],
         ['use', useDescription && useCode !== null ? `${useDescription} (${useCode})` : useDescription ?? useCode],
         ['flats', unit.flats],
