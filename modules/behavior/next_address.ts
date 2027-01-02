@@ -47,12 +47,10 @@ const _passedByContext = new WeakMap<iD.Context, { sector: Sector; passed: Passe
 
 const fromSouth = ([lonA, latA]: Vec2, [lonB, latB]: Vec2) => latA - latB || lonA - lonB;
 
-/** RQA point having an address, undefined when it is not loaded where the API has it */
-function rqaPointOf({ rqaId, lon, lat }: AddressToProcess): PlacedRqaPoint | undefined {
-    const { getError, rqaPoints } = services.addressValidation;
-    if (!rqaId) return undefined;
-    return getError(rqaId)?.rqaPoint
-        ?? rqaPoints(new geoExtent([lon, lat]).padByMeters(1)).find(({ ids }) => ids.includes(rqaId));
+/** RQA point having an address, undefined when it is not loaded. It can be far from where the API has the address, once
+ * moved on its door. */
+function rqaPointOf({ rqaId }: AddressToProcess): PlacedRqaPoint | undefined {
+    return rqaId ? services.addressValidation.getError(rqaId)?.rqaPoint : undefined;
 }
 
 /** Whether the OSM node of an address to complete is far from the point of its unit: its place was confirmed by hand */

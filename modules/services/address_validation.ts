@@ -113,8 +113,8 @@ export interface AddressValidation {
     /** Whether an RQA point tells nothing more than the units of its lot: it is the only one there, and they have its address
      * with the RQA among its sources */
     isRepeated(point: PlacedRqaPoint): boolean;
-    /** Item of a unit with the others at its place, or of an RQA point, by id, undefined when it is not loaded. Its name is
-     * the one of the other services of iD. */
+    /** Item of a unit with the others at its place, or of an RQA point, by any of its ids, undefined when it is not loaded.
+     * Its name is the one of the other services of iD. */
     getError(id: string): RegistryItem | undefined;
     /** Existing lot of a location, the smallest one when there are several, and the one of the former cadastre whose number
      * no longer exists */
@@ -239,6 +239,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _removedTree = new RBush<Boxed<RemovedAddress>>();
     /** All the ids of each RQA point, by the first one, loaded or not */
     const _rqaIds = new Map<string, string[]>();
+    /** First id of each RQA point loaded, by each of its ids */
+    const _firstRqaIds = new Map<string, string>();
     const _unitMoves = createRegistryMoves<UnitPosition>();
     const _rqaMoves = createRegistryMoves<RqaPosition>();
     const _sector = createRegistrySector(api, _unitMoves.position, (id) => _units.has(id) && isSetAside(_units.get(id)!));
@@ -304,6 +306,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         for (const { lon, lat, link, ...point } of rqaPoints) {
             const [id] = point.ids;
             _rqaIds.set(id, point.ids);
+            for (const each of point.ids) _firstRqaIds.set(each, id);
             _rqaMoves.load(id, { loc: roundedLoc([lon, lat]), link });
             placeRqaPoint({ ...point, id });
         }
@@ -576,7 +579,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
             const itemOf = (loc: Vec2, props: Pick<RegistryItem, 'units' | 'rqaPoint'>) => (
                 new QAItem(loc, { title: SERVICE }, '', id, props as any) as RegistryItem
             );
-            const rqaPoint = _rqaPoints.get(id);
+            const rqaPoint = _rqaPoints.get(_firstRqaIds.get(id) ?? id);
             if (rqaPoint) return itemOf(rqaPoint.loc, { units: [], rqaPoint });
             const unit = _units.get(id);
             if (!unit) return undefined;
