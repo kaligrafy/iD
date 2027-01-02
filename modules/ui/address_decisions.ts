@@ -2,7 +2,9 @@ import { areaWithAddress } from '../behavior/address_areas';
 import { approximablePoint, setMaxError } from '../behavior/approximate_points';
 import { decisionChoices, IGNORE_REASONS, isIgnoreChoice, SAVED_TEXTS, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
-import { hasPossibleDuplicate, leftToDo, loadLeftToDo } from '../behavior/next_address';
+import { hasPossibleDuplicate, leftToDo, loadLeftToDo, nothingToDoText } from '../behavior/next_address';
+import { placeDoor } from '../behavior/registry_links';
+import { warningsAbout } from '../behavior/registry_warnings';
 import { elementsStillInOsm, postponedPart, removeFromOsm } from '../behavior/removed_address';
 import { t } from '../core/localizer';
 import { errorBetween, farthestCorner, locAtDistance, MAX_ERROR_M } from '../core/registry_approximation';
@@ -98,8 +100,8 @@ function listedDecisions(place: DecidedPlace, confirmed: ReturnType<typeof confi
 }
 
 /**
- * Draw the decisions on the addresses of a door (fork): what is left to do for them, the saved ones, each with a button to undo it, a button removing
- * the postponed ones from OSM when they are still there, then a menu and a
+ * Draw the decisions on the addresses of a door (fork): what is left to do for them, or why nothing is, the saved ones,
+ * each with a button to undo it, a button removing the postponed ones from OSM when they are still there, then a menu and a
  * text to take another one or to change the text of a saved one. The active action is selected at first. An approximate
  * point has a distance instead of a text, also given by a line on the map once it is chosen or its distance is clicked: the
  * one to the farthest corner of its lot at first. What is typed is kept when it is drawn again for the same place.
@@ -152,6 +154,13 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         .data(reasons)
         .join((enter: any) => enter.insert('p', 'ul').attr('class', 'registry-to-process'))
         .text((reason: string) => reason);
+
+    const door = place.units.length ? placeDoor(context, place.units) : place.door;
+    const isToCheck = warningsAbout(context, place.units, door).length > 0;
+    sections.selectAll('.registry-nothing-to-do')
+        .data(reasons.length || isToCheck ? [] : [nothingToDoText(context, place)])
+        .join((enter: any) => enter.insert('p', 'ul').attr('class', 'registry-nothing-to-do'))
+        .text((text: string) => text);
 
     sections.selectAll('.registry-still-in-osm')
         .data(elementsStillInOsm(context, place).length ? [0] : [])

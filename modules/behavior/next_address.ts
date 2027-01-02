@@ -1,9 +1,9 @@
 import { delay, partition, uniq } from 'es-toolkit';
 
 import { t } from '../core/localizer';
-import type { DecidedPlace, PlacedRqaPoint } from '../core/registry_lots';
+import { shapeContains, type DecidedPlace, type PlacedRqaPoint } from '../core/registry_lots';
 import { isSetAside } from '../core/registry_postponed';
-import type { AddressToProcess, RegistryAddress, Sector } from '../core/registry_types';
+import type { AddressToProcess, Sector } from '../core/registry_types';
 import { geoExtent, geoSphericalDistance } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
@@ -16,7 +16,7 @@ import { acceptedArea } from './address_areas';
 import { addressSourcesAround, hasOneOf, MAX_DISTANCE_M, poisWith } from './address_sources';
 import { decidedPlace, isOsmPlaceConfirmed, savedRemarks } from './decisions';
 import { addressesToComplete } from './incomplete_address';
-import { rqaAddressesOf } from './missing_address';
+import { hasCivicInOsm, rqaAddressesOf } from './missing_address';
 import { doorAt, doorsIn, placeDoor, placesOfDoor } from './registry_links';
 import { elementsStillInOsm } from './removed_address';
 import { warnedLoc, warningsLeft } from './registry_warnings';
@@ -24,6 +24,12 @@ import { warnedLoc, warningsLeft } from './registry_warnings';
 /** Next places whose data is loaded in advance, so that the ones settled since the list was made are passed over without
  * waiting for it (chosen by us) */
 const PRELOADED_COUNT = 5;
+
+/** While the next place is looked for, the data of this number of areas further is loaded at the same time, each at least at
+ * this distance from the others, in metres: about the width of a tile of OSM data in Quebec (chosen by us). Most places are
+ * settled when the OSM data of the API is old. */
+const SEARCHED_AREAS_COUNT = 5;
+const SEARCHED_AREA_M = 400;
 
 /** How long the data of the next place is waited for before going there without knowing whether it is settled, and how often
  * it is looked at, in milliseconds (chosen by us) */
@@ -42,10 +48,18 @@ interface Candidate {
     address?: AddressToProcess;
 }
 
-/** What is not to go to again in a sector before all the rest: the places reached, by their location, and the addresses
- * found settled, not looked at again at each call. Another sector starts from nothing. */
-type Passed = Set<string | AddressToProcess>;
-const _passedByContext = new WeakMap<iD.Context, { sector: Sector; passed: Passed }>();
+/** What is not to go to again in a sector before all the rest: the places reached, by their location and the id of their
+ * unit or RQA address, and the addresses found settled (see `keyOf`), not looked at again at each call, nor when the list is
+ * received again. Another sector starts from nothing. */
+type Passed = Set<string>;
+
+/** Same address in two lists of the API */
+const keyOf = ({ unitId, rqaId, problem, lon, lat }: AddressToProcess) => [unitId, rqaId, problem, lon, lat].join();
+
+/** Where the last call went in a sector: it is gone to again until nothing is left to do there */
+type Reached = Pick<Candidate, 'id' | 'loc'>;
+
+const _walkByContext = new WeakMap<iD.Context, { sector: Sector; passed: Passed; reached?: Reached }>();
 
 const fromSouth = ([lonA, latA]: Vec2, [lonB, latB]: Vec2) => latA - latB || lonA - lonB;
 
@@ -83,11 +97,8 @@ function missingInOsm(context: iD.Context, { units, addresses, loc }: Place): st
     const sourcesOf = addressSourcesAround(context, new geoExtent(loc));
     const withNumber = addresses.filter(({ civics }) => civics.length);
     if (!withNumber.length) return addresses.map(({ text }) => text);
-    const isInOsm = (address: RegistryAddress) => (
-        address.civics.some((civic) => sourcesOf({ ...address, civics: [civic] }).includes('OSM'))
-    );
     const ofRqa = units.length ? rqaAddressesOf(units, sourcesOf).filter((address) => !address.isInOsm) : [];
-    return uniq([...withNumber.filter((address) => !isInOsm(address)), ...ofRqa].map(({ text }) => text));
+    return uniq([...withNumber.filter((address) => !hasCivicInOsm(address, sourcesOf)), ...ofRqa].map(({ text }) => text));
 }
 
 /** Doors around a place with one of its addresses */
@@ -232,16 +243,19 @@ function isOfDoor(address: AddressToProcess, door: osmNode): boolean {
     return hasOneOf(door.tags, placeOf(address)?.addresses ?? []);
 }
 
-/** Addresses of a place in the list of the sector which are not settled, once its data is loaded */
-function leftOf(context: iD.Context, { units, rqaPoints, door }: DecidedPlace): AddressToProcess[] {
+/** Addresses of a place in the list of the sector, settled or not */
+function listedOf({ units, rqaPoints, door }: DecidedPlace): AddressToProcess[] {
     const { sector, toProcess } = services.addressValidation;
     const current = sector.current();
     const ids = new Set([...units.map(({ id }) => id), ...rqaPoints.flatMap((point) => point.ids)]);
     const listed = (current && toProcess.list(current)) ?? [];
-    return listed.filter((address) => (
-        (ids.has((address.unitId ?? address.rqaId)!) || (door && isOfDoor(address, door))) && isSettled(context, address) === false
-    ));
+    return listed.filter((address) => ids.has((address.unitId ?? address.rqaId)!) || (door && isOfDoor(address, door)));
 }
+
+/** Addresses of a place in the list of the sector which are not settled, once its data is loaded */
+const leftOf = (context: iD.Context, place: DecidedPlace) => (
+    listedOf(place).filter((address) => isSettled(context, address) === false)
+);
 
 /** Addresses of a place, as in the texts telling what is to do: the ones without number only when there is no other */
 function textOfPlace({ units, rqaPoints }: DecidedPlace): string {
@@ -265,6 +279,30 @@ export function leftToDo(context: iD.Context, place: DecidedPlace): string[] {
         ...leftOf(context, place).map((address) => reasonOf(context, address)),
         ...(isDuplicateToConfirm(context, place) ? [duplicateText(place)] : [])
     ]);
+}
+
+/**
+ * Why nothing is told by `leftToDo` for a place (fork), so that the panels always tell its state: it is not known yet, or
+ * nothing is left, e.g. for an address added to OSM since the API made its list, which Next address can reach before the data
+ * there is loaded.
+ * @param context The iD application context
+ * @param place The place
+ */
+export function nothingToDoText(context: iD.Context, place: DecidedPlace): string {
+    const { sector, toProcess } = services.addressValidation;
+    const current = sector.current();
+    const [first] = [...place.units, ...place.rqaPoints];
+    if (!current || !first) return t('address_validation.next_address_not_loaded');
+    const { name } = current;
+    if (!shapeContains(current.area, first.loc)) return t('address_validation.to_do.other_sector', { sector: name });
+    if (!toProcess.list(current)) {
+        const error = toProcess.error();
+        return error
+            ? t('address_validation.load_failed', { error: error.message })
+            : t('address_validation.to_do.loading', { sector: name });
+    }
+    const isKnown = listedOf(place).every((address) => isSettled(context, address) !== undefined);
+    return t(`address_validation.${isKnown ? 'to_do.nothing' : 'next_address_not_loaded'}`);
 }
 
 /** Whether the OSM nodes of the addresses of a place are to correct, or a possible duplicate, unless their place is confirmed
@@ -294,11 +332,31 @@ function firstLeft(context: iD.Context, candidates: Candidate[], passed: Passed,
     const found: Candidate[] = [];
     for (const candidate of candidates) {
         if (found.length === count) break;
-        const { loc, address } = candidate;
-        if (passed.has(loc.join()) || (address && passed.has(address))) continue;
+        const { id, loc, address } = candidate;
+        if (passed.has(loc.join()) || (address && (passed.has(id) || passed.has(keyOf(address))))) continue;
         if (found.length && !fromSouth(found.at(-1)!.loc, loc)) continue;
-        if (address && isSettled(context, address)) passed.add(address);
+        if (address && isSettled(context, address)) passed.add(keyOf(address));
         else found.push(candidate);
+    }
+    return found;
+}
+
+/** What is still to do at the place reached by the last call, the same unit or RQA address at first. An address whose place is
+ * known is still to do until the OSM data there is loaded. */
+function stillLeft(context: iD.Context, candidates: Candidate[], { id, loc }: Reached): Candidate | undefined {
+    const isLeft = ({ address }: Candidate) => !address || (placeOf(address) !== undefined && !isSettled(context, address));
+    return candidates.find((candidate) => candidate.id === id && isLeft(candidate))
+        ?? candidates.find((candidate) => candidate.loc.join() === loc.join() && isLeft(candidate));
+}
+
+/** First areas having addresses not passed, where the OSM data is not loaded: one location in each */
+function areasToSearch(context: iD.Context, candidates: Candidate[], passed: Passed): Vec2[] {
+    const { isDataLoaded } = context.connection();
+    const found: Vec2[] = [];
+    for (const { loc, address } of candidates) {
+        if (found.length === SEARCHED_AREAS_COUNT) break;
+        if (!address || passed.has(keyOf(address)) || isDataLoaded(loc)) continue;
+        if (found.every((other) => geoSphericalDistance(other, loc) >= SEARCHED_AREA_M)) found.push(loc);
     }
     return found;
 }
@@ -336,9 +394,9 @@ function goOnOnceKnown(context: iD.Context, address: AddressToProcess, id: strin
 }
 
 /**
- * Go to the next place of the sector of the map. When the data to know whether it is settled is not loaded, wait for it
- * first, unless the mode of iD changes or another place is asked for meanwhile. So is the list saved by the API when there is
- * nowhere to go without it.
+ * Go to the next place of the sector of the map, or to the last one again as long as something is left to do there. When the
+ * data to know whether it is settled is not loaded, wait for it first, unless the mode of iD changes or another place is
+ * asked for meanwhile. So is the list saved by the API when there is nowhere to go without it.
  * @param waited Address already waited for, not to wait again
  */
 function goToNext(context: iD.Context, waited?: AddressToProcess) {
@@ -354,22 +412,25 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
     if (isToLoad) toProcess.load(sector);
     if (!service.warnings.list()) service.warnings.load(sector);
 
-    if (_passedByContext.get(context)?.sector !== sector) _passedByContext.set(context, { sector, passed: new Set() });
-    const { passed } = _passedByContext.get(context)!;
+    if (_walkByContext.get(context)?.sector !== sector) _walkByContext.set(context, { sector, passed: new Set() });
+    const walk = _walkByContext.get(context)!;
+    const { passed, reached } = walk;
     const candidates = candidatesOf(context, sector);
-    let places = firstLeft(context, candidates, passed, 1 + PRELOADED_COUNT);
+    const same = reached && stillLeft(context, candidates, reached);
+    let places = [...(same ? [same] : []), ...firstLeft(context, candidates, passed, 1 + PRELOADED_COUNT)];
     if (!places.length && passed.size) {
         // All were reached: the ones still to do are gone to again
         passed.clear();
         places = firstLeft(context, candidates, passed, 1 + PRELOADED_COUNT);
     }
     const [next, ...upcoming] = places;
-    for (const place of [next, ...upcoming]) {
-        if (!place) break;
-        service.loadTilesAround(place.loc);
-        context.loadTileAtLoc(place.loc);
+    const isSearching = next?.address !== undefined && isSettled(context, next.address) === undefined;
+    const areas = isSearching ? areasToSearch(context, candidates, passed) : [];
+    for (const loc of [...[next, ...upcoming].flatMap((place) => (place ? [place.loc] : [])), ...areas]) {
+        service.loadTilesAround(loc);
+        context.loadTileAtLoc(loc);
     }
-    if (next?.address && next.address !== waited && isSettled(context, next.address) === undefined) {
+    if (next?.address && next.address !== waited && isSearching) {
         const { address } = next;
         const mode = context.mode();
         showMessage(context, t('address_validation.next_address_searching', { sector: sector.name }), MAX_WAIT_MS);
@@ -379,8 +440,10 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
         return;
     }
     if (next) {
+        walk.reached = { id: next.id, loc: next.loc };
         passed.add(next.loc.join());
         const { address } = next;
+        if (address) passed.add(next.id);
         // By its first id, the one it is selected with
         const id = (address && !address.unitId && rqaPointOf(address)?.id) || next.id;
         const itsLoc = address && (service.unitLoc(id) ?? service.rqaLoc(id));
@@ -405,7 +468,8 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
  * southernmost one not reached yet, and select it (fork): a unit to align, a warning, an address missing in OSM and not
  * reported, one without some tags in OSM, a postponed one still in OSM, one to correct there, or one to validate. The last
  * five are loaded by the first call in a sector, which only waits for the ones saved by the API, when nothing else is left.
- * A message tells what is to do for them.
+ * A message tells what is to do for them. The place reached is gone to again until nothing is left to do there: an address
+ * is postponed to go on without it.
  * @returns false when the gestures on the units do not apply
  */
 export function goToNextAddress(context: iD.Context): boolean {

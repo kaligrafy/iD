@@ -284,14 +284,22 @@ describe('svg/address_validation', () => {
         const range = fakeAddress('12 - 16 Rue A', { street: 'Rue A', civics: ['12', '16'] });
         const unknownStreet = fakeAddress('12 RUE A', { street: null, sources: [] });
 
-        it.each<{ description: string; addresses?: RegistryAddress[]; nodes?: Tags[]; isLoaded?: boolean; expected: number }>([
+        it.each<{ description: string; addresses?: RegistryAddress[]; rqaPoints?: RegistryTile['rqaPoints']; nodes?: Tags[]; isLoaded?: boolean; expected: number }>([
             { description: 'without any address in OSM', expected: 1 },
             { description: 'with only the address of another number', nodes: [{ ...TAGS, 'addr:housenumber': '14' }], expected: 1 },
             { description: 'with only an entrance without address', nodes: [{ entrance: 'yes' }], expected: 1 },
             { description: 'with their address', nodes: [TAGS], expected: 0 },
             { description: 'with their address on a shop', nodes: [{ ...TAGS, shop: 'bakery' }], expected: 0 },
             { description: 'with one of their two addresses', addresses: [fakeAddress('3 Rue B'), fakeAddress('12 Rue A')], nodes: [TAGS], expected: 0 },
-            { description: 'with one number of their range', addresses: [range], nodes: [TAGS, { ...TAGS, 'addr:housenumber': '14' }], expected: 1 },
+            { description: 'with one number of their range, the other one not in the RQA', addresses: [range], nodes: [TAGS], expected: 0 },
+            {
+                description: 'with one number of their range, the other one in the RQA',
+                addresses: [range],
+                rqaPoints: [fakeRqaPoint({ civic: '16', address: fakeAddress('16 Rue A') })],
+                nodes: [TAGS],
+                expected: 1
+            },
+            { description: 'with no number of their range', addresses: [range], expected: 1 },
             { description: 'whose street is not combined, with no address in their lot', addresses: [unknownStreet], expected: 1 },
             {
                 description: 'whose street is not combined, with addresses in their lot',
@@ -302,10 +310,10 @@ describe('svg/address_validation', () => {
             { description: 'without number', addresses: [fakeAddress('Rue A', { street: 'Rue A', civics: [] })], expected: 0 },
             { description: 'without address', addresses: [], expected: 0 },
             { description: 'before the OSM data is loaded', isLoaded: false, expected: 0 }
-        ])('is drawn around units $description: $expected', async ({ addresses = [fakeAddress('12 Rue A')], nodes = [], isLoaded = true, expected }) => {
+        ])('is drawn around units $description: $expected', async ({ addresses = [fakeAddress('12 Rue A')], rqaPoints = [], nodes = [], isLoaded = true, expected }) => {
             vi.spyOn(context, 'connection').mockReturnValue(fakeOsmConnection(() => isLoaded));
             context.history().merge(nodes.map((tags, i) => new osmNode({ id: `n${i + 1}`, loc: metersFrom(DOOR, 0, i * 3), tags })));
-            await drawContent({ lots: [fakeLot()], units: [fakeUnit({ aligned: true, addresses, civic: addresses[0]?.civics[0] ?? null })] });
+            await drawContent({ lots: [fakeLot()], rqaPoints, units: [fakeUnit({ aligned: true, addresses, civic: addresses[0]?.civics[0] ?? null })] });
             expect(circles('registry-not-in-osm')).toBe(expected);
         });
 
