@@ -56,7 +56,10 @@ type Passed = Set<string>;
 /** Same address in two lists of the API */
 const keyOf = ({ unitId, rqaId, problem, lon, lat }: AddressToProcess) => [unitId, rqaId, problem, lon, lat].join();
 
-const _passedByContext = new WeakMap<iD.Context, { sector: Sector; passed: Passed }>();
+/** Where the last call went in a sector: it is gone to again until nothing is left to do there */
+type Reached = Pick<Candidate, 'id' | 'loc'>;
+
+const _walkByContext = new WeakMap<iD.Context, { sector: Sector; passed: Passed; reached?: Reached }>();
 
 const fromSouth = ([lonA, latA]: Vec2, [lonB, latB]: Vec2) => latA - latB || lonA - lonB;
 
@@ -338,6 +341,14 @@ function firstLeft(context: iD.Context, candidates: Candidate[], passed: Passed,
     return found;
 }
 
+/** What is still to do at the place reached by the last call, the same unit or RQA address at first. An address whose place is
+ * known is still to do until the OSM data there is loaded. */
+function stillLeft(context: iD.Context, candidates: Candidate[], { id, loc }: Reached): Candidate | undefined {
+    const isLeft = ({ address }: Candidate) => !address || (placeOf(address) !== undefined && !isSettled(context, address));
+    return candidates.find((candidate) => candidate.id === id && isLeft(candidate))
+        ?? candidates.find((candidate) => candidate.loc.join() === loc.join() && isLeft(candidate));
+}
+
 /** First areas having addresses not passed, where the OSM data is not loaded: one location in each */
 function areasToSearch(context: iD.Context, candidates: Candidate[], passed: Passed): Vec2[] {
     const { isDataLoaded } = context.connection();
@@ -383,9 +394,9 @@ function goOnOnceKnown(context: iD.Context, address: AddressToProcess, id: strin
 }
 
 /**
- * Go to the next place of the sector of the map. When the data to know whether it is settled is not loaded, wait for it
- * first, unless the mode of iD changes or another place is asked for meanwhile. So is the list saved by the API when there is
- * nowhere to go without it.
+ * Go to the next place of the sector of the map, or to the last one again as long as something is left to do there. When the
+ * data to know whether it is settled is not loaded, wait for it first, unless the mode of iD changes or another place is
+ * asked for meanwhile. So is the list saved by the API when there is nowhere to go without it.
  * @param waited Address already waited for, not to wait again
  */
 function goToNext(context: iD.Context, waited?: AddressToProcess) {
@@ -401,10 +412,12 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
     if (isToLoad) toProcess.load(sector);
     if (!service.warnings.list()) service.warnings.load(sector);
 
-    if (_passedByContext.get(context)?.sector !== sector) _passedByContext.set(context, { sector, passed: new Set() });
-    const { passed } = _passedByContext.get(context)!;
+    if (_walkByContext.get(context)?.sector !== sector) _walkByContext.set(context, { sector, passed: new Set() });
+    const walk = _walkByContext.get(context)!;
+    const { passed, reached } = walk;
     const candidates = candidatesOf(context, sector);
-    let places = firstLeft(context, candidates, passed, 1 + PRELOADED_COUNT);
+    const same = reached && stillLeft(context, candidates, reached);
+    let places = [...(same ? [same] : []), ...firstLeft(context, candidates, passed, 1 + PRELOADED_COUNT)];
     if (!places.length && passed.size) {
         // All were reached: the ones still to do are gone to again
         passed.clear();
@@ -427,6 +440,7 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
         return;
     }
     if (next) {
+        walk.reached = { id: next.id, loc: next.loc };
         passed.add(next.loc.join());
         const { address } = next;
         if (address) passed.add(next.id);
@@ -454,7 +468,8 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
  * southernmost one not reached yet, and select it (fork): a unit to align, a warning, an address missing in OSM and not
  * reported, one without some tags in OSM, a postponed one still in OSM, one to correct there, or one to validate. The last
  * five are loaded by the first call in a sector, which only waits for the ones saved by the API, when nothing else is left.
- * A message tells what is to do for them.
+ * A message tells what is to do for them. The place reached is gone to again until nothing is left to do there: an address
+ * is postponed to go on without it.
  * @returns false when the gestures on the units do not apply
  */
 export function goToNextAddress(context: iD.Context): boolean {

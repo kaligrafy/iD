@@ -1,10 +1,11 @@
 import { actionDeleteNode } from '../../../modules/actions/delete_node';
 import { behaviorAddressPoints } from '../../../modules/behavior/address_points';
+import { takeDecision } from '../../../modules/behavior/decisions';
 import { goToNextAddress } from '../../../modules/behavior/next_address';
 import { t } from '../../../modules/core/localizer';
 import type { AddressToProcess, RegistryTile, Sector, Warning } from '../../../modules/core/registry_types';
 import type { Vec2 } from '../../../modules/geo/vector';
-import { modeAddPoint, modeSelectError } from '../../../modules/modes';
+import { modeAddPoint, modeBrowse, modeSelectError } from '../../../modules/modes';
 import { addressMap } from '../../address_map';
 import { FAKE_LOC, fakeAddress, fakeArea, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
 
@@ -78,14 +79,54 @@ describe('behavior/next_address', () => {
         await vi.waitFor(() => expect(map.context.selectedErrorID()).toBe(id));
     }
 
-    it('goes to everything left to do, from south to north, then from the south again', async () => {
+    /** Postpone units, so that nothing is left to do for them */
+    async function postpone(...ids: string[]) {
+        const { answer: others } = map.socket;
+        const saved = Object.fromEntries(ids.map((id) => [id, { postponed: { reason: null, revalidate: false }, remarks: [] }]));
+        map.socket.answer = (event, arg) => (
+            event === 'propertyRegistry.decide' ? { status: 'ok', result: { units: saved, rqa: {} } } : others(event, arg)
+        );
+        const units = ids.flatMap((id) => map.service.getError(id)!.units!.filter((unit) => unit.id === id));
+        expect(await takeDecision(map.context, { units, rqaPoints: [] }, 'postpone')).toBe(true);
+        map.socket.answer = others;
+    }
+
+    it('goes to everything left to do, from south to north', async () => {
         await start([toProcess()], { warnings: [fakeWarning({ ids: ['x'], loc: C, unitId: 'c' })] });
         await expectNext(A, 'a');
+        await postpone('a');
         await expectNext(B, 'b');
         expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' }));
+        map.addNode(B, COMPLETE_TAGS, 'n1');
         await expectNext(C, 'c');
+        await map.service.warnings.check(map.service.warnings.list()![0]);
         await expectNext(D, 'd');
-        await expectNext(A, 'a');
+    });
+
+    it.each([
+        { description: 'a unit to align', list: [], sector: SECTOR, loc: A, id: 'a' },
+        { description: 'a warning', list: [], warnings: [fakeWarning({ ids: ['x'], loc: C, unitId: 'c' })], loc: C, id: 'c' },
+        { description: 'an address of the list', list: [toProcess()], loc: B, id: 'b' }
+    ])('goes to the same place again until it is settled: $description', async ({ list, sector, warnings, loc, id }) => {
+        await start([...list, toProcess({ unitId: 'd', loc: D })], { sector: sector ?? fakeSector({ units: [] }), warnings });
+        await expectNext(loc, id);
+        map.context.enter(modeBrowse(map.context) as any);
+        map.context.map().center(FAKE_LOC);
+        await expectNext(loc, id);
+        // Still selected
+        await expectNext(loc, id);
+        expect(map.center()).toEqual(at(loc));
+    });
+
+    it('goes to the same address again when the new list has others south of it', async () => {
+        await start([toProcess({ unitId: 'c', loc: C })], { sector: fakeSector({ units: [] }) });
+        await expectNext(C, 'c');
+        answerList(() => ({ status: 'ok', result: [toProcess(), toProcess({ unitId: 'c', loc: C })] }));
+        await map.service.toProcess.load(map.service.sector.current()!);
+        map.context.enter(modeBrowse(map.context) as any);
+        map.context.map().center(FAKE_LOC);
+        await expectNext(C, 'c');
+        expect(map.center()).toEqual(at(C));
     });
 
     it('goes back to the south for what is no longer settled there only once nothing else is left', async () => {
@@ -93,6 +134,7 @@ describe('behavior/next_address', () => {
         map.addNode(B, COMPLETE_TAGS, 'n1');
         await expectNext(C, 'c');
         map.context.perform(actionDeleteNode('n1'), 'Delete');
+        await postpone('c');
         await expectNext(B, 'b');
         expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' }));
     });
@@ -115,21 +157,28 @@ describe('behavior/next_address', () => {
         answerList(() => ({ status: 'ok', result: list() }));
         await map.service.toProcess.load(map.service.sector.current()!);
         map.context.perform(actionDeleteNode('n1'), 'Delete');
+        await postpone('c');
         await expectNext(D, 'd');
         expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' }));
     });
 
-    it('goes once to a unit listed twice, also where its RQA address is', async () => {
+    it('goes on once a unit listed twice is settled, also where its RQA address is', async () => {
         const rqa = toProcess({ rqaId: 'rqa-1', loc: metersFrom(B, 0, 5) });
         await start([toProcess(), rqa, toProcess({ unitId: 'd', loc: D })], { sector: fakeSector({ units: [] }) });
         await expectNext(B, 'b');
+        map.addNode(B, COMPLETE_TAGS, 'n1');
         await expectNext(D, 'd');
         expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' }));
     });
 
-    it('goes once to a place with several units', async () => {
-        await start([], { sector: fakeSector({ units: [['a', ...A], ['a2', ...A], ['d', ...D]] }) });
+    it('goes to a place with several units until they are all settled', async () => {
+        await start([], { sector: fakeSector({ units: [['a', ...A], ['a2', ...A], ['d', ...D]] }), content: { units: [...CONTENT.units!, fakeUnit({ id: 'a2', loc: A })] } });
         await expectNext(A, 'a');
+        await postpone('a');
+        map.context.map().center(C);
+        goToNextAddress(map.context);
+        await vi.waitFor(() => expect(map.center()).toEqual(at(A)));
+        await postpone('a2');
         await expectNext(D, 'd');
         expect(map.message()).toBe('');
     });
@@ -140,12 +189,13 @@ describe('behavior/next_address', () => {
         answerList(() => asked.promise);
         await expectNext(A, 'a');
         expect(map.message()).toBe(t('address_validation.next_address_loading', { sector: 'Secteur A' }));
+        await postpone('a');
         await expectNext(D, 'd');
         asked.resolve({ status: 'ok', result: [toProcess()] });
         await vi.waitFor(() => expect(map.service.toProcess.list(map.service.sector.current()!)).toHaveLength(1));
+        await postpone('d');
         // South of the last one
         await expectNext(B, 'b');
-        await expectNext(A, 'a');
         expect(map.socket.requests.filter(({ event }) => event === EVENT)).toEqual([
             { event: EVENT, arg: { municipalityCode: 65005, name: 'Secteur A' } }
         ]);
@@ -164,6 +214,7 @@ describe('behavior/next_address', () => {
         await expectNext(A, 'a');
         await vi.waitFor(() => expect(list()).toEqual(['b']));
         expect(service.isLoading(sector.current()!)).toBe(true);
+        await postpone('a');
         await expectNext(B, 'b');
         asked.resolve({ status: 'ok', result: [toProcess({ unitId: 'c', loc: C })] });
         await vi.waitFor(() => expect(list()).toEqual(['c']));
@@ -210,6 +261,7 @@ describe('behavior/next_address', () => {
         };
         await expectNext(A, 'a');
         await vi.waitFor(() => expect(map.service.toProcess.error()).not.toBeNull());
+        await postpone('a');
         await expectNext(B, 'b');
         expect(map.message()).toBe(t('address_validation.load_failed', { error: 'down' }));
         expect(map.socket.requests.filter(({ event }) => event === EVENT)).toHaveLength(2);
@@ -220,6 +272,7 @@ describe('behavior/next_address', () => {
         answerList(() => ({ status: 'error', error: 'down' }));
         await expectNext(A, 'a');
         await vi.waitFor(() => expect(map.service.toProcess.error()).not.toBeNull());
+        await postpone('a');
         await expectNext(D, 'd');
         expect(map.message()).toBe(t('address_validation.load_failed', { error: 'down' }));
         expect(map.socket.requests.filter(({ event }) => event === EVENT)).toHaveLength(2);

@@ -32,11 +32,15 @@ describe('behavior/shortcut_actions', () => {
 
     const at = (loc: Vec2) => loc.map((degrees) => expect.closeTo(degrees, 6));
 
-    it.each(['9', '42', '8a'])('%s goes to the next address, then to the one after with the first one selected', async (shortcut) => {
+    it.each(['9', '42', '8a'])('%s goes to the next address, then to it again with it selected, until it is settled', async (shortcut) => {
         presetShortcuts.setShortcut('action/next-address', shortcut);
         type(shortcut);
         await vi.waitFor(() => expect(map.center()).toEqual(at(NORTH)));
         await vi.waitFor(() => expect(map.context.selectedErrorID()).toBe('a'));
+        map.context.map().center(FAKE_LOC);
+        type(shortcut);
+        await vi.waitFor(() => expect(map.center()).toEqual(at(NORTH)));
+        vi.spyOn(map.service.sector, 'left').mockReturnValue([{ id: 'b', loc: FAR }]);
         type(shortcut);
         await vi.waitFor(() => expect(map.center()).toEqual(at(FAR)));
     });
