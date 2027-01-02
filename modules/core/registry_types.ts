@@ -63,6 +63,16 @@ export interface RegistryUnit {
     postponed?: Postponed | null;
     /** Reports and notes on its addresses, undefined with an API older than them */
     remarks?: Remark[];
+    /** Those of its addresses which are ignored, undefined with an API older than the decision to ignore only one. Once all
+     * the ones with a civic number are, `remarks` has it too. */
+    ignoredAddresses?: IgnoredAddress[];
+}
+
+/** Ignored address of a unit */
+export interface IgnoredAddress {
+    /** `text` of the address */
+    text: string;
+    reason: string | null;
 }
 
 /** Decision to validate the addresses of a unit, or of an RQA point, again later */
@@ -87,7 +97,7 @@ export interface Remark {
 /** Answer of `propertyRegistry.decide` and `propertyRegistry.undoDecision`: what is then saved on the units and the RQA
  * addresses of the door, by id, without the ones having nothing */
 export interface SavedDecisions {
-    units: Record<string, { postponed: Postponed | null; remarks: Remark[] }>;
+    units: Record<string, { postponed: Postponed | null; remarks: Remark[]; ignoredAddresses?: IgnoredAddress[] }>;
     rqa: Record<string, Remark[]>;
     /** Undefined with an API older than the postponed RQA addresses */
     rqa_postponed?: Record<string, Postponed>;

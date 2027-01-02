@@ -1,8 +1,8 @@
-import { isEqual, uniqWith } from 'es-toolkit';
+import { isEqual, uniq, uniqWith } from 'es-toolkit';
 
 import { t } from '../core/localizer';
 import type { DecidedPlace, PlacedRqaPoint, PlacedUnit } from '../core/registry_lots';
-import type { DoorDecision, Remark } from '../core/registry_types';
+import type { DoorDecision, IgnoredAddress, Remark } from '../core/registry_types';
 import { geoExtent, geoSphericalDistance } from '../geo';
 import type { OsmEntity } from '../osm';
 import { services } from '../services';
@@ -95,9 +95,27 @@ export function decisionChoices(place: DecidedPlace): DecisionChoice[] {
     ];
 }
 
-/** Reports, notes and ignored addresses saved on a place, once each */
-export function savedRemarks({ units, rqaPoints }: DecidedPlace): Remark[] {
-    return uniqWith([...units, ...rqaPoints].flatMap(({ remarks }) => remarks ?? []), isEqual);
+/** Addresses among which the one to ignore is to choose, by their text: the ones with a number of units having several ones,
+ * none otherwise, or with an API older than this choice */
+export function ignorableAddresses({ units }: DecidedPlace): string[] {
+    if (units.some(({ ignoredAddresses }) => !ignoredAddresses)) return [];
+    const withNumber = units.flatMap(({ addresses }) => addresses).filter(({ civics }) => civics.length);
+    const texts = uniq(withNumber.map(({ text }) => text));
+    return texts.length > 1 ? texts : [];
+}
+
+/** Addresses ignored on units which have others, once each */
+export function ignoredAmongOthers({ units }: DecidedPlace): IgnoredAddress[] {
+    const withOthers = units.filter(({ remarks }) => !remarks?.some(({ kind }) => kind === 'ignore'));
+    return uniqWith(withOthers.flatMap(({ ignoredAddresses }) => ignoredAddresses ?? []), isEqual);
+}
+
+/** Reports, notes and ignored addresses saved on a place, once each, without the addresses ignored on units which have
+ * others: see `ignoredAmongOthers` */
+export function savedRemarks(place: DecidedPlace): Remark[] {
+    const ignored = ignoredAmongOthers(place).map(({ text }) => text);
+    const rqaPoints = place.rqaPoints.filter(({ address }) => !ignored.includes(address.text));
+    return uniqWith([...place.units, ...rqaPoints].flatMap(({ remarks }) => remarks ?? []), isEqual);
 }
 
 /** Whether the OSM nodes of the addresses of a place are at the right place, decided by hand */
@@ -117,13 +135,30 @@ async function saveOrTell(context: iD.Context, request: Promise<void>): Promise<
     }
 }
 
+/** Part of a place with an address, the units having no other one */
+function partWith({ units, rqaPoints }: DecidedPlace, address: string): DecidedPlace {
+    return {
+        units: units
+            .map((unit) => ({ ...unit, addresses: unit.addresses.filter(({ text }) => text === address) }))
+            .filter(({ addresses }) => addresses.length),
+        rqaPoints: rqaPoints.filter((point) => point.address.text === address)
+    };
+}
+
 /**
  * Save a decision on a place. When it fails, nothing changes and a message tells it. An ignored or postponed address is
  * then removed from OSM.
  * @param text Reason of the decision, or text of the note, in French (see `SAVED_TEXTS`): without it, the saved one is kept
+ * @param address Text of the only address to ignore, among `ignorableAddresses`: all of them without it
  * @returns Whether it is saved
  */
-export async function takeDecision(context: iD.Context, place: DecidedPlace, choice: Exclude<DecisionChoice, 'approximate'>, text = ''): Promise<boolean> {
+export async function takeDecision(
+    context: iD.Context,
+    place: DecidedPlace,
+    choice: Exclude<DecisionChoice, 'approximate'>,
+    text = '',
+    address?: string
+): Promise<boolean> {
     const service = services.addressValidation;
     const isDemolished = choice === 'probably_demolished';
     const decision = isIgnoreChoice(choice) ? 'ignore'
@@ -131,12 +166,18 @@ export async function takeDecision(context: iD.Context, place: DecidedPlace, cho
         : choice === 'report_missing' ? 'report'
         : choice as DoorDecision;
     const reason = isDemolished ? [SAVED_TEXTS.probably_demolished, text].filter(Boolean).join(': ') : text;
-    const isSaved = await saveOrTell(context, service.decide(place, decision, reason || null));
-    if (isSaved && (decision === 'ignore' || decision === 'postpone')) removeFromOsm(context, place);
+    const decided = address === undefined ? place : partWith(place, address);
+    const isSaved = await saveOrTell(context, service.decide(decided, decision, reason || null, address));
+    if (isSaved && (decision === 'ignore' || decision === 'postpone')) removeFromOsm(context, decided);
     return isSaved;
 }
 
-/** Undo a decision on a place, as `takeDecision` */
-export function undoDecision(context: iD.Context, place: DecidedPlace, decision: DoorDecision): Promise<boolean> {
-    return saveOrTell(context, services.addressValidation.undoDecision(place, decision));
+/** Undo a decision on a place, as `takeDecision`
+ * @param address Text of the only address no longer ignored, among `ignoredAmongOthers` */
+export function undoDecision(context: iD.Context, place: DecidedPlace, decision: DoorDecision, address?: string): Promise<boolean> {
+    const decided = address === undefined ? place : {
+        units: place.units.filter(({ ignoredAddresses }) => ignoredAddresses?.some(({ text }) => text === address)),
+        rqaPoints: partWith(place, address).rqaPoints
+    };
+    return saveOrTell(context, services.addressValidation.undoDecision(decided, decision, address));
 }

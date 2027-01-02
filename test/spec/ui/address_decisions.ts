@@ -93,6 +93,67 @@ describe('ui/address_decisions', () => {
         expect(choices()).toEqual(expected);
     });
 
+    describe('on a unit with several addresses', () => {
+        const MISSING = { text: '20 Rue B', reason: 'N\'existe pas' };
+        const WITH_BOTH = {
+            units: [fakeUnit({
+                addresses: [fakeAddress('12 Rue A'), fakeAddress('20 Rue B', { sources: ['PR'] }), fakeAddress('Rue C', { civics: [] })],
+                civic: null,
+                ignoredAddresses: []
+            })]
+        };
+        const toIgnore = () => all('select')[1] as HTMLSelectElement;
+        const sent = () => requests().map(({ arg }) => arg);
+
+        async function ignore(address: string) {
+            choose('ignore_nonexistent');
+            toIgnore().value = address;
+            button().click();
+            await vi.waitFor(() => { expect(requests()).toHaveLength(1); });
+        }
+
+        it('asks which one to ignore, among those with a number', async () => {
+            await start(WITH_BOTH);
+            expect(toIgnore().disabled).toBe(true);
+            choose('ignore_nonexistent');
+            expect(toIgnore().disabled).toBe(false);
+            expect([...toIgnore().options].map(({ value }) => value)).toEqual(['', '12 Rue A', '20 Rue B', 'all']);
+        });
+
+        it('ignores only this one, then lists it and no longer has it', async () => {
+            await start(WITH_BOTH, { units: { 'unit-1': { postponed: null, remarks: [], ignoredAddresses: [MISSING] } } });
+            await ignore('20 Rue B');
+            expect(sent()).toEqual([{ unitIds: ['unit-1'], rqaIds: [], decision: 'ignore', text: MISSING.reason, address: '20 Rue B' }]);
+            await vi.waitFor(() => { expect(saved()).toEqual(['Ignored: 20 Rue B (N\'existe pas)']); });
+            const [unit] = map.service.units(new geoExtent(FAKE_LOC).padByMeters(1));
+            expect(unit.addresses.map(({ text }) => text)).toEqual(['12 Rue A', 'Rue C']);
+            expect(unit.civic).toBe('12');
+            expect(toIgnore().options).toHaveLength(0);
+        });
+
+        it('ignores all of them', async () => {
+            await start(WITH_BOTH);
+            await ignore('all');
+            expect(sent()).toEqual([{ unitIds: ['unit-1'], rqaIds: ['rqa-1'], decision: 'ignore', text: MISSING.reason }]);
+        });
+
+        it('no longer ignores one, which the unit has again', async () => {
+            await start({ units: [{ ...WITH_BOTH.units[0], ignoredAddresses: [MISSING] }] });
+            expect(saved()).toEqual(['Ignored: 20 Rue B (N\'existe pas)']);
+            all('li button')[0].click();
+            await vi.waitFor(() => { expect(saved()).toEqual([]); });
+            expect(sent()).toEqual([{ unitIds: ['unit-1'], rqaIds: [], decision: 'ignore', address: '20 Rue B' }]);
+            const [unit] = map.service.units(new geoExtent(FAKE_LOC).padByMeters(1));
+            expect(unit.addresses).toHaveLength(3);
+        });
+
+        it('does not ask with an API which would ignore all of them', async () => {
+            await start({ units: [{ ...WITH_BOTH.units[0], ignoredAddresses: undefined }] });
+            choose('ignore_nonexistent');
+            expect(toIgnore().disabled).toBe(true);
+        });
+    });
+
     it.each([
         { choice: 'note', text: ' A note ', sent: { decision: 'note', text: 'A note' } },
         { choice: 'postpone', text: '', sent: { decision: 'postpone', text: null } },

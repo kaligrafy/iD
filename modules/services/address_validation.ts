@@ -31,7 +31,7 @@ import {
     type RqaPosition,
     type UnitPosition
 } from '../core/registry_moves';
-import { isSetAside } from '../core/registry_postponed';
+import { isSetAside, withoutIgnored } from '../core/registry_postponed';
 import { createRegistrySector, type RegistrySector } from '../core/registry_sector';
 import { createRegistryToProcess, type RegistryToProcess } from '../core/registry_to_process';
 import { createRegistryWarnings, type RegistryWarnings } from '../core/registry_warnings';
@@ -158,10 +158,12 @@ export interface AddressValidation {
      * points without postal code, whose OSM tags are loaded again at their place. Rejects, nothing being
      * decided, when the API refuses or does not answer.
      * @param text Reason of the decision, or text of the note. null without any: the saved one is kept.
+     * @param address Text of the only address of the units to ignore, all of them without it. The units must have
+     * `ignoredAddresses`: an older API would ignore all of them.
      */
-    decide(place: DecidedPlace, decision: DoorDecision, text: string | null): Promise<void>;
+    decide(place: DecidedPlace, decision: DoorDecision, text: string | null, address?: string): Promise<void>;
     /** Undo a decision on the addresses of loaded units and RQA points: their other ones are kept. Rejects as `decide`. */
-    undoDecision(place: DecidedPlace, decision: DoorDecision): Promise<void>;
+    undoDecision(place: DecidedPlace, decision: DoorDecision, address?: string): Promise<void>;
     /** Where a unit is now, undefined when it is not loaded */
     unitLoc(id: string): Vec2 | undefined;
     /** Where an RQA point is now, by the first of its ids, undefined when it is not loaded */
@@ -232,6 +234,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     const _lots = new Map<string, Lot>();
     const _lotTree = new RBush<Boxed<Lot>>();
     const _units = new Map<string, PlacedUnit>();
+    /** Addresses of the units as the API has them, the ignored ones included, and their civic number, by id */
+    const _unitAddresses = new Map<string, Pick<PlacedUnit, 'addresses' | 'civic'>>();
     const _unitTree = new RBush<Boxed<PlacedUnit>>();
     const _rqaPoints = new Map<string, PlacedRqaPoint>();
     const _rqaTree = new RBush<Boxed<PlacedRqaPoint>>();
@@ -283,9 +287,10 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         tree.insert(pointBox(point, point.loc));
     }
 
-    const placeUnit = (unit: Omit<PlacedUnit, keyof UnitPosition>) => (
-        place(_units, _unitTree, { ...unit, ..._unitMoves.position(unit.id)! })
-    );
+    const placeUnit = (unit: Omit<PlacedUnit, keyof UnitPosition>) => {
+        const inUse = withoutIgnored(_unitAddresses.get(unit.id)!, unit.ignoredAddresses);
+        place(_units, _unitTree, { ...unit, ...inUse, ..._unitMoves.position(unit.id)! });
+    };
     const placeRqaPoint = (point: Omit<PlacedRqaPoint, keyof RqaPosition>) => (
         place(_rqaPoints, _rqaTree, { ...point, ..._rqaMoves.position(point.id)! })
     );
@@ -301,6 +306,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         // at the same place
         for (const { lon, lat, aligned, separated, approximate, maxErrorM, ...unit } of units) {
             _unitMoves.load(unit.id, { loc: roundedLoc([lon, lat]), aligned, separated, approximate, maxErrorM });
+            _unitAddresses.set(unit.id, { addresses: unit.addresses, civic: unit.civic });
             placeUnit(unit);
         }
         for (const { lon, lat, link, ...point } of rqaPoints) {
@@ -506,7 +512,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     async function sendDecision(
         event: string,
         { units, rqaPoints }: DecidedPlace,
-        arg: { decision: DoorDecision; text?: string | null }
+        arg: { decision: DoorDecision; text?: string | null; address?: string }
     ) {
         // An older API would never answer
         if ([...units, ...rqaPoints].some(({ remarks }) => remarks === undefined)) throw new Error(t('address_validation.details.no_answer'));
@@ -517,7 +523,11 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
         if (isToSave) await save();
         const rqaIds = rqaPoints.flatMap(({ ids }) => ids);
         const saved = await api.request<SavedDecisions>(event, { unitIds, rqaIds, ...arg });
-        for (const id of unitIds) placeUnit({ ..._units.get(id)!, ...saved.units[id] ?? { postponed: null, remarks: [] } });
+        for (const id of unitIds) {
+            const unit = _units.get(id)!;
+            const nothing = { postponed: null, remarks: [], ignoredAddresses: unit.ignoredAddresses && [] };
+            placeUnit({ ...unit, ...saved.units[id] ?? nothing });
+        }
         for (const { id, ids } of rqaPoints) {
             const remarks = uniqWith(ids.flatMap((rqaId) => saved.rqa[rqaId] ?? []), isEqual);
             const postponed = ids.map((rqaId) => saved.rqa_postponed?.[rqaId]).find(Boolean) ?? null;
@@ -537,8 +547,8 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
     };
 
     const deciding: Pick<AddressValidation, 'decide' | 'undoDecision'> = {
-        decide: (place, decision, text) => sendDecision('propertyRegistry.decide', place, { decision, text }),
-        undoDecision: (place, decision) => sendDecision('propertyRegistry.undoDecision', place, { decision })
+        decide: (place, decision, text, address) => sendDecision('propertyRegistry.decide', place, { decision, text, ...(address && { address }) }),
+        undoDecision: (place, decision, address) => sendDecision('propertyRegistry.undoDecision', place, { decision, ...(address && { address }) })
     };
 
     return {
