@@ -385,6 +385,7 @@
                 }
             },
             "confirm_osm_place": {
+                "duplicates_description": "Each of these nodes is at the right place, with the same address: no longer report them as a possible duplicate.",
                 "description": "The address node is at the right place in OSM, even far from the point of the property registry: no longer report it as an error."
             },
             "decisions": {
@@ -400,6 +401,7 @@
                     "report_mamh": "Report to the MAMH: property registry error",
                     "no_postal_code": "No postal code: do not ask for it",
                     "confirm_osm_place": "Confirm the position of the address node",
+                    "confirm_osm_duplicates": "Confirm that the nodes with the same address are not duplicates",
                     "confirm_osm_area": "Accept the address of the area {area}, without node",
                     "ignore_nonexistent": "Ignore (does not exist)",
                     "ignore_gone": "Ignore (no longer exists)",
@@ -414,6 +416,7 @@
                     "report_mamh": "Reported to the MAMH",
                     "no_postal_code": "No postal code",
                     "confirm_osm_place": "Position of the address node confirmed",
+                    "confirm_osm_duplicates": "Nodes with the same address confirmed: not duplicates",
                     "confirm_osm_area": "Address accepted on the area {area}",
                     "ignore": "Ignored"
                 },
@@ -460,6 +463,7 @@
             "next_address_not_loaded": "The data here is not loaded yet: this address may already be settled.",
             "next_address_to_validate": "{addresses} is to validate: put it in OSM on its door, or take a decision in its panel.",
             "next_address_to_correct_in_osm": "{addresses} is too far from its place in OSM, or is there several times: keep a single one, on its door.",
+            "next_address_possible_duplicate": "{addresses} is on several OSM nodes, each on the door of its own units: possible duplicate. Delete the extra node, or confirm that they are right.",
             "next_address_only_on_poi": "{addresses} is in OSM only on a point of interest, {poi}: create its address on its door.",
             "add_addresses": "Add the addresses",
             "add_addresses_title": "Add to OSM the missing addresses of the points of this view already on their door. Nothing is sent before the changeset.",

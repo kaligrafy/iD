@@ -450,6 +450,44 @@ describe('behavior/next_address', () => {
         await vi.waitFor(() => expect(map.center()).toEqual(at(isPassed ? D : B)));
     });
 
+    describe('an address to correct in OSM, on its door and on another node', () => {
+        const OTHER = metersFrom(B, 30, 0);
+        const CONFIRMED = [{ kind: 'confirm_osm_place' as const, text: null }];
+
+        async function startWithOther(others: RegistryTile['units'], remarks: typeof CONFIRMED = []) {
+            await start([toProcess({ problem: 'to_correct_in_osm' })], {
+                sector: fakeSector({ units: [['d', ...D]] }),
+                content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks }), ...others, fakeUnit({ id: 'd', loc: D })], rqaPoints: [] }
+            });
+            map.addNode(B, OSM_TAGS, 'n1');
+            map.addNode(OTHER, OSM_TAGS, 'n2');
+        }
+
+        it.each([
+            {
+                description: 'on the door of another unit with this address',
+                others: [fakeUnit({ id: 'e', loc: OTHER, aligned: true })],
+                reason: 'possible_duplicate'
+            },
+            {
+                description: 'on the door of a unit with another address',
+                others: [fakeUnit({ id: 'e', loc: OTHER, aligned: true, civic: '14', addresses: [fakeAddress('14 Rue A')] })],
+                reason: 'to_correct_in_osm'
+            },
+            { description: 'on the door of no unit', others: [], reason: 'to_correct_in_osm' }
+        ])('tells what is to do when it is $description', async ({ others, reason }) => {
+            await startWithOther(others);
+            await expectNext(B, 'b');
+            expect(map.message()).toBe(t(`address_validation.next_address_${reason}`, { addresses: '12 Rue A' }));
+        });
+
+        it('is passed over once they are confirmed', async () => {
+            await startWithOther([fakeUnit({ id: 'e', loc: OTHER, aligned: true })], CONFIRMED);
+            goToNextAddress(map.context);
+            await vi.waitFor(() => expect(map.center()).toEqual(at(D)));
+        });
+    });
+
     describe('goToNextAddress before the OSM data of the next address is loaded', () => {
         beforeEach(async () => {
             await start([toProcess()], {

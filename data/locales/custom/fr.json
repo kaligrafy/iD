@@ -385,6 +385,7 @@
                 }
             },
             "confirm_osm_place": {
+                "duplicates_description": "Chacun de ces nœuds est au bon endroit, avec la même adresse: ne plus les signaler comme doublon possible.",
                 "description": "Le nœud d’adresse est au bon endroit dans OSM, même loin du point du rôle foncier: ne plus le signaler comme une erreur."
             },
             "decisions": {
@@ -400,6 +401,7 @@
                     "report_mamh": "Signaler au MAMH: erreur du rôle foncier",
                     "no_postal_code": "Pas de code postal: ne plus le demander",
                     "confirm_osm_place": "Confirmer la position du nœud d’adresse",
+                    "confirm_osm_duplicates": "Confirmer que les nœuds avec la même adresse ne sont pas des doublons",
                     "confirm_osm_area": "Accepter l’adresse du polygone {area}, sans nœud",
                     "ignore_nonexistent": "Ignorer (n’existe pas)",
                     "ignore_gone": "Ignorer (n’existe plus)",
@@ -414,6 +416,7 @@
                     "report_mamh": "Signalée au MAMH",
                     "no_postal_code": "Pas de code postal",
                     "confirm_osm_place": "Position du nœud d’adresse confirmée",
+                    "confirm_osm_duplicates": "Nœuds avec la même adresse confirmés: pas des doublons",
                     "confirm_osm_area": "Adresse acceptée sur le polygone {area}",
                     "ignore": "Ignorée"
                 },
@@ -460,6 +463,7 @@
             "next_address_not_loaded": "Les données ne sont pas encore chargées ici: cette adresse est peut-être déjà réglée.",
             "next_address_to_validate": "{addresses} est à valider: mettre l’adresse dans OSM sur sa porte, ou prendre une décision dans son panneau.",
             "next_address_to_correct_in_osm": "{addresses} est trop loin de sa place dans OSM, ou y est plusieurs fois: garder un seul point, sur sa porte.",
+            "next_address_possible_duplicate": "{addresses} est sur plusieurs nœuds OSM, chacun sur la porte de ses propres unités: doublon possible. Supprimer le nœud de trop, ou confirmer qu’ils sont corrects.",
             "next_address_only_on_poi": "{addresses} est dans OSM seulement sur un point d’intérêt, {poi}: créer l’adresse sur sa porte.",
             "add_addresses": "Ajouter les adresses",
             "add_addresses_title": "Ajouter dans OSM les adresses manquantes des points de cette vue déjà sur leur porte. Rien n’est envoyé avant le changeset.",

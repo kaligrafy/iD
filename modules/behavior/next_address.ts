@@ -1,4 +1,4 @@
-import { delay, uniq } from 'es-toolkit';
+import { delay, partition, uniq } from 'es-toolkit';
 
 import { t } from '../core/localizer';
 import type { DecidedPlace, PlacedRqaPoint } from '../core/registry_lots';
@@ -8,6 +8,7 @@ import { geoExtent, geoSphericalDistance } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
 import { modeSelect } from '../modes/select';
+import type { osmNode } from '../osm';
 import { services } from '../services';
 import { utilDisplayLabel } from '../util/utilDisplayLabel';
 import { centerOn, goToItem, isAligning, savePoints, showMessage, whenSectorLoaded } from './address_points';
@@ -16,7 +17,7 @@ import { addressSourcesAround, hasOneOf, MAX_DISTANCE_M, poisWith } from './addr
 import { decidedPlace, isOsmPlaceConfirmed, savedRemarks } from './decisions';
 import { addressesToComplete } from './incomplete_address';
 import { rqaAddressesOf } from './missing_address';
-import { doorAt, doorsIn, placeDoor } from './registry_links';
+import { doorAt, doorsIn, placeDoor, placesOfDoor } from './registry_links';
 import { elementsStillInOsm } from './removed_address';
 import { warnedLoc, warningsLeft } from './registry_warnings';
 
@@ -99,6 +100,28 @@ function doorOfPlace(context: iD.Context, { units, loc }: Place) {
     return units.length ? placeDoor(context, units) : doorAt(context, loc);
 }
 
+/** Whether a node is on the door of units having its address */
+function isOnDoorOfUnits(context: iD.Context, node: osmNode): boolean {
+    const units = placesOfDoor(context, node).flatMap((place) => place.units);
+    return units.some(({ addresses }) => hasOneOf(node.tags, addresses));
+}
+
+/**
+ * Whether the address of a place is on several OSM nodes, each on the door of its own units (fork), e.g. a church and the cell
+ * tower beside it. It can be right, or one of them can be a duplicate: only the user can tell.
+ * @param context The iD application context
+ * @param place The place, whose door has one of these nodes
+ */
+export function hasPossibleDuplicate(context: iD.Context, { units, rqaPoints }: DecidedPlace): boolean {
+    const [first] = [...units, ...rqaPoints];
+    if (!first) return false;
+    const addresses = units.length ? units.flatMap((unit) => unit.addresses) : rqaPoints.map(({ address }) => address);
+    const place = { units, point: undefined, loc: first.loc, addresses };
+    const doorId = doorOfPlace(context, place)?.id;
+    const [own, others] = partition(doorsWithAddress(context, place), ({ id }) => id === doorId);
+    return own.length > 0 && others.length > 0 && others.every((node) => isOnDoorOfUnits(context, node));
+}
+
 /** Whether the OSM nodes of a place are where they must be: a single one, on its door, or anywhere once confirmed by hand */
 function areNodesInPlace(context: iD.Context, place: Place): boolean {
     const { units, point } = place;
@@ -151,14 +174,16 @@ async function whenKnown(
 }
 
 /** What is to do for an address to correct in OSM: to add it on its door when only a point of interest has it, and to
- * complete it when it is only on its door, or when its place is confirmed */
+ * complete it when it is only on its door, or when its place is confirmed, or else to check a possible duplicate */
 function correctionOf(context: iD.Context, place: Place, addresses: string): string {
     const isMissing = !doorsWithAddress(context, place).length;
     const [poi] = isMissing ? poisWith(context, new geoExtent(place.loc), place.addresses) : [];
     if (poi) {
         return t('address_validation.next_address_only_on_poi', { addresses, poi: utilDisplayLabel(poi, context.graph()) });
     }
-    return t(`address_validation.next_address_${areNodesInPlace(context, place) ? 'to_complete' : 'to_correct_in_osm'}`, { addresses });
+    if (areNodesInPlace(context, place)) return t('address_validation.next_address_to_complete', { addresses });
+    const isDuplicate = hasPossibleDuplicate(context, { units: place.units, rqaPoints: place.point ? [place.point] : [] });
+    return t(`address_validation.next_address_${isDuplicate ? 'possible_duplicate' : 'to_correct_in_osm'}`, { addresses });
 }
 
 /** What is to do for an address */
