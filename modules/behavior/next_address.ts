@@ -1,7 +1,7 @@
 import { delay, partition, uniq } from 'es-toolkit';
 
 import { t } from '../core/localizer';
-import type { DecidedPlace, PlacedRqaPoint } from '../core/registry_lots';
+import { shapeContains, type DecidedPlace, type PlacedRqaPoint } from '../core/registry_lots';
 import { isSetAside } from '../core/registry_postponed';
 import type { AddressToProcess, RegistryAddress, Sector } from '../core/registry_types';
 import { geoExtent, geoSphericalDistance } from '../geo';
@@ -232,16 +232,19 @@ function isOfDoor(address: AddressToProcess, door: osmNode): boolean {
     return hasOneOf(door.tags, placeOf(address)?.addresses ?? []);
 }
 
-/** Addresses of a place in the list of the sector which are not settled, once its data is loaded */
-function leftOf(context: iD.Context, { units, rqaPoints, door }: DecidedPlace): AddressToProcess[] {
+/** Addresses of a place in the list of the sector, settled or not */
+function listedOf({ units, rqaPoints, door }: DecidedPlace): AddressToProcess[] {
     const { sector, toProcess } = services.addressValidation;
     const current = sector.current();
     const ids = new Set([...units.map(({ id }) => id), ...rqaPoints.flatMap((point) => point.ids)]);
     const listed = (current && toProcess.list(current)) ?? [];
-    return listed.filter((address) => (
-        (ids.has((address.unitId ?? address.rqaId)!) || (door && isOfDoor(address, door))) && isSettled(context, address) === false
-    ));
+    return listed.filter((address) => ids.has((address.unitId ?? address.rqaId)!) || (door && isOfDoor(address, door)));
 }
+
+/** Addresses of a place in the list of the sector which are not settled, once its data is loaded */
+const leftOf = (context: iD.Context, place: DecidedPlace) => (
+    listedOf(place).filter((address) => isSettled(context, address) === false)
+);
 
 /** Addresses of a place, as in the texts telling what is to do: the ones without number only when there is no other */
 function textOfPlace({ units, rqaPoints }: DecidedPlace): string {
@@ -265,6 +268,30 @@ export function leftToDo(context: iD.Context, place: DecidedPlace): string[] {
         ...leftOf(context, place).map((address) => reasonOf(context, address)),
         ...(isDuplicateToConfirm(context, place) ? [duplicateText(place)] : [])
     ]);
+}
+
+/**
+ * Why nothing is told by `leftToDo` for a place (fork), so that the panels always tell its state: it is not known yet, or
+ * nothing is left, e.g. for an address added to OSM since the API made its list, which Next address can reach before the data
+ * there is loaded.
+ * @param context The iD application context
+ * @param place The place
+ */
+export function nothingToDoText(context: iD.Context, place: DecidedPlace): string {
+    const { sector, toProcess } = services.addressValidation;
+    const current = sector.current();
+    const [first] = [...place.units, ...place.rqaPoints];
+    if (!current || !first) return t('address_validation.next_address_not_loaded');
+    const { name } = current;
+    if (!shapeContains(current.area, first.loc)) return t('address_validation.to_do.other_sector', { sector: name });
+    if (!toProcess.list(current)) {
+        const error = toProcess.error();
+        return error
+            ? t('address_validation.load_failed', { error: error.message })
+            : t('address_validation.to_do.loading', { sector: name });
+    }
+    const isKnown = listedOf(place).every((address) => isSettled(context, address) !== undefined);
+    return t(`address_validation.${isKnown ? 'to_do.nothing' : 'next_address_not_loaded'}`);
 }
 
 /** Whether the OSM nodes of the addresses of a place are to correct, or a possible duplicate, unless their place is confirmed

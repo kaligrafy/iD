@@ -20,7 +20,7 @@ export interface RegistryToProcess {
     whenSaved(): Promise<void>;
     /** Load the list of a sector, which replaces the one of another sector at once. Never rejects. */
     load(sector: Sector): Promise<void>;
-    /** Call the handler each time a list is received */
+    /** Call the handler each time a list is received, or known not to be */
     onChange(handler: () => void): void;
 }
 
@@ -88,7 +88,7 @@ export function createRegistryToProcess(api: AddressApi): RegistryToProcess {
                 window.clearTimeout(timer);
                 if (sector === _sector) _isLoading = false;
             }
-            if (sector === _sector && !_error) tellChange();
+            if (sector === _sector) tellChange();
         },
 
         onChange(handler) {

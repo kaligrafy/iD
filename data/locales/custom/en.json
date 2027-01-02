@@ -452,6 +452,11 @@
             "to_check": "{count} to check",
             "to_check_title": "Go to the next address to check, highlighted in blue on the map",
             "address_of_area": "Address of the area: {area}",
+            "to_do": {
+                "nothing": "Nothing is left to do for this address: “Next address” passes over it.",
+                "loading": "Looking for what is left to do in {sector}…",
+                "other_sector": "This address is not in the sector {sector}: what is left to do for it is not known."
+            },
             "next_address": "Next address",
             "next_address_title": "Save the points and go to the next address to process in the sector, from south to north: not on its door, to check, missing in OSM or without some tags there, or to validate",
             "next_address_loading": "The addresses of {sector} missing in OSM or to validate are being loaded, which can take more than a minute the first time. Meanwhile, this button goes to the points to align and the addresses to check.",

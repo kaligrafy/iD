@@ -301,6 +301,61 @@ describe('ui/address_decisions', () => {
         expect(all('.registry-to-process').map((node) => node.textContent)).toEqual(expected);
     });
 
+    describe('state of an address without anything to do', () => {
+        const COMPLETE_TAGS = { 'addr:housenumber': '12', 'addr:street': 'Rue A', 'addr:postcode': 'H7X 1A1' };
+        const CONTENT = { units: [fakeUnit({ aligned: true })], rqaPoints: [] };
+        const LISTED = { unitId: 'unit-1', rqaId: null, lon: FAKE_LOC[0], lat: FAKE_LOC[1], problem: 'not_in_osm' };
+        const state = () => all('.registry-to-process, .registry-nothing-to-do').map((node) => node.textContent);
+
+        /** Draw them with this answer of the API for the list of the sector */
+        async function startWithList(list: unknown, sector = fakeSector()) {
+            await start(CONTENT);
+            map.answer(CONTENT, sector);
+            const { answer } = map.socket;
+            map.socket.answer = (event, arg) => (event === 'propertyRegistry.addressesToProcess' ? list : answer(event, arg));
+            map.addNode(FAKE_LOC, COMPLETE_TAGS, 'n1');
+            await map.service.sector.follow(FAKE_LOC);
+            draw();
+        }
+
+        it.each([
+            { description: 'not in the list', list: [] },
+            { description: 'in the list, added to OSM since', list: [LISTED] }
+        ])('tells that nothing is left to do: $description', async ({ list }) => {
+            await startWithList({ status: 'ok', result: list });
+            await vi.waitFor(() => expect(state()).toEqual(['Nothing is left to do for this address: “Next address” passes over it.']));
+        });
+
+        it('tells that it is not known before the OSM data is loaded', async () => {
+            await startWithList({ status: 'ok', result: [LISTED] });
+            map.isDataLoaded.mockReturnValue(false);
+            await vi.waitFor(() => {
+                draw();
+                expect(state()).toEqual([t('address_validation.next_address_not_loaded')]);
+            });
+        });
+
+        it('tells that it is not known before the sector is loaded', async () => {
+            await start(CONTENT);
+            expect(state()).toEqual([t('address_validation.next_address_not_loaded')]);
+        });
+
+        it('tells that the list is being loaded', async () => {
+            await startWithList(new Promise(() => {}));
+            expect(state()).toEqual(['Looking for what is left to do in Secteur A…']);
+        });
+
+        it('tells why the list is not received', async () => {
+            await startWithList({ status: 'error', error: 'No database' });
+            await vi.waitFor(() => expect(state()).toEqual([t('address_validation.load_failed', { error: 'No database' })]));
+        });
+
+        it('tells that the address is in another sector', async () => {
+            await startWithList({ status: 'ok', result: [] }, fakeSector({ loc: metersFrom(FAKE_LOC, 20_000, 0) }));
+            expect(state()).toEqual(['This address is not in the sector Secteur A: what is left to do for it is not known.']);
+        });
+    });
+
     it('postpones an RQA point alone, then lists it', async () => {
         const rqa_postponed = { 'rqa-2': { reason: 'Building site', revalidate: false } };
         await start({ units: [], rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'] })] }, { rqa_postponed });
