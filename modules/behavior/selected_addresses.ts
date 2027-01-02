@@ -7,7 +7,7 @@ import { joinedMoves } from '../core/registry_moves';
 import { modeBrowse } from '../modes/browse';
 import type { osmNode } from '../osm';
 import { services } from '../services';
-import { addressChoices, groupAddresses, groupEdit, type AddressChoices } from './address_groups';
+import { addressChoices, buildingActions, buildingWarnings, groupAddresses, groupEdit, type AddressChoices } from './address_groups';
 import { isAligning, performMoves, showMessage } from './address_points';
 import { selectedPlaces } from './selected_units';
 import { addressAction } from './missing_address';
@@ -94,8 +94,8 @@ export function groupSelectedAddresses(context: iD.Context): boolean {
 }
 
 /** Addresses missing in OSM at the selected places, one for each place as with the button of its panel, and the number of
- * places left: with several missing addresses, to group or to separate, or with the address of another selected place,
- * which one it is for being for the user to tell */
+ * places left: with several missing addresses, to group or to separate, with the address of another selected place, which
+ * one it is for being for the user to tell, or with the one of a building which is not as in the RQA, to check */
 export function selectedCreations(context: iD.Context): { creations: AddressChoices[]; leftCount: number } {
     const places = [
         ...(selectedPlaces(context) ?? []).map((units) => addressChoices(context, [], units)),
@@ -103,7 +103,7 @@ export function selectedCreations(context: iD.Context): { creations: AddressChoi
     ].filter((choices) => choices !== undefined && choices.areUnitsHere && choices.missing.length > 0) as AddressChoices[];
     // The units on a selected door are at the same place
     const missing = uniqBy(places, ({ node, units }) => node?.id ?? units[0].id);
-    const byAddress = groupBy(missing.filter(({ isCreation }) => isCreation), (choices) => choices.missing[0].text);
+    const byAddress = groupBy(missing.filter((choices) => choices.isCreation && !buildingWarnings(choices).length), (choices) => choices.missing[0].text);
     const creations = Object.values(byAddress).filter((same) => same.length === 1).flat();
     return { creations, leftCount: missing.length - creations.length };
 }
@@ -112,7 +112,10 @@ export function selectedCreations(context: iD.Context): { creations: AddressChoi
  * node where they are */
 export function createSelectedAddresses(context: iD.Context) {
     const { creations, leftCount } = selectedCreations(context);
-    const actions = creations.map(({ node, units, missing: [{ osmTags }] }) => addressAction({ ...osmTags, ...accuracyTags(units) }, units[0].loc, node));
+    const actions = creations.flatMap((choices) => {
+        const { node, units, missing: [{ osmTags }] } = choices;
+        return [addressAction({ ...osmTags, ...accuracyTags(units) }, units[0].loc, node), ...buildingActions(choices)];
+    });
     context.perform((graph) => actions.reduce((edited, action) => action(edited), graph), t('address_validation.add_addresses_annotation'));
     context.enter(modeBrowse(context) as any);
     showMessage(context, t('address_validation.addresses_added', { count: creations.length, left: leftCount }));

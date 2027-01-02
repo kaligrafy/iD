@@ -10,17 +10,18 @@ import { roundedLoc } from '../core/registry_doors';
 import { lotExtent, shapeContains, type LinkedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import { joinedMoves } from '../core/registry_moves';
 import { isSetAside } from '../core/registry_postponed';
-import type { Lot } from '../core/registry_types';
+import type { Lot, RegistryAddress } from '../core/registry_types';
 import { geoExtent, geoSphericalDistance } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { modeSelect } from '../modes/select';
-import type { osmNode } from '../osm';
+import type { OsmEntity, osmNode } from '../osm';
 import { sortedHouseNumbers } from '../osm/house_numbers';
 import { services } from '../services';
 import { utilOldestID } from '../util';
+import { buildingsWith } from './address_areas';
 import { addressNodesActions, movesToNodes, separatedNodes, type AddressNode, type AddressPlace } from './address_nodes';
 import { performMoves } from './address_points';
-import { addressSourcesAround, isAmong, MAX_DISTANCE_M, osmKeys } from './address_sources';
+import { addressSourcesAround, hasOneOf, isAmong, MAX_DISTANCE_M, osmKeys, type SourcesOf } from './address_sources';
 import { isOsmPlaceConfirmed } from './decisions';
 import { addressAction, addressesElsewhere, rqaAddressesOf, type RqaAddress } from './missing_address';
 import { doorAt, doorsIn, isAddressDoor, isMovable, isOsmLoadedIn, linkedPlace, placeDoor, placesOfDoor, rqaPointsAloneAt } from './registry_links';
@@ -41,6 +42,15 @@ const GROUP_DISTANCE_M = 1.5;
 /** Tags of an address telling which part of it a node is */
 const PART_TAGS = ['addr:housenumber', 'addr:flats', 'addr:unit', 'addr:door', 'addr:floor'];
 
+/** Address of the RQA to add to a node, with all its tags */
+export interface MissingAddress extends RqaAddress {
+    osmTags: Tags;
+    /** What has it in OSM: a building, which gives it to the node, or only another area around, e.g. a park, which keeps it */
+    areaKind?: 'building' | 'area';
+    /** Tags of the address of this building which are not the ones of the RQA: without `rqa` when it does not have them */
+    differences?: { key: string; building: string; rqa?: string }[];
+}
+
 /** What can be done with the OSM addresses of a lot */
 export interface AddressChoices {
     lot: Lot;
@@ -50,14 +60,14 @@ export interface AddressChoices {
     units: PlacedUnit[];
     /** Whether the units are the ones of this node, or there is no node */
     areUnitsHere: boolean;
-    /** Addresses that the RQA has there and that OSM does not have */
-    missing: (RqaAddress & { osmTags: Tags })[];
+    /** Addresses that the RQA has there and that no OSM node has */
+    missing: MissingAddress[];
+    /** OSM buildings with some of the missing addresses */
+    buildings: OsmEntity[];
     /** Other addresses of the units, which neither the RQA nor OSM has around: only when nothing else can be separated */
     elsewhere: { text: string; osmTags: Tags }[];
     /** RQA points of the missing addresses which are not the ones of the units, e.g. on another street: each follows its node */
     alone: PlacedRqaPoint[];
-    /** Whether OSM has the missing addresses, only on an area around, e.g. a park: this entrance does not have them */
-    areOnArea?: boolean;
     /** Whether a single address is missing, without any on the node */
     isCreation: boolean;
     /** What can be put on distinct nodes */
@@ -89,6 +99,8 @@ const tagsWhere = (tags: Tags, isKept: (key: string) => boolean): Tags => Object
     Object.entries(tags).filter(([key]) => isKept(key))
 );
 const addressTags = (tags: Tags): Tags => tagsWhere(tags, (key) => key.startsWith('addr:'));
+/** Tags of an address which are not written on the nodes: the province is known by its boundary */
+const PROVINCE_TAGS = ['addr:province', 'addr:state'];
 /** Tags of the place of an address, e.g. its street and its city */
 const placeTags = (tags: Tags): Tags => tagsWhere(addressTags(tags), (key) => !PART_TAGS.includes(key));
 
@@ -134,7 +146,47 @@ const areOnDoor = (units: PlacedUnit[]) => (
 function missingAddresses(context: iD.Context, units: PlacedUnit[], options: { withPois?: boolean; withAreas?: boolean }): AddressChoices['missing'] {
     if (!areOnDoor(units)) return [];
     return rqaAddressesOf(units, addressSourcesAround(context, new geoExtent(units[0].loc), options))
-        .filter((address): address is RqaAddress & { osmTags: Tags } => !address.isInOsm && Boolean(address.osmTags));
+        .filter((address): address is MissingAddress => !address.isInOsm && Boolean(address.osmTags));
+}
+
+const registryAddressOf = ({ civic, street, text }: RqaAddress): RegistryAddress => ({ civics: [civic], street, text, sources: [] });
+
+/** Whether an OSM element has an address, among others or not */
+const hasAddress = ({ tags }: Pick<OsmEntity, 'tags'>, address: RqaAddress) => hasOneOf(tags, [registryAddressOf(address)]);
+
+/** Addresses that no OSM node has, with what has them: the ones of a building have its other address tags too, e.g.
+ * `addr:flats` when it is its only address, without the province */
+function onAreas(addresses: MissingAddress[], buildings: OsmEntity[], sourcesOf: SourcesOf): MissingAddress[] {
+    return addresses.map((address) => {
+        const building = buildings.find((entity) => hasAddress(entity, address));
+        if (!building) return sourcesOf(registryAddressOf(address)).includes('OSM') ? { ...address, areaKind: 'area' } : address;
+        const numbers = numbersOf(building.tags);
+        const number = numbers.find((other) => hasAddress({ tags: { ...building.tags, 'addr:housenumber': other } }, address))!;
+        const tags = tagsWhere(
+            { ...(numbers.length > 1 ? placeTags(building.tags) : addressTags(building.tags)), 'addr:housenumber': number },
+            (key) => !PROVINCE_TAGS.includes(key)
+        );
+        const differences = Object.entries(tags).filter(([key, value]) => value !== address.osmTags[key])
+            .map(([key, value]) => ({ key, building: value, rqa: address.osmTags[key] as string | undefined }));
+        return { ...address, osmTags: { ...tags, ...address.osmTags }, areaKind: 'building', differences };
+    });
+}
+
+/** What to check before the address of a building goes to a node: its tags that the RQA has otherwise, or does not have */
+export function buildingWarnings({ missing }: AddressChoices): string[] {
+    return missing.flatMap(({ text, differences = [] }) => differences.map(({ key, building, rqa }) => (
+        rqa === undefined
+            ? t('address_validation.groups.not_in_rqa', { address: text, key, building })
+            : t('address_validation.groups.differs', { address: text, key, building, rqa })
+    )));
+}
+
+/** Edits removing from buildings the addresses given to nodes: the other numbers of a building stay */
+export function buildingActions({ buildings, missing }: AddressChoices): Action[] {
+    return buildings.map(({ id, tags }) => {
+        const left = numbersOf(tags).filter((number) => !isAmong({ ...tags, 'addr:housenumber': number }, missing.map(registryAddressOf)));
+        return actionChangeTags(id, left.length ? { ...tags, 'addr:housenumber': left.join(';') } : withoutAddress(tags));
+    });
 }
 
 /** Addresses of units to put on their own node while neither the RQA nor OSM has them around: none once the place of their
@@ -182,7 +234,7 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
         const group = canBeGrouped(context, addresses) ? kindOf(addresses.flatMap(numbersOf)) : undefined;
         const hasOtherPostcode = differByPostcode(context, addresses);
         return group || hasOtherPostcode
-            ? { lot, units: [], areUnitsHere: false, missing: [], elsewhere: [], alone: [], isCreation: false, unitDoorCount: 1, group, hasOtherPostcode, grouped, groupedMissing: [] }
+            ? { lot, units: [], areUnitsHere: false, missing: [], buildings: [], elsewhere: [], alone: [], isCreation: false, unitDoorCount: 1, group, hasOtherPostcode, grouped, groupedMissing: [] }
             : undefined;
     }
 
@@ -191,11 +243,13 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
     // An address of the lot which is not the one of its units, e.g. a suffix
     const lotUnits = ownUnits.length ? ownUnits : service.lotPlace(place.loc)?.units ?? [];
     const own = node ? numbersOf(node.tags) : [];
+    // A node for these units has no address yet: it can have the one of their building and, on an entrance, of an area around
+    const isToFill = !own.length && ownUnits.length > 0;
     // Without door, an address which is only on a point of interest, e.g. a shop, is missing too
-    const notInOsm = missingAddresses(context, lotUnits, { withPois: Boolean(node) });
-    // The entrance where the units are can have the address that an area around has, e.g. a park
-    const areOnArea = !notInOsm.length && node !== undefined && !own.length && ownUnits.length > 0;
-    const missingOfUnits = areOnArea ? missingAddresses(context, ownUnits, { withAreas: false }) : notInOsm;
+    const notOnNodes = missingAddresses(context, lotUnits, { withPois: Boolean(node), withAreas: !isToFill });
+    const buildings = isToFill ? buildingsWith(context, place.loc, notOnNodes.map(registryAddressOf)) : [];
+    const missingOfUnits = onAreas(notOnNodes, buildings, addressSourcesAround(context, new geoExtent(place.loc), { withPois: Boolean(node) }))
+        .filter(({ areaKind }) => node || areaKind !== 'area');
     // The ones of units elsewhere are made first
     const alone = node && own.length && (ownUnits.length || !missingOfUnits.length)
         ? missingAlone(context, node).filter(({ address }) => missingOfUnits.every(({ text }) => text !== address.text))
@@ -224,9 +278,9 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
         units,
         areUnitsHere,
         missing,
+        buildings,
         elsewhere,
         alone,
-        areOnArea,
         isCreation: isAlone && missing.length === 1,
         separate: alone.length || elsewhere.length ? 'addresses' : hasUnitDoors || !isAlone ? kindOf(numbers) : undefined,
         unitDoorCount,
@@ -242,7 +296,7 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
  * Creation of the OSM address of an RQA point which follows no unit, e.g. the one of a house to build (fork).
  * @param context The iD application context
  * @param point The RQA point, alone at its place
- * @returns Undefined when its address is already in OSM around, postponed, ignored or without number, when the door there has
+ * @returns Undefined when its address is already in OSM around, other than on a building, postponed, ignored or without number, when the door there has
  * another address, and when it is not known: without cadastre or before the OSM data is loaded
  */
 export function rqaPointChoices(context: iD.Context, point: PlacedRqaPoint): AddressChoices | undefined {
@@ -250,13 +304,16 @@ export function rqaPointChoices(context: iD.Context, point: PlacedRqaPoint): Add
     const lot = services.addressValidation.propertyAt(loc);
     if (!civic || !osmTags || isSetAside(point) || !lot || !isOsmLoadedIn(context, lot, loc, MAX_DISTANCE_M)) return undefined;
     const node = doorAt(context, loc);
-    if (node?.tags['addr:housenumber'] || addressSourcesAround(context, new geoExtent(loc))(address).includes('OSM')) return undefined;
+    const buildings = buildingsWith(context, loc, [address]);
+    const sourcesOf = addressSourcesAround(context, new geoExtent(loc), { withAreas: !buildings.length });
+    if (node?.tags['addr:housenumber'] || sourcesOf(address).includes('OSM')) return undefined;
     return {
         lot,
         node,
         units: [],
         areUnitsHere: true,
-        missing: [{ civic, street: address.street, text: address.text, osmTags, unitDoorCount: 1, isInOsm: false }],
+        missing: onAreas([{ civic, street: address.street, text: address.text, osmTags, unitDoorCount: 1, isInOsm: false }], buildings, sourcesOf),
+        buildings,
         elsewhere: [],
         alone: [point],
         isCreation: true,
@@ -303,10 +360,11 @@ function nodesOfUnits(
  * their units are when it is elsewhere */
 function putOnNodes(
     context: iD.Context,
-    { lot, node, units, areUnitsHere, alone }: AddressChoices,
+    choices: AddressChoices,
     { own = [], missing, elsewhere = [] }: { own?: Tags[]; missing: Tags[]; elsewhere?: Tags[] },
     annotation: string
 ) {
+    const { lot, node, units, areUnitsHere, alone } = choices;
     const unitsPlace = { loc: units[0]?.loc, door: units.length ? placeDoor(context, units) : undefined, lot };
     const here = [...own, ...missing];
     const nodes = areUnitsHere
@@ -320,7 +378,7 @@ function putOnNodes(
         return target ? [services.addressValidation.movesTo({ units: [], rqaPoints: [point] }, target.loc)] : [];
     });
     performAndSelect(context, {
-        actions: addressNodesActions(nodes),
+        actions: [...addressNodesActions(nodes), ...buildingActions(choices)],
         // The units of the first address are already on its node, or where it is made
         moves: joinedMoves([movesToNodes(here.length ? nodes.slice(1) : nodes), ...aloneMoves]),
         annotation,
@@ -340,7 +398,7 @@ export function createAddress(context: iD.Context, choices: AddressChoices) {
         return;
     }
     performAndSelect(context, {
-        actions: [addressAction(missing[0].osmTags, point.loc, node)],
+        actions: [addressAction(missing[0].osmTags, point.loc, node), ...buildingActions(choices)],
         moves: { units: [], rqaPoints: [] },
         annotation,
         node,
@@ -396,7 +454,8 @@ export function staysWithoutAddress(context: iD.Context, node: osmNode): boolean
  * accurate one.
  * @returns Them, with the node which keeps the addresses, undefined when it is a new one
  */
-export function groupEdit(context: iD.Context, { node: door, units, groupedMissing, grouped }: AddressChoices) {
+export function groupEdit(context: iD.Context, choices: AddressChoices) {
+    const { node: door, units, groupedMissing, grouped } = choices;
     const service = services.addressValidation;
     const { node, isFixed } = keptNode(context, unionBy(grouped, door ? [door] : [], ({ id }) => id));
     const others = grouped.filter(({ id }) => id !== node?.id);
@@ -407,7 +466,7 @@ export function groupEdit(context: iD.Context, { node: door, units, groupedMissi
     const housenumber = joinedNumbers([...grouped.map(({ tags }) => tags), ...groupedMissing.map(({ osmTags }) => osmTags)]);
 
     const accuracy = accuracyTags([...grouped.map(({ tags }) => approximationOf(tags)), ...units]);
-    const actions: Action[] = [];
+    const actions: Action[] = buildingActions({ ...choices, missing: groupedMissing });
     if (node) {
         const merged = others.reduce((sum, other) => (
             sum.mergeTags(isLeft(other) ? addressTags(other.tags) : omit(other.tags, [ACCURACY_TAG]))
@@ -451,8 +510,8 @@ export interface AddressAction {
 }
 
 /** Actions making these choices */
-export function addressActions({ isCreation, separate, group }: AddressChoices): AddressAction[] {
-    const create = t('address_validation.groups.create.title');
+export function addressActions({ isCreation, buildings, separate, group }: AddressChoices): AddressAction[] {
+    const create = t(`address_validation.groups.create.${buildings.length ? 'from_building' : 'title'}`);
     return [
         ...(isCreation ? [{ id: 'create' as const, name: create, description: create, perform: createAddress }] : []),
         ...(separate ? [{
