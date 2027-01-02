@@ -6,7 +6,7 @@ import { geoExtent, geoSphericalDistance } from '../../../modules/geo';
 import { modeBrowse } from '../../../modules/modes';
 import { renderDecisions } from '../../../modules/ui/address_decisions';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeAddress, fakeArea, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeAddress, fakeArea, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, metersFrom } from '../../fake_address_api';
 
 describe('ui/address_decisions', () => {
     const DEMOLISHED = 'Bâtiment probablement démoli';
@@ -130,14 +130,43 @@ describe('ui/address_decisions', () => {
         expect(all('option[value=confirm_osm_place]').map((node) => node.textContent)).toEqual([choice]);
     });
 
-    it('names the nodes with the same address when they are confirmed', async () => {
-        const other = metersFrom(FAKE_LOC, 30, 0);
-        await start({ units: [fakeUnit({ aligned: true, remarks: [{ kind: 'confirm_osm_place', text: null }] }), fakeUnit({ id: 'other', loc: other, aligned: true })] });
-        for (const loc of [FAKE_LOC, other]) map.addNode(loc, { 'addr:housenumber': '12', 'addr:street': 'Rue A' }, loc === other ? 'n2' : 'n1');
-        draw();
-        expect(saved()).toEqual(['Nodes with the same address confirmed: not duplicates']);
-        expect(all('option[value=confirm_osm_place]').map((node) => node.textContent))
-            .toEqual(['Confirm that the nodes with the same address are not duplicates']);
+    describe('address on the nodes of two units', () => {
+        const OTHER = metersFrom(FAKE_LOC, 30, 0);
+        const TAGS = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        const CONFIRMED = [{ kind: 'confirm_osm_place' as const, text: null }];
+        const WARNING = '12 Rue A is on several OSM nodes, each on the door of its own units: possible duplicate. Delete the extra node, or confirm that they are right.';
+        const warnings = () => all('.registry-to-process').map((node) => node.textContent);
+
+        /** Without the list of the sector, which is not loaded before Next address */
+        async function startWithOther(
+            unit: Partial<RegistryUnit> = {},
+            other: Partial<RegistryUnit> = {},
+            [tags, otherTags]: Record<string, string>[] = [{}, {}]
+        ) {
+            await start({ units: [fakeUnit({ aligned: true, ...unit }), fakeUnit({ id: 'other', loc: OTHER, aligned: true, ...other })] });
+            map.addNode(FAKE_LOC, { ...TAGS, ...tags }, 'n1');
+            map.addNode(OTHER, { ...TAGS, ...otherTags }, 'n2');
+            draw();
+        }
+
+        it.each<{ description: string; unit?: Partial<RegistryUnit>; other?: Partial<RegistryUnit>; tags?: Record<string, string>[]; expected: string[] }>([
+            { description: 'not confirmed', expected: [WARNING] },
+            { description: 'confirmed', unit: { remarks: CONFIRMED }, expected: [] },
+            { description: 'confirmed at the other node', other: { remarks: CONFIRMED }, expected: [] },
+            { description: 'postponed', unit: { postponed: { reason: null, revalidate: false } }, expected: [] },
+            { description: 'with the same unit number', tags: [{ 'addr:unit': '1' }, { 'addr:unit': '1' }], expected: [WARNING] },
+            { description: 'with other unit numbers', tags: [{ 'addr:unit': '1' }, { 'addr:unit': '2' }], expected: [] }
+        ])('warns of a possible duplicate until it is settled: $description', async ({ unit, other, tags, expected }) => {
+            await startWithOther(unit, other, tags);
+            expect(warnings()).toEqual(expected);
+        });
+
+        it('is named in the action and once it is confirmed', async () => {
+            await startWithOther({ remarks: CONFIRMED });
+            expect(saved()).toEqual(['Nodes with the same address confirmed: not duplicates']);
+            expect(all('option[value=confirm_osm_place]').map((node) => node.textContent))
+                .toEqual(['Confirm that the nodes with the same address are not duplicates']);
+        });
     });
 
     describe('approximate point', () => {
@@ -249,13 +278,27 @@ describe('ui/address_decisions', () => {
         );
         const left = () => all('.registry-to-process').map((node) => node.textContent);
         expect(left()).toEqual([]);
+        // The list is loaded by the panel, drawn again once it is received
         await map.service.sector.follow(FAKE_LOC);
-        await map.service.toProcess.load(map.service.sector.current()!);
+        await vi.waitFor(() => expect(left()).toEqual([t('address_validation.next_address_to_validate', { addresses: '12 Rue A' })]));
         draw();
-        expect(left()).toEqual([t('address_validation.next_address_to_validate', { addresses: '12 Rue A' })]);
+        expect(map.socket.requests.filter(({ event }) => event === 'propertyRegistry.addressesToProcess')).toHaveLength(1);
         map.addNode(FAKE_LOC, { 'addr:housenumber': '12', 'addr:street': 'Rue A', 'addr:postcode': 'H7X 1A1' });
         draw();
         expect(left()).toEqual([]);
+    });
+
+    it.each([
+        { aligned: false, expected: ['12 Rue A is not aligned yet: put its point on its door.'] },
+        { aligned: true, expected: [] }
+    ])('tells whether a unit of the sector is to align, without its list: aligned $aligned', async ({ aligned, expected }) => {
+        const unit = fakeUnit({ id: 'unit-1', aligned });
+        const content = { lots: [fakeLot()], units: [unit], rqaPoints: [fakeRqaPoint()] };
+        await start(content);
+        map.answer(content, fakeSector({ units: [['unit-1', ...FAKE_LOC]] }));
+        await map.service.sector.follow(FAKE_LOC);
+        draw();
+        expect(all('.registry-to-process').map((node) => node.textContent)).toEqual(expected);
     });
 
     it('postpones an RQA point alone, then lists it', async () => {

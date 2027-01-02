@@ -458,6 +458,7 @@
             "next_address_searching": "Recherche de la prochaine adresse à traiter dans {sector}…",
             "next_address_done": "Il ne reste rien à traiter dans {sector}.",
             "next_address_not_in_osm": "Absente d’OSM: {addresses}.",
+            "next_address_to_align": "{addresses} n’est pas encore alignée: mettre son point sur sa porte.",
             "next_address_to_complete": "{addresses} est dans OSM sans certains de ses attributs, comme la ville ou le code postal.",
             "next_address_to_remove": "{addresses} est une adresse reportée encore dans OSM: la retirer d’OSM dans son panneau.",
             "next_address_not_loaded": "Les données ne sont pas encore chargées ici: cette adresse est peut-être déjà réglée.",

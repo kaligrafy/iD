@@ -458,6 +458,7 @@
             "next_address_searching": "Looking for the next address to process in {sector}…",
             "next_address_done": "Nothing is left to process in {sector}.",
             "next_address_not_in_osm": "Missing in OSM: {addresses}.",
+            "next_address_to_align": "{addresses} is not aligned yet: put its point on its door.",
             "next_address_to_complete": "{addresses} is in OSM without some of its tags, e.g. its city or its postal code.",
             "next_address_to_remove": "{addresses} is postponed but still in OSM: remove it there in its panel.",
             "next_address_not_loaded": "The data here is not loaded yet: this address may already be settled.",

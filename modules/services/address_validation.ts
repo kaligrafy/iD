@@ -549,6 +549,7 @@ export function createAddressValidation(api: AddressApi): AddressValidation {
                 tellChange();
             });
             _warnings.onChange(tellChange);
+            _toProcess.onChange(tellChange);
             api.init();
         },
 

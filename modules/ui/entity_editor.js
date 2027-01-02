@@ -91,8 +91,10 @@ export function uiEntityEditor(context) {
             .merge(bodyEnter);
 
         if (!_sections) {
+            const addressSources = uiSectionsAddressSources(context);
             _sections = [
                 uiSectionSelectionList(context),
+                ...addressSources.first,
                 uiSectionFeatureType(context).on('choose', function(presets) {
                     dispatch.call('choose', this, presets);
                 }),
@@ -103,7 +105,7 @@ export function uiEntityEditor(context) {
                 uiSectionRawMemberEditor(context),
                 uiSectionRawMembershipEditor(context),
                 uiSectionLocationLinks(context),
-                ...uiSectionsAddressSources(context)
+                ...addressSources.others
             ];
         }
 

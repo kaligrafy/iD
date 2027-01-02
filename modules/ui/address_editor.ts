@@ -17,9 +17,9 @@ import { renderGoneAddresses, renderLot, renderRqaPoint, renderUnits, renderWarn
 import { uiSectionsAddressDetails } from './sections/address_details';
 
 /**
- * Panel of the property registry units at the same place (fork): the addresses to check, the destroyed and removed ones
- * of their lot, the form adding to OSM the address the RQA does not have, the buttons making the nodes of the ones it has,
- * the decisions on them, the number of their lot, then each unit, and what the RQA and the DGEQ know of their addresses.
+ * Panel of the property registry units at the same place (fork): the addresses to check, what is left to do and the decisions
+ * on them, the buttons making the nodes of the addresses the RQA has, the form adding to OSM the one it does not have, the
+ * destroyed and removed ones of their lot, the number of their lot, then each unit, and what the RQA and the DGEQ know of their addresses.
  * For an RQA point alone, the button creating its OSM address, and its address instead of the units.
  * @param context The iD application context
  * @returns The panel, to give the item to with `error`, named as in the panels of the QA services: already shown, it
@@ -54,14 +54,14 @@ export function uiAddressEditor(context: iD.Context) {
         const { loc, units, rqaPoint } = _item;
         renderHeader(_selection);
         const body = _selection.selectAll('.body').data([0]).join('div').attr('class', 'body address-editor');
-        // The edits of OSM first
+        // What is to do and the decisions first, not to miss them, then the edits of OSM
         const parts: ((part: any) => void)[] = [
+            (part) => { renderWarnings(context, part, warningsAbout(context, units)); },
+            (part) => { renderDecisions(context, part, decidedPlace(units, addresses().rqaPoints)); },
             (part) => { renderSelectedGroups(context, part); },
             (part) => { renderAddressGroups(context, part, () => (rqaPoint ? rqaPointChoices(context, rqaPoint) : addressChoices(context, [], units))); },
             (part) => { renderAddAddress(context, part, units); },
-            (part) => { renderWarnings(context, part, warningsAbout(context, units)); },
             (part) => { renderGoneAddresses(part, loc); },
-            (part) => { renderDecisions(context, part, decidedPlace(units, addresses().rqaPoints)); },
             (part) => { renderRqaPoint(context, part, rqaPoint); },
             (part) => { renderLot(part, loc); },
             (part) => { renderUnits(context, part, units); },

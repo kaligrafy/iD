@@ -7368,6 +7368,7 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     margin-bottom: 20px;
 }
 :is(.address-editor, .address-details) .registry-warning,
+:is(.address-editor, .address-details) .registry-to-process,
 :is(.address-editor, .address-details) .registry-destroyed,
 :is(.address-editor, .address-details) .registry-still-in-osm,
 :is(.address-editor, .address-details) .registry-add-address,
@@ -7384,7 +7385,7 @@ textarea:focus:dir(rtl)::-webkit-resizer {
     overflow-wrap: anywhere;
 }
 :is(.address-editor, .address-details) .registry-to-process {
-    margin-bottom: 5px;
+    margin-bottom: 10px;
     font-weight: bold;
 }
 :is(.address-editor, .address-details) .registry-decisions li {
