@@ -18,6 +18,7 @@ import {
     connectedAddressValidation,
     FAKE_LOC,
     fakeAddress,
+    fakeArea,
     fakeDestroyed,
     fakeRemoved,
     fakeLot,
@@ -266,6 +267,15 @@ describe('svg/address_validation', () => {
             expect(textsOf('registry-labels')[0].slice(0, 2)).toEqual(['12 Rue A · OSM', `${address} · PR RQA`]);
             expect(textsOf('osm-labels')).toEqual([['14 Rue A · OSM']]);
         });
+    });
+
+    it.each([
+        { on: 'units', content: { units: [fakeUnit({ remarks: [{ kind: 'confirm_osm_place' as const, text: null }] })] }, className: 'registry-labels' },
+        { on: 'RQA points alone', content: { rqaPoints: [fakeRqaPoint({ remarks: [{ kind: 'confirm_osm_place' as const, text: null }] })] }, className: 'rqa-labels' }
+    ])('writes the area whose address is accepted on $on', async ({ content, className }) => {
+        context.history().merge(fakeArea(FAKE_LOC, 40, { 'addr:housenumber': '12', 'addr:street': 'Rue A', leisure: 'park', name: 'Parc A' }));
+        await drawContent(content);
+        expect(textsOf(className)[0][1]).toBe('Address of the area: Parc A');
     });
 
     describe('the ring of aligned units without OSM address', () => {

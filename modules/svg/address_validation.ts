@@ -1,6 +1,7 @@
 import { polygonArea as d3_polygonArea, polygonCentroid as d3_polygonCentroid } from 'd3-polygon';
 import { groupBy, maxBy, minBy, partition, throttle } from 'es-toolkit';
 
+import { acceptedArea } from '../behavior/address_areas';
 import { addressSourcesAround, isAmong, MAX_DISTANCE_M, osmAddressSourcesAround, type SourcesOf } from '../behavior/address_sources';
 import { draggedLoc } from '../behavior/dragged_point';
 import { addressesToComplete } from '../behavior/incomplete_address';
@@ -11,7 +12,7 @@ import { warnedLoc, warningsLeft } from '../behavior/registry_warnings';
 import { elementsStillInOsm } from '../behavior/removed_address';
 import { t } from '../core/localizer';
 import { isSamePoint, roundedLoc } from '../core/registry_doors';
-import { shapeContains, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
+import { shapeContains, type DecidedPlace, type PlacedRqaPoint, type PlacedUnit } from '../core/registry_lots';
 import { isSetAside } from '../core/registry_postponed';
 import type { Lot, RegistryAddress } from '../core/registry_types';
 import { geoExtent, geoMetersToLon, geoVecLength, geoZoomToScale } from '../geo';
@@ -21,9 +22,11 @@ import { modeBrowse } from '../modes/browse';
 import type { osmNode } from '../osm';
 import { services } from '../services';
 import type { RegistryItem } from '../services/address_validation';
+import { utilDisplayLabel } from '../util/utilDisplayLabel';
 import {
     addressLabels,
     ALIGNED_POINT,
+    areaLabels,
     COUNT,
     DESTROYED,
     DOOR_LINK,
@@ -429,9 +432,15 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
     })), ({ sources }) => sources);
 
     /** Texts of units, after the address of OSM when it is another one */
+    /** Name of the OSM area whose address is accepted for a place */
+    function areaNameOf(place: DecidedPlace): string | undefined {
+        const area = acceptedArea(context, place);
+        return area && utilDisplayLabel(area, context.graph());
+    }
+
     function unitText(place: Place<PlacedUnit>, sourcesOf: SourcesOf, others: osmNode[], osmSourcesOf: OsmSourcesOf): TextBlock {
         const { loc, members } = place;
-        const lines = [...osmLines(others, osmSourcesOf), ...placeLabels(members, sourcesOf)];
+        const lines = [...osmLines(others, osmSourcesOf), ...placeLabels(members, sourcesOf, areaNameOf({ units: members, rqaPoints: [] }))];
         const positions = positionsAround(projection(loc), lines, outerRadiusOf(place));
         return { id: `unit-${loc}`, className: 'registry-labels', opacity: opacityOf(members), lines, positions };
     }
@@ -466,7 +475,9 @@ export function svgAddressValidation(projection: Projection, context: iD.Context
         const [x, y] = projection(loc);
         const written = units.flatMap(({ addresses }) => addresses).map(({ text }) => text);
         const others = members.map(({ address }) => address).filter(({ text }) => !written.includes(text));
-        const lines = addressLabels(others, sourcesOf);
+        // Written on the units when there are some
+        const area = units.length ? undefined : areaNameOf({ units: [], rqaPoints: members });
+        const lines = [...addressLabels(others, sourcesOf), ...areaLabels(area)];
         // Farther when the ring of a unit is there
         const tops = [y + RQA_POINT.radius, y + _rings.notInOsm.outerRadius + TEXT_MARGINS.near, y - RQA_POINT.radius - lines.length * LINE_HEIGHT];
         return {

@@ -187,9 +187,16 @@ function postponedLabels(units: PlacedUnit[]): Line[] {
     return uniqBy(lines, ({ text }) => text);
 }
 
-/** Texts of the units at the same place: only the addresses, and whether they are postponed, when there are several */
-export function placeLabels(units: PlacedUnit[], sourcesOf: SourcesOf): Line[] {
-    const lines = [...addressLabels(units.flatMap((unit) => unit.addresses), sourcesOf), ...postponedLabels(units)];
+/** Text of the OSM area whose address is accepted for a place, by its name */
+export function areaLabels(area: string | undefined): Line[] {
+    return area ? [{ text: t('address_validation.address_of_area', { area }), color: '#ffffff' }] : [];
+}
+
+/** Texts of the units at the same place: only the addresses, their area, and whether they are postponed, when there are several
+ * @param area See `areaLabels` */
+export function placeLabels(units: PlacedUnit[], sourcesOf: SourcesOf, area?: string): Line[] {
+    const addresses = units.flatMap((unit) => unit.addresses);
+    const lines = [...addressLabels(addresses, sourcesOf), ...areaLabels(area), ...postponedLabels(units)];
     return units.length === 1 ? [...lines, ...detailLabels(units[0])] : lines;
 }
 

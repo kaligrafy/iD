@@ -11,6 +11,7 @@ import { modeSelect } from '../modes/select';
 import { services } from '../services';
 import { utilDisplayLabel } from '../util/utilDisplayLabel';
 import { centerOn, goToItem, isAligning, savePoints, showMessage, whenSectorLoaded } from './address_points';
+import { acceptedArea } from './address_areas';
 import { addressSourcesAround, hasOneOf, MAX_DISTANCE_M, poisWith } from './address_sources';
 import { decidedPlace, isOsmPlaceConfirmed, savedRemarks } from './decisions';
 import { addressesToComplete } from './incomplete_address';
@@ -110,7 +111,8 @@ function areNodesInPlace(context: iD.Context, place: Place): boolean {
 /** Whether nothing is left to do for an address since the API made its list: with the decisions taken and the OSM data as
  * edited in iD. Undefined when it is not known, before its place or the OSM data there is loaded.
  * An address missing in OSM or to validate is settled once it is in OSM with its tags, even if the web interface still has it
- * to validate. One to correct is settled once it is only in OSM on the door of its place, or once its place is confirmed. */
+ * to validate. One to complete is settled too once it is accepted on an area, without node. One to correct is settled once it
+ * is only in OSM on the door of its place, or once its place is confirmed. */
 function isSettled(context: iD.Context, address: AddressToProcess): boolean | undefined {
     const { problem } = address;
     const place = placeOf(address);
@@ -129,7 +131,9 @@ function isSettled(context: iD.Context, address: AddressToProcess): boolean | un
     if (!isOsmKnown) return undefined;
     const nodes = doorsWithAddress(context, place);
     const isComplete = !addressesToComplete(nodes).length;
-    if (problem === 'to_complete') return nodes.length > 0 && isComplete;
+    if (problem === 'to_complete') {
+        return nodes.length ? isComplete : acceptedArea(context, decidedPlace(units, points)) !== undefined;
+    }
     if (problem === 'to_correct_in_osm') return isComplete && areNodesInPlace(context, place);
     return addresses.length > 0 && !missingInOsm(context, place).length && isComplete;
 }
