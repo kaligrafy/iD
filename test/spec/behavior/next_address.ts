@@ -6,7 +6,7 @@ import type { AddressToProcess, RegistryTile, Sector, Warning } from '../../../m
 import type { Vec2 } from '../../../modules/geo/vector';
 import { modeAddPoint, modeSelectError } from '../../../modules/modes';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeAddress, fakeArea, fakeLot, fakeRqaPoint, fakeSector, fakeUnit, fakeWarning, metersFrom } from '../../fake_address_api';
 
 /** Places from south to north, too far from each other for an OSM address of one to be the one of another */
 const [A, B, C, D] = [0, 200, 400, 600].map((north) => metersFrom(FAKE_LOC, 0, north));
@@ -430,6 +430,22 @@ describe('behavior/next_address', () => {
             }
         });
         if (osm) map.addNode(osmLoc, osm, 'n1');
+        goToNextAddress(map.context);
+        await vi.waitFor(() => expect(map.center()).toEqual(at(isPassed ? D : B)));
+    });
+
+    it.each([
+        { description: 'on a park, confirmed', remarks: [{ kind: 'confirm_osm_place' as const, text: null }], isPassed: true },
+        { description: 'on a park, not confirmed', remarks: [], isPassed: false },
+        { description: 'on a park elsewhere, confirmed', remarks: [{ kind: 'confirm_osm_place' as const, text: null }], loc: metersFrom(B, 80, 0), isPassed: false },
+        { description: 'on a park, confirmed, and on an incomplete node', remarks: [{ kind: 'confirm_osm_place' as const, text: null }], node: OSM_TAGS, isPassed: false }
+    ])('an address to complete $description is passed over: $isPassed', async ({ remarks, loc = B, node, isPassed }) => {
+        await start([toProcess({ problem: 'to_complete' })], {
+            sector: fakeSector({ units: [['d', ...D]] }),
+            content: { units: [fakeUnit({ id: 'b', loc: B, aligned: true, remarks }), fakeUnit({ id: 'd', loc: D })], rqaPoints: [fakeRqaPoint({ loc: B })] }
+        });
+        map.context.history().merge(fakeArea(loc, 40, { ...OSM_TAGS, leisure: 'park' }));
+        if (node) map.addNode(B, node, 'n1');
         goToNextAddress(map.context);
         await vi.waitFor(() => expect(map.center()).toEqual(at(isPassed ? D : B)));
     });

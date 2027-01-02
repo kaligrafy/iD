@@ -396,6 +396,7 @@
                     "report_mamh": "Report to the MAMH: property registry error",
                     "no_postal_code": "No postal code: do not ask for it",
                     "confirm_osm_place": "Confirm the position of the address node",
+                    "confirm_osm_area": "Accept the address of the area {area}, without node",
                     "ignore_nonexistent": "Ignore (does not exist)",
                     "ignore_gone": "Ignore (no longer exists)",
                     "ignore_no_place": "Ignore (no door nor precise place)",
@@ -409,6 +410,7 @@
                     "report_mamh": "Reported to the MAMH",
                     "no_postal_code": "No postal code",
                     "confirm_osm_place": "Position of the address node confirmed",
+                    "confirm_osm_area": "Address accepted on the area {area}",
                     "ignore": "Ignored"
                 },
                 "removed": "The address is removed from OSM: undo the last edit to put it back.",
@@ -442,6 +444,7 @@
             "remaining": "{count} to align",
             "to_check": "{count} to check",
             "to_check_title": "Go to the next address to check, highlighted in blue on the map",
+            "address_of_area": "Address of the area: {area}",
             "next_address": "Next address",
             "next_address_title": "Save the points and go to the next address to process in the sector, from south to north: not on its door, to check, missing in OSM or without some tags there, or to validate",
             "next_address_loading": "The addresses of {sector} missing in OSM or to validate are being loaded, which can take more than a minute the first time. Meanwhile, this button goes to the points to align and the addresses to check.",

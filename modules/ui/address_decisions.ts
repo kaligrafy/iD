@@ -1,3 +1,4 @@
+import { areaWithAddress } from '../behavior/address_areas';
 import { approximablePoint, setMaxError } from '../behavior/approximate_points';
 import { decisionChoices, IGNORE_REASONS, isIgnoreChoice, SAVED_TEXTS, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
@@ -11,6 +12,7 @@ import type { DoorDecision } from '../core/registry_types';
 import type { Vec2 } from '../geo/vector';
 import { services } from '../services';
 import { svgIcon } from '../svg/icon';
+import { utilDisplayLabel } from '../util/utilDisplayLabel';
 
 /** Decision of the list, with its text alone and as it is shown */
 interface ListedDecision {
@@ -62,8 +64,9 @@ function activeChoice(listed: ListedDecision[], choices: DecisionChoice[]): Fill
 /** Active action each form was last given */
 const _activeByForm = new WeakMap<HTMLFormElement, FilledChoice>();
 
-/** Decisions saved on a place: each text once */
-function listedDecisions(place: DecidedPlace): ListedDecision[] {
+/** Decisions saved on a place: each text once
+ * @param area Name of the OSM area having its address, without node (see `areaWithAddress`) */
+function listedDecisions(place: DecidedPlace, area: string | undefined): ListedDecision[] {
     const postponed = [...place.units, ...place.rqaPoints].flatMap(({ postponed: decision }) => decision ?? []).map((decision) => ({
         decision: 'postpone' as const,
         text: decision.reason ?? '',
@@ -79,7 +82,9 @@ function listedDecisions(place: DecidedPlace): ListedDecision[] {
             : t('address_validation.approximate.saved')
     }));
     const remarks = savedRemarks(place).map(({ kind, text }) => {
-        const saved = t(`address_validation.decisions.saved.${kind}`);
+        const saved = kind === 'confirm_osm_place' && area
+            ? t('address_validation.decisions.saved.confirm_osm_area', { area })
+            : t(`address_validation.decisions.saved.${kind}`);
         return { decision: kind, text: text ?? '', label: text ? `${saved}: ${text}` : saved };
     });
     return [...new Map([...approximate, ...postponed, ...remarks].map((listed) => [`${listed.decision} ${listed.label}`, listed])).values()];
@@ -97,7 +102,9 @@ function listedDecisions(place: DecidedPlace): ListedDecision[] {
  */
 export function renderDecisions(context: iD.Context, body: any, place: DecidedPlace) {
     const choices = decisionChoices(place);
-    const listed = listedDecisions(place);
+    const areaEntity = areaWithAddress(context, place);
+    const area = areaEntity && utilDisplayLabel(areaEntity, context.graph());
+    const listed = listedDecisions(place, area);
     const isShown = choices.length > 0 || listed.length > 0;
     const key = [...place.units, ...place.rqaPoints].map(({ id }) => id).join();
 
@@ -158,7 +165,9 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         .join('option')
         .order()
         .attr('value', (choice: string) => choice)
-        .text((choice: string) => t(`address_validation.decisions.${choice ? `choices.${choice}` : 'choose'}`));
+        .text((choice: string) => (choice === 'confirm_osm_place' && area
+            ? t('address_validation.decisions.choices.confirm_osm_area', { area })
+            : t(`address_validation.decisions.${choice ? `choices.${choice}` : 'choose'}`)));
 
     const formNode: HTMLFormElement | null = form.node();
     const distanceInput = formNode?.querySelector('input');

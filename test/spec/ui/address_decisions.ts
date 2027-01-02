@@ -6,7 +6,7 @@ import { geoExtent, geoSphericalDistance } from '../../../modules/geo';
 import { modeBrowse } from '../../../modules/modes';
 import { renderDecisions } from '../../../modules/ui/address_decisions';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeAddress, fakeArea, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
 describe('ui/address_decisions', () => {
     const DEMOLISHED = 'Bâtiment probablement démoli';
@@ -115,6 +115,19 @@ describe('ui/address_decisions', () => {
             event: 'propertyRegistry.decide',
             arg: { unitIds: ['unit-1'], rqaIds: ['rqa-1', 'rqa-2'], ...sent }
         }]));
+    });
+
+    it.each([
+        { description: 'only on an area', hasNode: false, choice: 'Accept the address of the area Parc A, without node', label: 'Address accepted on the area Parc A' },
+        { description: 'on a node too', hasNode: true, choice: 'Confirm the position of the address node', label: 'Position of the address node confirmed' }
+    ])('names what is confirmed for an address $description', async ({ hasNode, choice, label }) => {
+        await start({ units: [fakeUnit({ remarks: [{ kind: 'confirm_osm_place', text: null }] })] });
+        const tags = { 'addr:housenumber': '12', 'addr:street': 'Rue A' };
+        map.context.history().merge(fakeArea(FAKE_LOC, 40, { ...tags, leisure: 'park', name: 'Parc A' }));
+        if (hasNode) map.addNode(FAKE_LOC, tags, 'n1');
+        draw();
+        expect(saved()).toEqual([label]);
+        expect(all('option[value=confirm_osm_place]').map((node) => node.textContent)).toEqual([choice]);
     });
 
     describe('approximate point', () => {
