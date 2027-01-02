@@ -444,6 +444,7 @@
             "next_address": "Prochaine adresse",
             "next_address_title": "Enregistrer les points et aller à la prochaine adresse à traiter du secteur, du sud au nord: pas sur sa porte, à vérifier, absente d’OSM ou sans certains tags dans OSM, ou à valider",
             "next_address_loading": "Les adresses de {sector} absentes d’OSM ou à valider se chargent, ce qui peut prendre plus d’une minute la première fois. D’ici là, ce bouton va aux points à aligner et aux adresses à vérifier.",
+            "next_address_searching": "Recherche de la prochaine adresse à traiter dans {sector}…",
             "next_address_done": "Il ne reste rien à traiter dans {sector}.",
             "next_address_not_in_osm": "Absente d’OSM: {addresses}.",
             "next_address_to_complete": "{addresses} est dans OSM sans certains de ses attributs, comme la ville ou le code postal.",

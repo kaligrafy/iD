@@ -14,6 +14,8 @@ export interface RegistryToProcess {
     error(): Error | null;
     /** Whether the API is making the list of this sector */
     isLoading(sector: Sector): boolean;
+    /** Resolved once the list saved by the API is received, or known not to be, for the last sector loaded. Never rejects. */
+    whenSaved(): Promise<void>;
     /** Load the list of a sector, which replaces the one of another sector at once. Never rejects. */
     load(sector: Sector): Promise<void>;
 }
@@ -28,6 +30,7 @@ export function createRegistryToProcess(api: AddressApi): RegistryToProcess {
     let _list: AddressToProcess[] | null = null;
     let _error: Error | null = null;
     let _isLoading = false;
+    let _saved = Promise.resolve();
 
     /** Use the last list made by the API until the new one is received. Without it, or with an API which does not save it,
      * the new one is waited for. */
@@ -47,12 +50,14 @@ export function createRegistryToProcess(api: AddressApi): RegistryToProcess {
 
         isLoading: (sector) => sector === _sector && _isLoading,
 
+        whenSaved: () => _saved,
+
         async load(sector) {
             if (sector !== _sector) _list = null;
             _sector = sector;
             _error = null;
             _isLoading = true;
-            if (!_list) loadSaved(sector);
+            if (!_list) _saved = loadSaved(sector);
             const { municipalityCode, name } = sector;
             let timer: number | undefined;
             const timeout = new Promise<never>((_, reject) => {
