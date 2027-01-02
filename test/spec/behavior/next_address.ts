@@ -558,13 +558,16 @@ describe('behavior/next_address', () => {
         expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12A Rue A' }));
     });
 
-    it('selects an RQA address without unit, by any of its ids', async () => {
+    it.each([
+        { description: 'where the list has it', loc: B },
+        { description: 'moved on its door since', loc: metersFrom(B, 0, 20) }
+    ])('selects an RQA address without unit, by any of its ids: $description', async ({ loc }) => {
         await start([toProcess({ unitId: null, rqaId: 'rqa-2', problem: 'to_validate' })], {
             sector: fakeSector(),
-            content: { rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'], loc: B })] }
+            content: { rqaPoints: [fakeRqaPoint({ ids: ['rqa-1', 'rqa-2'], loc })] }
         });
         await vi.waitFor(() => expect(map.service.rqaLoc('rqa-1')).toBeDefined());
-        await expectNext(B, 'rqa-1');
+        await expectNext(loc, 'rqa-1');
         expect(map.message()).toBe(t('address_validation.next_address_to_validate', { addresses: '12 Rue A' }));
     });
 
