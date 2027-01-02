@@ -25,6 +25,12 @@ import { warnedLoc, warningsLeft } from './registry_warnings';
  * waiting for it (chosen by us) */
 const PRELOADED_COUNT = 5;
 
+/** While the next place is looked for, the data of this number of areas further is loaded at the same time, each at least at
+ * this distance from the others, in metres: about the width of a tile of OSM data in Quebec (chosen by us). Most places are
+ * settled when the OSM data of the API is old. */
+const SEARCHED_AREAS_COUNT = 5;
+const SEARCHED_AREA_M = 400;
+
 /** How long the data of the next place is waited for before going there without knowing whether it is settled, and how often
  * it is looked at, in milliseconds (chosen by us) */
 const MAX_WAIT_MS = 5000;
@@ -42,9 +48,14 @@ interface Candidate {
     address?: AddressToProcess;
 }
 
-/** What is not to go to again in a sector before all the rest: the places reached, by their location, and the addresses
- * found settled, not looked at again at each call. Another sector starts from nothing. */
-type Passed = Set<string | AddressToProcess>;
+/** What is not to go to again in a sector before all the rest: the places reached, by their location and the id of their
+ * unit or RQA address, and the addresses found settled (see `keyOf`), not looked at again at each call, nor when the list is
+ * received again. Another sector starts from nothing. */
+type Passed = Set<string>;
+
+/** Same address in two lists of the API */
+const keyOf = ({ unitId, rqaId, problem, lon, lat }: AddressToProcess) => [unitId, rqaId, problem, lon, lat].join();
+
 const _passedByContext = new WeakMap<iD.Context, { sector: Sector; passed: Passed }>();
 
 const fromSouth = ([lonA, latA]: Vec2, [lonB, latB]: Vec2) => latA - latB || lonA - lonB;
@@ -321,11 +332,23 @@ function firstLeft(context: iD.Context, candidates: Candidate[], passed: Passed,
     const found: Candidate[] = [];
     for (const candidate of candidates) {
         if (found.length === count) break;
-        const { loc, address } = candidate;
-        if (passed.has(loc.join()) || (address && passed.has(address))) continue;
+        const { id, loc, address } = candidate;
+        if (passed.has(loc.join()) || (address && (passed.has(id) || passed.has(keyOf(address))))) continue;
         if (found.length && !fromSouth(found.at(-1)!.loc, loc)) continue;
-        if (address && isSettled(context, address)) passed.add(address);
+        if (address && isSettled(context, address)) passed.add(keyOf(address));
         else found.push(candidate);
+    }
+    return found;
+}
+
+/** First areas having addresses not passed, where the OSM data is not loaded: one location in each */
+function areasToSearch(context: iD.Context, candidates: Candidate[], passed: Passed): Vec2[] {
+    const { isDataLoaded } = context.connection();
+    const found: Vec2[] = [];
+    for (const { loc, address } of candidates) {
+        if (found.length === SEARCHED_AREAS_COUNT) break;
+        if (!address || passed.has(keyOf(address)) || isDataLoaded(loc)) continue;
+        if (found.every((other) => geoSphericalDistance(other, loc) >= SEARCHED_AREA_M)) found.push(loc);
     }
     return found;
 }
@@ -391,12 +414,13 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
         places = firstLeft(context, candidates, passed, 1 + PRELOADED_COUNT);
     }
     const [next, ...upcoming] = places;
-    for (const place of [next, ...upcoming]) {
-        if (!place) break;
-        service.loadTilesAround(place.loc);
-        context.loadTileAtLoc(place.loc);
+    const isSearching = next?.address !== undefined && isSettled(context, next.address) === undefined;
+    const areas = isSearching ? areasToSearch(context, candidates, passed) : [];
+    for (const loc of [...[next, ...upcoming].flatMap((place) => (place ? [place.loc] : [])), ...areas]) {
+        service.loadTilesAround(loc);
+        context.loadTileAtLoc(loc);
     }
-    if (next?.address && next.address !== waited && isSettled(context, next.address) === undefined) {
+    if (next?.address && next.address !== waited && isSearching) {
         const { address } = next;
         const mode = context.mode();
         showMessage(context, t('address_validation.next_address_searching', { sector: sector.name }), MAX_WAIT_MS);
@@ -408,6 +432,7 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
     if (next) {
         passed.add(next.loc.join());
         const { address } = next;
+        if (address) passed.add(next.id);
         // By its first id, the one it is selected with
         const id = (address && !address.unitId && rqaPointOf(address)?.id) || next.id;
         const itsLoc = address && (service.unitLoc(id) ?? service.rqaLoc(id));

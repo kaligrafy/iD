@@ -107,6 +107,26 @@ describe('behavior/next_address', () => {
         expect(map.message()).toBe(t('address_validation.next_address_to_complete', { addresses: '12 Rue A' }));
     });
 
+    it('does not look again at a settled address when the list is received again', async () => {
+        const list = () => [toProcess(), toProcess({ unitId: 'c', loc: C }), toProcess({ unitId: 'd', loc: D })];
+        await start(list(), { sector: fakeSector({ units: [] }) });
+        map.addNode(B, COMPLETE_TAGS, 'n1');
+        await expectNext(C, 'c');
+        answerList(() => ({ status: 'ok', result: list() }));
+        await map.service.toProcess.load(map.service.sector.current()!);
+        map.context.perform(actionDeleteNode('n1'), 'Delete');
+        await expectNext(D, 'd');
+        expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' }));
+    });
+
+    it('goes once to a unit listed twice, also where its RQA address is', async () => {
+        const rqa = toProcess({ rqaId: 'rqa-1', loc: metersFrom(B, 0, 5) });
+        await start([toProcess(), rqa, toProcess({ unitId: 'd', loc: D })], { sector: fakeSector({ units: [] }) });
+        await expectNext(B, 'b');
+        await expectNext(D, 'd');
+        expect(map.message()).toBe(t('address_validation.next_address_not_in_osm', { addresses: '12 Rue A' }));
+    });
+
     it('goes once to a place with several units', async () => {
         await start([], { sector: fakeSector({ units: [['a', ...A], ['a2', ...A], ['d', ...D]] }) });
         await expectNext(A, 'a');
@@ -519,6 +539,16 @@ describe('behavior/next_address', () => {
             map.addNode(B, COMPLETE_TAGS, 'n1');
             map.isDataLoaded.mockReturnValue(true);
             await vi.waitFor(() => expect(map.center()).toEqual(at(D)));
+        });
+
+        it('asks at the same time for the data further, beyond the next addresses', async () => {
+            const near = [1, 2, 3, 4, 5, 6].map((north) => toProcess({ loc: metersFrom(B, 0, north) }));
+            const further = metersFrom(B, 0, 450);
+            answerList(() => ({ status: 'ok', result: [toProcess(), ...near, toProcess({ unitId: 'd', loc: further })] }));
+            await map.service.toProcess.load(map.service.sector.current()!);
+            const load = vi.spyOn(map.context, 'loadTileAtLoc');
+            goToNextAddress(map.context);
+            await vi.waitFor(() => expect(load).toHaveBeenCalledWith(further));
         });
 
         it('waits for it, then goes to the address which is not there', async () => {
