@@ -1,3 +1,4 @@
+import { select as d3_select } from 'd3-selection';
 import { uniq } from 'es-toolkit';
 
 import { addressChoices, rqaPointChoices } from '../behavior/address_groups';
@@ -53,16 +54,24 @@ export function uiAddressEditor(context: iD.Context) {
         const { loc, units, rqaPoint } = _item;
         renderHeader(_selection);
         const body = _selection.selectAll('.body').data([0]).join('div').attr('class', 'body address-editor');
-        renderSelectedGroups(context, body);
-        renderWarnings(context, body, warningsAbout(context, units));
-        renderGoneAddresses(body, loc);
-        renderAddAddress(context, body, units);
-        renderAddressGroups(context, body, () => (rqaPoint ? rqaPointChoices(context, rqaPoint) : addressChoices(context, [], units)));
-        renderDecisions(context, body, decidedPlace(units, addresses().rqaPoints));
-        renderRqaPoint(context, body, rqaPoint);
-        renderLot(body, loc);
-        renderUnits(context, body, units);
-        for (const section of _details.sections) body.call(section.render);
+        // The edits of OSM first
+        const parts: ((part: any) => void)[] = [
+            (part) => { renderSelectedGroups(context, part); },
+            (part) => { renderAddressGroups(context, part, () => (rqaPoint ? rqaPointChoices(context, rqaPoint) : addressChoices(context, [], units))); },
+            (part) => { renderAddAddress(context, part, units); },
+            (part) => { renderWarnings(context, part, warningsAbout(context, units)); },
+            (part) => { renderGoneAddresses(part, loc); },
+            (part) => { renderDecisions(context, part, decidedPlace(units, addresses().rqaPoints)); },
+            (part) => { renderRqaPoint(context, part, rqaPoint); },
+            (part) => { renderLot(part, loc); },
+            (part) => { renderUnits(context, part, units); },
+            ..._details.sections.map((section) => (part: any) => { part.call(section.render); })
+        ];
+        // Each one in its own element: what is only known once more data is loaded is then drawn in its place, not at the end
+        body.selectAll('.address-editor-part').data(parts)
+            .join('div')
+            .attr('class', 'address-editor-part')
+            .each(function(this: HTMLElement, renderPart: (part: any) => void) { renderPart(d3_select(this)); });
     }
 
     function addressEditor(selection: any) {
