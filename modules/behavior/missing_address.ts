@@ -25,10 +25,16 @@ function hasOsmAddress(context: iD.Context, lot: Lot, known: RegistryAddress[] =
     });
 }
 
+/** Whether OSM has a civic number of an address, e.g. one end of a range */
+export const hasCivicInOsm = (address: RegistryAddress, sourcesOf: SourcesOf): boolean => (
+    address.civics.some((civic) => sourcesOf({ ...address, civics: [civic] }).includes('OSM'))
+);
+
 /**
- * Whether none of the addresses of units at the same place is in OSM. When their street is not a combined one, any address
- * in their lot is taken as theirs. False when it is not known: without civic number, or before the OSM data is loaded; and
- * when they are postponed or ignored.
+ * Whether none of the addresses of units at the same place is in OSM. A range with only some of its numbers there is in OSM
+ * when the other ones that the RQA has are there too: an end of a range can be missing in the RQA. When their street is not
+ * a combined one, any address in their lot is taken as theirs. False when it is not known: without civic number, or before
+ * the OSM data is loaded; and when they are postponed or ignored.
  * @param context The iD application context
  * @param units Units at the same place
  * @param sourcesOf Sources of the addresses around
@@ -39,6 +45,9 @@ export function areMissingInOsm(context: iD.Context, units: PlacedUnit[], source
         .flatMap((unit) => unit.addresses).filter(({ civics }) => civics.length);
     if (!addresses.length || !context.connection().isDataLoaded(loc)) return false;
     if (addresses.some((address) => sourcesOf(address).includes('OSM'))) return false;
+    if (addresses.some((address) => hasCivicInOsm(address, sourcesOf))) {
+        return rqaAddressesOf(units, sourcesOf).some(({ isInOsm }) => !isInOsm);
+    }
     if (addresses.every(({ street }) => street)) return true;
     const lot = services.addressValidation.propertyAt(loc);
     return lot !== undefined && !hasOsmAddress(context, lot);

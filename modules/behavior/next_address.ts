@@ -3,7 +3,7 @@ import { delay, partition, uniq } from 'es-toolkit';
 import { t } from '../core/localizer';
 import { shapeContains, type DecidedPlace, type PlacedRqaPoint } from '../core/registry_lots';
 import { isSetAside } from '../core/registry_postponed';
-import type { AddressToProcess, RegistryAddress, Sector } from '../core/registry_types';
+import type { AddressToProcess, Sector } from '../core/registry_types';
 import { geoExtent, geoSphericalDistance } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import { modeBrowse } from '../modes/browse';
@@ -16,7 +16,7 @@ import { acceptedArea } from './address_areas';
 import { addressSourcesAround, hasOneOf, MAX_DISTANCE_M, poisWith } from './address_sources';
 import { decidedPlace, isOsmPlaceConfirmed, savedRemarks } from './decisions';
 import { addressesToComplete } from './incomplete_address';
-import { rqaAddressesOf } from './missing_address';
+import { hasCivicInOsm, rqaAddressesOf } from './missing_address';
 import { doorAt, doorsIn, placeDoor, placesOfDoor } from './registry_links';
 import { elementsStillInOsm } from './removed_address';
 import { warnedLoc, warningsLeft } from './registry_warnings';
@@ -94,11 +94,8 @@ function missingInOsm(context: iD.Context, { units, addresses, loc }: Place): st
     const sourcesOf = addressSourcesAround(context, new geoExtent(loc));
     const withNumber = addresses.filter(({ civics }) => civics.length);
     if (!withNumber.length) return addresses.map(({ text }) => text);
-    const isInOsm = (address: RegistryAddress) => (
-        address.civics.some((civic) => sourcesOf({ ...address, civics: [civic] }).includes('OSM'))
-    );
     const ofRqa = units.length ? rqaAddressesOf(units, sourcesOf).filter((address) => !address.isInOsm) : [];
-    return uniq([...withNumber.filter((address) => !isInOsm(address)), ...ofRqa].map(({ text }) => text));
+    return uniq([...withNumber.filter((address) => !hasCivicInOsm(address, sourcesOf)), ...ofRqa].map(({ text }) => text));
 }
 
 /** Doors around a place with one of its addresses */
