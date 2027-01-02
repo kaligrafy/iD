@@ -3,12 +3,12 @@ import { groupSelectedAddresses, selectedGroups } from '../behavior/selected_add
 import { t } from '../core/localizer';
 
 /** What the buttons are about: the addresses missing in OSM, the ones not found around, the units and the nodes to group */
-function textOf({ missing, elsewhere, separate, unitDoorCount, group, grouped }: AddressChoices): string {
+function textOf({ missing, areOnArea, elsewhere, separate, unitDoorCount, group, grouped }: AddressChoices): string {
     const addresses = missing.map(({ text }) => text).join(', ');
     const housenumbers = grouped.map(({ tags }) => tags['addr:housenumber'])
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     return [
-        ...(addresses ? [t('address_validation.groups.missing', { addresses })] : []),
+        ...(addresses ? [t(`address_validation.groups.${areOnArea ? 'on_area' : 'missing'}`, { addresses })] : []),
         ...(elsewhere.length ? [t('address_validation.groups.elsewhere', { addresses: elsewhere.map(({ text }) => text).join(', ') })] : []),
         ...(separate === 'units' ? [t('address_validation.groups.units', { count: unitDoorCount })] : []),
         ...(group && housenumbers.length > 1 ? [t('address_validation.groups.nodes', { addresses: housenumbers.join(', ') })] : [])

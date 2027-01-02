@@ -56,6 +56,8 @@ export interface AddressChoices {
     elsewhere: { text: string; osmTags: Tags }[];
     /** RQA points of the missing addresses which are not the ones of the units, e.g. on another street: each follows its node */
     alone: PlacedRqaPoint[];
+    /** Whether OSM has the missing addresses, only on an area around, e.g. a park: this entrance does not have them */
+    areOnArea?: boolean;
     /** Whether a single address is missing, without any on the node */
     isCreation: boolean;
     /** What can be put on distinct nodes */
@@ -127,11 +129,11 @@ const areOnDoor = (units: PlacedUnit[]) => (
 );
 
 /** Addresses of units which are in the RQA and not in OSM, with all their tags. None before the units are on their door,
- * nor when they are postponed, ignored or separated from OSM. Without door, an address which is only on a point of interest,
- * e.g. a shop, is missing too. */
-function missingAddresses(context: iD.Context, units: PlacedUnit[], hasDoor: boolean): AddressChoices['missing'] {
+ * nor when they are postponed, ignored or separated from OSM.
+ * @param options Where OSM can have them, see `addressSourcesAround` */
+function missingAddresses(context: iD.Context, units: PlacedUnit[], options: { withPois?: boolean; withAreas?: boolean }): AddressChoices['missing'] {
     if (!areOnDoor(units)) return [];
-    return rqaAddressesOf(units, addressSourcesAround(context, new geoExtent(units[0].loc), { withPois: hasDoor }))
+    return rqaAddressesOf(units, addressSourcesAround(context, new geoExtent(units[0].loc), options))
         .filter((address): address is RqaAddress & { osmTags: Tags } => !address.isInOsm && Boolean(address.osmTags));
 }
 
@@ -188,8 +190,12 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
     const ownUnits = node ? placesOfDoor(context, node).flatMap(({ units }) => units) : placeUnits;
     // An address of the lot which is not the one of its units, e.g. a suffix
     const lotUnits = ownUnits.length ? ownUnits : service.lotPlace(place.loc)?.units ?? [];
-    const missingOfUnits = missingAddresses(context, lotUnits, Boolean(node));
     const own = node ? numbersOf(node.tags) : [];
+    // Without door, an address which is only on a point of interest, e.g. a shop, is missing too
+    const notInOsm = missingAddresses(context, lotUnits, { withPois: Boolean(node) });
+    // The entrance where the units are can have the address that an area around has, e.g. a park
+    const areOnArea = !notInOsm.length && node !== undefined && !own.length && ownUnits.length > 0;
+    const missingOfUnits = areOnArea ? missingAddresses(context, ownUnits, { withAreas: false }) : notInOsm;
     // The ones of units elsewhere are made first
     const alone = node && own.length && (ownUnits.length || !missingOfUnits.length)
         ? missingAlone(context, node).filter(({ address }) => missingOfUnits.every(({ text }) => text !== address.text))
@@ -220,6 +226,7 @@ export function addressChoices(context: iD.Context, selected: osmNode[], placeUn
         missing,
         elsewhere,
         alone,
+        areOnArea,
         isCreation: isAlone && missing.length === 1,
         separate: alone.length || elsewhere.length ? 'addresses' : hasUnitDoors || !isAlone ? kindOf(numbers) : undefined,
         unitDoorCount,

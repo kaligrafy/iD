@@ -351,6 +351,7 @@
                 },
                 "elsewhere": "{addresses}: neither in OSM nor in the RQA within 150 m. Its node is created here, to move anywhere afterwards.",
                 "missing": "In the RQA, not in OSM: {addresses}. Nothing is sent before the changeset.",
+                "on_area": "In OSM only on an area, not on this entrance: {addresses}.",
                 "units": "The units are not written in OSM: separated, they are {count} nodes with the same address.",
                 "nodes": "OSM nodes to group: {addresses}.",
                 "other_postcode": "Different postal code on at least one of the address points of the group.",
