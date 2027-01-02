@@ -1,6 +1,6 @@
 import { areaWithAddress } from '../behavior/address_areas';
 import { approximablePoint, setMaxError } from '../behavior/approximate_points';
-import { decisionChoices, IGNORE_REASONS, isIgnoreChoice, SAVED_TEXTS, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
+import { decisionChoices, ignorableAddresses, IGNORE_REASONS, ignoredAmongOthers, isIgnoreChoice, SAVED_TEXTS, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
 import { hasPossibleDuplicate, leftToDo, loadLeftToDo, nothingToDoText } from '../behavior/next_address';
 import { placeDoor } from '../behavior/registry_links';
@@ -23,6 +23,8 @@ interface ListedDecision {
     label: string;
     /** Whether it no longer applies: the address is to validate again */
     isToValidate?: boolean;
+    /** The only address ignored, when its units have others: the action is then not the one of the whole place */
+    address?: string;
 }
 
 /** Text given at first by a choice, in French, to complete or change */
@@ -30,6 +32,9 @@ function defaultText(choice: string): string {
     const reason = IGNORE_REASONS.find((other) => other === choice);
     return reason ? SAVED_TEXTS[reason] : '';
 }
+
+/** Value of the menu of the addresses to ignore for all of them */
+const ALL_ADDRESSES = 'all';
 
 /** Choice of the menu and its text */
 interface FilledChoice {
@@ -58,7 +63,7 @@ function choiceOf({ decision, text }: ListedDecision, choices: DecisionChoice[])
 /** Active action of a place, among its choices: none when nothing is saved, or when it is to validate again */
 function activeChoice(listed: ListedDecision[], choices: DecisionChoice[]): FilledChoice {
     return BY_IMPORTANCE
-        .flatMap((decision) => listed.filter((saved) => saved.decision === decision && !saved.isToValidate))
+        .flatMap((decision) => listed.filter((saved) => saved.decision === decision && !saved.isToValidate && !saved.address))
         .map((saved) => choiceOf(saved, choices))
         .find(({ choice }) => choice && choices.includes(choice)) ?? { choice: '', text: '' };
 }
@@ -96,7 +101,13 @@ function listedDecisions(place: DecidedPlace, confirmed: ReturnType<typeof confi
             : t(`address_validation.decisions.saved.${kind}`);
         return { decision: kind, text: text ?? '', label: text ? `${saved}: ${text}` : saved };
     });
-    return [...new Map([...approximate, ...postponed, ...remarks].map((listed) => [`${listed.decision} ${listed.label}`, listed])).values()];
+    const ignored = ignoredAmongOthers(place).map(({ text: address, reason }) => ({
+        decision: 'ignore' as const,
+        text: reason ?? '',
+        address,
+        label: `${t('address_validation.decisions.saved.ignore')}: ${reason ? `${address} (${reason})` : address}`
+    }));
+    return [...new Map([...approximate, ...postponed, ...remarks, ...ignored].map((listed) => [`${listed.decision} ${listed.label}`, listed])).values()];
 }
 
 /**
@@ -125,6 +136,10 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
             section.append('ul');
             const form = section.append('form');
             form.append('select').attr('required', '').attr('aria-label', t('address_validation.decisions.choose'));
+            form.append('select')
+                .attr('class', 'registry-ignored-address')
+                .attr('required', '')
+                .attr('aria-label', t('address_validation.decisions.choose_address'));
             form.append('textarea').attr('rows', 2).attr('placeholder', t('address_validation.decisions.text'));
             const label = form.append('label').attr('class', 'registry-max-error');
             label.append('span').text(t('address_validation.approximate.distance'));
@@ -145,9 +160,9 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         })
         .order();
     items.select('span').text(({ label }: ListedDecision) => label);
-    items.select('button').on('click', (_: Event, { decision }: ListedDecision) => {
+    items.select('button').on('click', (_: Event, { decision, address }: ListedDecision) => {
         if (decision === 'approximate') setMaxError(context, place, null);
-        else undoDecision(context, place, decision);
+        else undoDecision(context, place, decision, address);
     });
 
     sections.selectAll('.registry-to-process')
@@ -186,6 +201,18 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
             ? t(`address_validation.decisions.choices.${confirmed.key}`, { area: confirmed.area })
             : t(`address_validation.decisions.${choice ? `choices.${choice}` : 'choose'}`)));
 
+    const toIgnore = ignorableAddresses(place);
+    form.select('.registry-ignored-address').selectAll('option')
+        .data(toIgnore.length ? ['', ...toIgnore, ALL_ADDRESSES] : [], (address: string) => address)
+        .join('option')
+        .order()
+        .attr('value', (address: string) => address)
+        .text((address: string) => (
+            !address ? t('address_validation.decisions.choose_address')
+            : address === ALL_ADDRESSES ? t('address_validation.decisions.all_addresses')
+            : address
+        ));
+
     const formNode: HTMLFormElement | null = form.node();
     const distanceInput = formNode?.querySelector('input');
     const isApproximate = () => formNode?.querySelector('select')!.value === 'approximate';
@@ -194,6 +221,9 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
     function showFields() {
         if (!formNode || !distanceInput) return;
         const isDistance = isApproximate();
+        const addressSelect = formNode.querySelector<HTMLSelectElement>('.registry-ignored-address')!;
+        addressSelect.disabled = !toIgnore.length || !isIgnoreChoice(formNode.querySelector('select')!.value);
+        addressSelect.classList.toggle('hide', addressSelect.disabled);
         formNode.querySelector('textarea')!.classList.toggle('hide', isDistance);
         distanceInput.disabled = !isDistance;
         distanceInput.parentElement!.classList.toggle('hide', !isDistance);
@@ -289,7 +319,9 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         }
         button.disabled = true;
         const choice = filled!.querySelector('select')!.value as Exclude<DecisionChoice, 'approximate'>;
-        const isSaved = await takeDecision(context, place, choice, filled!.querySelector('textarea')!.value.trim());
+        const { disabled, value } = filled!.querySelector<HTMLSelectElement>('.registry-ignored-address')!;
+        const address = disabled || value === ALL_ADDRESSES ? undefined : value;
+        const isSaved = await takeDecision(context, place, choice, filled!.querySelector('textarea')!.value.trim(), address);
         button.disabled = false;
         if (isSaved) clear();
     }

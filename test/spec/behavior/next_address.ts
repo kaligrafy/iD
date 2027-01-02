@@ -293,6 +293,35 @@ describe('behavior/next_address', () => {
             isPassed: true
         },
         {
+            description: 'one of its two addresses missing in OSM',
+            content: {
+                units: [
+                    fakeUnit({
+                        id: 'b', loc: B, aligned: true, civic: null,
+                        addresses: [fakeAddress('12 Rue A'), fakeAddress('20 Rue B', { street: 'Rue B' })]
+                    }),
+                    fakeUnit({ id: 'd', loc: D })
+                ]
+            },
+            osm: COMPLETE_TAGS,
+            isPassed: false
+        },
+        {
+            description: 'one of its two addresses missing in OSM and ignored',
+            content: {
+                units: [
+                    fakeUnit({
+                        id: 'b', loc: B, aligned: true, civic: null,
+                        addresses: [fakeAddress('12 Rue A'), fakeAddress('20 Rue B', { street: 'Rue B' })],
+                        ignoredAddresses: [{ text: '20 Rue B', reason: null }]
+                    }),
+                    fakeUnit({ id: 'd', loc: D })
+                ]
+            },
+            osm: COMPLETE_TAGS,
+            isPassed: true
+        },
+        {
             description: 'whose RQA suffix is missing in OSM',
             osm: OSM_TAGS,
             content: {

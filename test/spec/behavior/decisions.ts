@@ -64,6 +64,20 @@ describe('behavior/decisions', () => {
         expect(units()[0].postponed).toEqual(POSTPONED);
     });
 
+    it('ignore: removes from OSM only the ignored address of a unit with several ones', async () => {
+        const address = '20 Rue B';
+        await start([{ addresses: [fakeAddress('12 Rue A'), fakeAddress(address)], ignoredAddresses: [] }]);
+        map.socket.answer = () => ({
+            status: 'ok',
+            result: { units: { 'unit-1': { postponed: null, remarks: [], ignoredAddresses: [{ text: address, reason: null }] } }, rqa: {} }
+        });
+        const kept = map.addNode(DOOR, TAGS);
+        const missing = map.addNode(metersFrom(FAKE_LOC, 0, 5), { 'addr:housenumber': '20', 'addr:street': 'Rue B' });
+        expect(await takeDecision(map.context, place(), 'ignore_nonexistent', '', address)).toBe(true);
+        expect(map.context.hasEntity(kept.id)?.tags).toEqual(TAGS);
+        expect(map.context.hasEntity(missing.id)).toBeUndefined();
+    });
+
     it('undo: no longer postpones the address', async () => {
         await start([{ postponed: POSTPONED }]);
         expect(await undoDecision(map.context, place(), 'postpone')).toBe(true);

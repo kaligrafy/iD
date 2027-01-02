@@ -391,6 +391,8 @@
             "decisions": {
                 "title": "Actions and notes",
                 "choose": "Choose an action…",
+                "choose_address": "Address to ignore…",
+                "all_addresses": "All the addresses",
                 "choices": {
                     "note": "Note",
                     "approximate": "Approximate point",
