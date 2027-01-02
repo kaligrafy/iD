@@ -151,6 +151,23 @@ describe('behavior/next_address', () => {
         await expectNext(C, 'c');
     });
 
+    it('goes on by itself with the list saved by the API when nothing else is left', async () => {
+        await start(null, { sector: fakeSector() });
+        const saved = Promise.withResolvers();
+        const { answer: others } = map.socket;
+        map.socket.answer = (event, arg) => {
+            if (event === EVENT) return new Promise(() => {});
+            return event === SAVED_EVENT ? saved.promise : others(event, arg);
+        };
+        goToNextAddress(map.context);
+        await vi.waitFor(() => expect(map.message()).toBe(t('address_validation.next_address_loading', { sector: 'Secteur A' })));
+        // Asked again meanwhile: the list is still waited for
+        goToNextAddress(map.context);
+        saved.resolve({ status: 'ok', result: [toProcess()] });
+        await vi.waitFor(() => expect(map.context.selectedErrorID()).toBe('b'));
+        expect(map.center()).toEqual(at(B));
+    });
+
     it('keeps the new list when the saved one is received after it', async () => {
         await start(null);
         const saved = Promise.withResolvers();
@@ -444,6 +461,7 @@ describe('behavior/next_address', () => {
             const center = map.center();
             await startWaiting();
             expect(map.center()).toEqual(center);
+            expect(map.message()).toBe(t('address_validation.next_address_searching', { sector: 'Secteur A' }));
             map.addNode(B, COMPLETE_TAGS, 'n1');
             map.isDataLoaded.mockReturnValue(true);
             await vi.waitFor(() => expect(map.center()).toEqual(at(D)));

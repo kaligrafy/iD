@@ -254,7 +254,8 @@ function goOnOnceKnown(context: iD.Context, address: AddressToProcess, id: strin
 
 /**
  * Go to the next place of the sector of the map. When the data to know whether it is settled is not loaded, wait for it
- * first, unless the mode of iD changes or another place is asked for meanwhile.
+ * first, unless the mode of iD changes or another place is asked for meanwhile. So is the list saved by the API when there is
+ * nowhere to go without it.
  * @param waited Address already waited for, not to wait again
  */
 function goToNext(context: iD.Context, waited?: AddressToProcess) {
@@ -288,6 +289,7 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
     if (next?.address && next.address !== waited && isSettled(context, next.address) === undefined) {
         const { address } = next;
         const mode = context.mode();
+        showMessage(context, t('address_validation.next_address_searching', { sector: sector.name }), MAX_WAIT_MS);
         whenSectorLoaded(context, whenKnown(context, address, { maxWait: MAX_WAIT_MS }), () => {
             if (context.mode() === mode && isAligning(context)) goToNext(context, address);
         });
@@ -306,13 +308,21 @@ function goToNext(context: iD.Context, waited?: AddressToProcess) {
     if (isToLoad && error) showMessage(context, t('address_validation.load_failed', { error: error.message }));
     else if (isToLoad || !next) tellNone(context, sector, !toProcess.isLoading(sector));
     else if (next.address) showMessage(context, reasonOf(context, next.address));
+
+    if (!next && !toProcess.list(sector)) {
+        const mode = context.mode();
+        whenSectorLoaded(context, toProcess.whenSaved(), () => {
+            if (toProcess.list(sector) && context.mode() === mode && isAligning(context)) goToNext(context);
+        });
+    }
 }
 
 /**
  * Save the pending points and, without waiting for it, go to the next address to process of the sector of the map, the
  * southernmost one not reached yet, and select it (fork): a unit to align, a warning, an address missing in OSM and not
  * reported, one without some tags in OSM, a postponed one still in OSM, one to correct there, or one to validate. The last
- * five are loaded by the first call in a sector, which does not wait for them. A message tells what is to do for them.
+ * five are loaded by the first call in a sector, which only waits for the ones saved by the API, when nothing else is left.
+ * A message tells what is to do for them.
  * @returns false when the gestures on the units do not apply
  */
 export function goToNextAddress(context: iD.Context): boolean {
