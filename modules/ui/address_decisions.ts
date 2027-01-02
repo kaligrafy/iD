@@ -2,7 +2,7 @@ import { areaWithAddress } from '../behavior/address_areas';
 import { approximablePoint, setMaxError } from '../behavior/approximate_points';
 import { decisionChoices, IGNORE_REASONS, isIgnoreChoice, SAVED_TEXTS, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
-import { hasPossibleDuplicate, leftToDo } from '../behavior/next_address';
+import { hasPossibleDuplicate, leftToDo, loadLeftToDo } from '../behavior/next_address';
 import { elementsStillInOsm, postponedPart, removeFromOsm } from '../behavior/removed_address';
 import { t } from '../core/localizer';
 import { errorBetween, farthestCorner, locAtDistance, MAX_ERROR_M } from '../core/registry_approximation';
@@ -108,10 +108,12 @@ function listedDecisions(place: DecidedPlace, confirmed: ReturnType<typeof confi
  * @param place What the decisions are on
  */
 export function renderDecisions(context: iD.Context, body: any, place: DecidedPlace) {
+    loadLeftToDo();
+    const reasons = leftToDo(context, place);
     const choices = decisionChoices(place);
     const confirmed = confirmedOf(context, place);
     const listed = listedDecisions(place, confirmed);
-    const isShown = choices.length > 0 || listed.length > 0;
+    const isShown = choices.length > 0 || listed.length > 0 || reasons.length > 0;
     const key = [...place.units, ...place.rqaPoints].map(({ id }) => id).join();
 
     const sections = body.selectAll('.registry-decisions')
@@ -147,7 +149,7 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
     });
 
     sections.selectAll('.registry-to-process')
-        .data(leftToDo(context, place))
+        .data(reasons)
         .join((enter: any) => enter.insert('p', 'ul').attr('class', 'registry-to-process'))
         .text((reason: string) => reason);
 

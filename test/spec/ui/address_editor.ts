@@ -71,7 +71,7 @@ describe('ui/address_editor', () => {
         .map((row) => [row.querySelector('th')!.textContent, row.querySelector('td')!.textContent]);
     const title = (key: string) => t(`address_validation.unit.${key}`);
 
-    it('draws the button creating the address at the top, even when the OSM data is loaded after the panel', async () => {
+    it('draws the decisions first, then the button creating the address, even when the OSM data is loaded after the panel', async () => {
         const connection = fakeOsmConnection();
         const isDataLoaded = vi.spyOn(connection, 'isDataLoaded').mockReturnValue(false);
         vi.spyOn(context, 'connection').mockReturnValue(connection);
@@ -82,7 +82,7 @@ describe('ui/address_editor', () => {
         isDataLoaded.mockReturnValue(true);
         editor.error(api.service.getError(unit.id)!);
         const drawn = all('.registry-groups, .registry-destroyed, .registry-decisions, .registry-unit').map((node) => node.className);
-        expect(drawn).toEqual(['registry-groups', 'registry-destroyed', 'registry-decisions', 'registry-unit']);
+        expect(drawn).toEqual(['registry-decisions', 'registry-groups', 'registry-destroyed', 'registry-unit']);
     });
 
     it('shows a unit, with the number of its lot but not its owners', async () => {

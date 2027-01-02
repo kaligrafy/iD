@@ -4,6 +4,7 @@ import { groupBy, uniq } from 'es-toolkit';
 import { decidedPlaceOfDoor, decisionChoices } from '../../behavior/decisions';
 import { addressesOfDoor, type DoorAddresses } from '../../behavior/door_addresses';
 import { addressNotInRqa } from '../../behavior/missing_address';
+import { leftToDo } from '../../behavior/next_address';
 import { rqaPointsAloneAt } from '../../behavior/registry_links';
 import { warningsAbout } from '../../behavior/registry_warnings';
 import { t } from '../../core/localizer';
@@ -32,12 +33,12 @@ function textOf({ units, rqaPoints }: DecidedPlace): string {
 }
 
 /**
- * Sections of the panel of an OSM address or entrance (fork): the addresses to check of its property registry units,
- * the destroyed and removed ones of their lot, the form adding to an entrance the address the RQA does not have, and the decisions on
- * them, then what the property registry, the RQA and the DGEQ know of it, collapsed by default. There is none for a source
+ * Sections of the panel of an OSM address or entrance (fork). The first ones, above the fields of iD not to miss them: the
+ * addresses to check of its property registry units, then what is left to do and the decisions on them. The others: the
+ * destroyed and removed addresses of their lot, the form adding to an entrance the address the RQA does not have, then what the property registry, the RQA and the DGEQ know of it, collapsed by default. There is none for a source
  * without this address, nor for another element.
  * @param context The iD application context
- * @returns The sections, in their order
+ * @returns The first sections and the other ones, in their order
  */
 export function uiSectionsAddressSources(context: iD.Context) {
     let _entityIDs: EntityId[] = [];
@@ -65,7 +66,7 @@ export function uiSectionsAddressSources(context: iD.Context) {
             ? [ofDoor]
             : Object.values(groupBy(ofDoor.rqaPoints, ({ address }) => address.text)).map((rqaPoints) => ({ ...ofDoor, rqaPoints }));
         return [...places, ...others.map((point) => ({ units: [], rqaPoints: [point] }))]
-            .filter((place) => decisionChoices(place).length > 0);
+            .filter((place) => decisionChoices(place).length > 0 || leftToDo(context, place).length > 0);
     }
 
     function warnings(): Warning[] {
@@ -87,27 +88,11 @@ export function uiSectionsAddressSources(context: iD.Context) {
         return withEntityIDs(uiSection(id, context));
     }
 
-    const sections: any[] = [
+    const first: any[] = [
         newSection('registry-warnings')
             .shouldDisplay(() => warnings().length > 0)
             .content((selection: any) => {
                 renderWarnings(context, selection.classed('address-details', true), warnings());
-            }),
-        newSection('registry-destroyed')
-            .shouldDisplay(() => {
-                const [unit] = addresses().units;
-                return unit !== undefined && goneAddressesAt(unit.loc).length > 0;
-            })
-            .content((selection: any) => {
-                renderGoneAddresses(selection.classed('address-details', true), addresses().units[0].loc);
-            }),
-        newSection('registry-add-address')
-            .shouldDisplay(() => {
-                const { units } = addresses();
-                return units.length > 0 && addressNotInRqa(context, units) !== undefined;
-            })
-            .content((selection: any) => {
-                renderAddAddress(context, selection.classed('address-details', true), addresses().units);
             }),
         newSection('registry-decisions')
             .label(() => t.append('address_validation.decisions.title'))
@@ -126,6 +111,24 @@ export function uiSectionsAddressSources(context: iD.Context) {
                 blocks.each(function (this: HTMLElement, place: DecidedPlace) {
                     renderDecisions(context, d3_select(this), place);
                 });
+            })
+    ];
+    const others: any[] = [
+        newSection('registry-destroyed')
+            .shouldDisplay(() => {
+                const [unit] = addresses().units;
+                return unit !== undefined && goneAddressesAt(unit.loc).length > 0;
+            })
+            .content((selection: any) => {
+                renderGoneAddresses(selection.classed('address-details', true), addresses().units[0].loc);
+            }),
+        newSection('registry-add-address')
+            .shouldDisplay(() => {
+                const { units } = addresses();
+                return units.length > 0 && addressNotInRqa(context, units) !== undefined;
+            })
+            .content((selection: any) => {
+                renderAddAddress(context, selection.classed('address-details', true), addresses().units);
             }),
         newSection('registry-units')
             .label(() => t.append('address_validation.panel_title'))
@@ -139,6 +142,6 @@ export function uiSectionsAddressSources(context: iD.Context) {
             }),
         ...details.sections.map(withEntityIDs)
     ];
-    services.addressValidation?.onChange(() => { sections.forEach((section) => section.reRender()); });
-    return sections;
+    services.addressValidation?.onChange(() => { [...first, ...others].forEach((section) => section.reRender()); });
+    return { first, others };
 }

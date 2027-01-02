@@ -12,12 +12,16 @@ export interface RegistryToProcess {
     list(sector: Sector): AddressToProcess[] | null;
     /** Why the last list asked for was not received, null when it was, or while it is asked for */
     error(): Error | null;
+    /** Whether the list of this sector is the last one asked for, received or not */
+    isAsked(sector: Sector): boolean;
     /** Whether the API is making the list of this sector */
     isLoading(sector: Sector): boolean;
     /** Resolved once the list saved by the API is received, or known not to be, for the last sector loaded. Never rejects. */
     whenSaved(): Promise<void>;
     /** Load the list of a sector, which replaces the one of another sector at once. Never rejects. */
     load(sector: Sector): Promise<void>;
+    /** Call the handler each time a list is received */
+    onChange(handler: () => void): void;
 }
 
 /**
@@ -31,6 +35,11 @@ export function createRegistryToProcess(api: AddressApi): RegistryToProcess {
     let _error: Error | null = null;
     let _isLoading = false;
     let _saved = Promise.resolve();
+    const _handlers: (() => void)[] = [];
+
+    function tellChange() {
+        for (const handler of _handlers) handler();
+    }
 
     /** Use the last list made by the API until the new one is received. Without it, or with an API which does not save it,
      * the new one is waited for. */
@@ -40,13 +49,17 @@ export function createRegistryToProcess(api: AddressApi): RegistryToProcess {
             'propertyRegistry.savedAddressesToProcess',
             { municipalityCode, name }
         ).catch(() => null);
-        if (sector === _sector) _list ??= list;
+        if (sector !== _sector || _list || !list) return;
+        _list = list;
+        tellChange();
     }
 
     return {
         list: (sector) => (sector === _sector ? _list : null),
 
         error: () => _error,
+
+        isAsked: (sector) => sector === _sector,
 
         isLoading: (sector) => sector === _sector && _isLoading,
 
@@ -75,6 +88,11 @@ export function createRegistryToProcess(api: AddressApi): RegistryToProcess {
                 window.clearTimeout(timer);
                 if (sector === _sector) _isLoading = false;
             }
+            if (sector === _sector && !_error) tellChange();
+        },
+
+        onChange(handler) {
+            _handlers.push(handler);
         }
     };
 }

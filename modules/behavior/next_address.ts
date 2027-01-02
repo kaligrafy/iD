@@ -100,33 +100,52 @@ function doorOfPlace(context: iD.Context, { units, loc }: Place) {
     return units.length ? placeDoor(context, units) : doorAt(context, loc);
 }
 
-/** Whether a node is on the door of units having its address */
-function isOnDoorOfUnits(context: iD.Context, node: osmNode): boolean {
-    const units = placesOfDoor(context, node).flatMap((place) => place.units);
-    return units.some(({ addresses }) => hasOneOf(node.tags, addresses));
-}
+/** Whether two OSM nodes with the same address are told apart by their unit or their flats */
+const haveOtherUnits = ({ tags: a }: osmNode, { tags: b }: osmNode) => (
+    ['addr:unit', 'addr:flats'].some((key) => a[key] && b[key] && a[key] !== b[key])
+);
 
-/**
- * Whether the address of a place is on several OSM nodes, each on the door of its own units (fork), e.g. a church and the cell
- * tower beside it. It can be right, or one of them can be a duplicate: only the user can tell.
- * @param context The iD application context
- * @param place The place, whose door has one of these nodes
- */
-export function hasPossibleDuplicate(context: iD.Context, { units, rqaPoints }: DecidedPlace): boolean {
+/** Places whose OSM node has the same address as the one on the door of a place, when each of these nodes is on the door of
+ * its own units, e.g. a church and the cell tower beside it: none when the address is elsewhere too, or not on its door */
+function placesWithSameAddress(context: iD.Context, { units, rqaPoints }: DecidedPlace): DecidedPlace[] {
     const [first] = [...units, ...rqaPoints];
-    if (!first) return false;
+    if (!first) return [];
     const addresses = units.length ? units.flatMap((unit) => unit.addresses) : rqaPoints.map(({ address }) => address);
     const place = { units, point: undefined, loc: first.loc, addresses };
     const doorId = doorOfPlace(context, place)?.id;
-    const [own, others] = partition(doorsWithAddress(context, place), ({ id }) => id === doorId);
-    return own.length > 0 && others.length > 0 && others.every((node) => isOnDoorOfUnits(context, node));
+    const [[own], others] = partition(doorsWithAddress(context, place), ({ id }) => id === doorId);
+    if (!own) return [];
+    const places = others.filter((node) => !haveOtherUnits(own, node)).map((node) => (
+        placesOfDoor(context, node).filter((other) => other.units.some((unit) => hasOneOf(node.tags, unit.addresses)))
+    ));
+    return places.every((ofNode) => ofNode.length) ? places.flat() : [];
 }
 
-/** Whether the OSM nodes of a place are where they must be: a single one, on its door, or anywhere once confirmed by hand */
+/**
+ * Whether the address of a place is on several OSM nodes, each on the door of its own units (fork). It can be right, or one
+ * of them can be a duplicate: only the user can tell.
+ * @param context The iD application context
+ * @param place The place, whose door has one of these nodes
+ */
+export const hasPossibleDuplicate = (context: iD.Context, place: DecidedPlace): boolean => (
+    placesWithSameAddress(context, place).length > 0
+);
+
+/** Whether an address on several OSM nodes (see `hasPossibleDuplicate`) is still to confirm: neither confirmed at one of them,
+ * nor postponed or ignored */
+function isDuplicateToConfirm(context: iD.Context, place: DecidedPlace): boolean {
+    if ([...place.units, ...place.rqaPoints].some(isSetAside)) return false;
+    const others = placesWithSameAddress(context, place);
+    return others.length > 0 && ![place, ...others].some(isOsmPlaceConfirmed);
+}
+
+/** Whether the OSM nodes of a place are where they must be: a single one, on its door, or anywhere once confirmed by hand, at
+ * this place or at another one with the same address */
 function areNodesInPlace(context: iD.Context, place: Place): boolean {
     const { units, point } = place;
     const rqaPoints = point ? [point] : services.addressValidation.rqaPointsOf(units);
-    if (isOsmPlaceConfirmed(decidedPlace(units, rqaPoints))) return true;
+    const decided = decidedPlace(units, rqaPoints);
+    if ([decided, ...placesWithSameAddress(context, decided)].some(isOsmPlaceConfirmed)) return true;
     const [node, ...others] = doorsWithAddress(context, place);
     return node !== undefined && !others.length && node.id === doorOfPlace(context, place)?.id;
 }
@@ -182,8 +201,9 @@ function correctionOf(context: iD.Context, place: Place, addresses: string): str
         return t('address_validation.next_address_only_on_poi', { addresses, poi: utilDisplayLabel(poi, context.graph()) });
     }
     if (areNodesInPlace(context, place)) return t('address_validation.next_address_to_complete', { addresses });
-    const isDuplicate = hasPossibleDuplicate(context, { units: place.units, rqaPoints: place.point ? [place.point] : [] });
-    return t(`address_validation.next_address_${isDuplicate ? 'possible_duplicate' : 'to_correct_in_osm'}`, { addresses });
+    const decided = { units: place.units, rqaPoints: place.point ? [place.point] : [] };
+    if (hasPossibleDuplicate(context, decided)) return duplicateText(decided);
+    return t('address_validation.next_address_to_correct_in_osm', { addresses });
 }
 
 /** What is to do for an address */
@@ -199,24 +219,58 @@ function reasonOf(context: iD.Context, address: AddressToProcess): string {
     return t(`address_validation.next_address_${problem}`, { addresses: text });
 }
 
+/** Load the addresses to process of the active sector, unless they were already asked for: see `leftToDo` */
+export function loadLeftToDo() {
+    const { sector, toProcess } = services.addressValidation;
+    const current = sector.current();
+    if (current && !toProcess.isAsked(current)) toProcess.load(current);
+}
+
+/** Whether an address is the one of an OSM door without unit, far from its place */
+function isOfDoor(address: AddressToProcess, door: osmNode): boolean {
+    if (geoSphericalDistance([address.lon, address.lat], door.loc) > MAX_DISTANCE_M) return false;
+    return hasOneOf(door.tags, placeOf(address)?.addresses ?? []);
+}
+
 /** Addresses of a place in the list of the sector which are not settled, once its data is loaded */
-function leftOf(context: iD.Context, { units, rqaPoints }: DecidedPlace): AddressToProcess[] {
+function leftOf(context: iD.Context, { units, rqaPoints, door }: DecidedPlace): AddressToProcess[] {
     const { sector, toProcess } = services.addressValidation;
     const current = sector.current();
     const ids = new Set([...units.map(({ id }) => id), ...rqaPoints.flatMap((point) => point.ids)]);
     const listed = (current && toProcess.list(current)) ?? [];
-    return listed.filter((address) => ids.has((address.unitId ?? address.rqaId)!) && isSettled(context, address) === false);
+    return listed.filter((address) => (
+        (ids.has((address.unitId ?? address.rqaId)!) || (door && isOfDoor(address, door))) && isSettled(context, address) === false
+    ));
 }
 
-/** What is left to do for the addresses of a place in the list of the sector, once its data is loaded: each reason once */
+/** Addresses of a place, as in the texts telling what is to do: the ones without number only when there is no other */
+function textOfPlace({ units, rqaPoints }: DecidedPlace): string {
+    const addresses = units.length ? units.flatMap((unit) => unit.addresses) : rqaPoints.map(({ address }) => address);
+    const withNumber = addresses.filter(({ civics }) => civics.length);
+    return uniq((withNumber.length ? withNumber : addresses).map(({ text }) => text)).join(', ');
+}
+
+const duplicateText = (place: DecidedPlace) => (
+    t('address_validation.next_address_possible_duplicate', { addresses: textOfPlace(place) })
+);
+
+/** What is left to do for the addresses of a place, each reason once: everything Next address goes to, besides the warnings
+ * (see `warningsAbout`). The units to align and the possible duplicates are known without the list of the sector, the others
+ * once it is received (see `loadLeftToDo`). */
 export function leftToDo(context: iD.Context, place: DecidedPlace): string[] {
-    return uniq(leftOf(context, place).map((address) => reasonOf(context, address)));
+    const toAlign = new Set(services.addressValidation.sector.left().map(({ id }) => id));
+    const isToAlign = place.units.some(({ id }) => toAlign.has(id));
+    return uniq([
+        ...(isToAlign ? [t('address_validation.next_address_to_align', { addresses: textOfPlace(place) })] : []),
+        ...leftOf(context, place).map((address) => reasonOf(context, address)),
+        ...(isDuplicateToConfirm(context, place) ? [duplicateText(place)] : [])
+    ]);
 }
 
-/** Whether the OSM nodes of the addresses of a place are to correct, unless their place is confirmed (see
- * `DoorDecision`) */
+/** Whether the OSM nodes of the addresses of a place are to correct, or a possible duplicate, unless their place is confirmed
+ * (see `DoorDecision`) */
 export function isOsmPlaceToConfirm(context: iD.Context, place: DecidedPlace): boolean {
-    return leftOf(context, place).some((address) => (
+    return isDuplicateToConfirm(context, place) || leftOf(context, place).some((address) => (
         address.problem === 'to_correct_in_osm' && !areNodesInPlace(context, placeOf(address)!)
     ));
 }

@@ -47,7 +47,8 @@ describe('ui/sections/address_sources', () => {
                 : answer(event, arg)
         );
         panel = map.container.append('div');
-        sections = uiSectionsAddressSources(map.context);
+        const { first, others } = uiSectionsAddressSources(map.context);
+        sections = [...first, ...others];
         show(['n1']);
     }
 
@@ -63,6 +64,24 @@ describe('ui/sections/address_sources', () => {
         .map((row) => [row.querySelector('th')!.textContent, row.querySelector('td')!.textContent]);
     const detailsRequests = () => map.socket.requests.filter(({ event }) => event === 'propertyRegistry.addressDetails');
     const title = (key: string) => t(`address_validation.details.${key}`);
+
+    it('tells what is left to do for an OSM address far from its unit', async () => {
+        const far = metersFrom(FAKE_LOC, 60, 0);
+        await start({ content: { lots: [fakeLot()], units: [fakeUnit({ ...EVERYWHERE, aligned: true })], rqaPoints: [fakeRqaPoint()] } });
+        const { answer } = map.socket;
+        const [lon, lat] = FAKE_LOC;
+        map.socket.answer = (event, arg) => (
+            event === 'propertyRegistry.addressesToProcess'
+                ? { status: 'ok', result: [{ unitId: 'unit-1', rqaId: null, lon, lat, problem: 'to_correct_in_osm' }] }
+                : answer(event, arg)
+        );
+        map.addNode(far, { 'addr:housenumber': '12', 'addr:street': 'Rue A' }, 'n3');
+        await map.service.sector.follow(FAKE_LOC);
+        show(['n3']);
+        await vi.waitFor(() => expect(texts('.registry-to-process')).toEqual([
+            t('address_validation.next_address_to_correct_in_osm', { addresses: '12 Rue A' })
+        ]));
+    });
 
     it('has a collapsed section for each source with the address, without request', async () => {
         await start();
