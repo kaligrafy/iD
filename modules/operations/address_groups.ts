@@ -1,4 +1,4 @@
-import { addressActions, addressChoices, rqaPointChoices, type AddressActionId } from '../behavior/address_groups';
+import { addressActions, addressChoices, buildingWarnings, rqaPointChoices, type AddressActionId } from '../behavior/address_groups';
 import { createSelectedAddresses, groupSelectedAddresses, selectedCreations, selectedGroups } from '../behavior/selected_addresses';
 import { t } from '../core/localizer';
 import type { PlacedRqaPoint, PlacedUnit } from '../core/registry_lots';
@@ -40,7 +40,7 @@ export function operationsAddressGroups(context: iD.Context, door: osmNode | und
     const choices = !door && rqaPoint ? rqaPointChoices(context, rqaPoint) : addressChoices(context, door ? [door] : [], door ? [] : units);
     if (!choices) return [];
     return addressActions(choices).map(({ id, name, description, perform }) => (
-        addressOperation(id, name, description, () => { perform(context, choices); })
+        addressOperation(id, name, [description, ...buildingWarnings(choices)].join(' '), () => { perform(context, choices); })
     ));
 }
 

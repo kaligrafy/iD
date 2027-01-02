@@ -288,6 +288,64 @@ describe('behavior/address_groups', () => {
         expect(choices(selected)).toBeUndefined();
     });
 
+    describe('an address that a building has', () => {
+        const HOUSE = { building: 'house' };
+        const building = () => map.context.entity('w1').tags;
+        const addBuilding = (tags: Tags) => { map.context.history().merge(fakeArea(at(3, -3), 8, { ...HOUSE, ...tags })); };
+
+        it.each([
+            { description: 'a new node', osmNodes: [], selected: [], entrance: {} as Tags },
+            { description: 'the entrance of the unit', osmNodes: [{ tags: { entrance: 'main' } }], selected: ['n1'], entrance: { entrance: 'main' } }
+        ])('is moved to $description with its other tags, in one step to undo', async ({ osmNodes, selected, entrance }) => {
+            await start({ rqaPoints: [rqa('12')] }, osmNodes);
+            addBuilding({ 'addr:housenumber': '12', 'addr:street': 'Rue A', 'addr:flats': '1-2' });
+            const before = building();
+            expect(summary(choices(selected))).toEqual({ missing: ['12'], isCreation: true });
+            createAddress(map.context, choices(selected)!);
+            expect(building()).toEqual({ ...HOUSE, area: 'yes' });
+            expect(nodes().map(({ loc, tags }) => ({ loc, tags }))).toEqual([{ loc: FAKE_LOC, tags: tagsOf('12', { 'addr:flats': '1-2', ...entrance }) }]);
+            map.context.undo();
+            expect(building()).toEqual(before);
+        });
+
+        it('leaves the other numbers on the building', async () => {
+            await start({ rqaPoints: [rqa('12')] });
+            addBuilding(tagsOf('10;12'));
+            createAddress(map.context, choices()!);
+            expect(building()['addr:housenumber']).toBe('10');
+            expect(numbers()).toEqual(['10', '12']);
+        });
+
+        it.each([
+            { description: 'separated', perform: separateAddresses, expected: ['12', '12A'] },
+            { description: 'grouped', perform: groupAddresses, expected: ['12;12A'] }
+        ])('is removed from it when its suffixes are $description', async ({ perform, expected }) => {
+            await start({ rqaPoints: [rqa('12'), rqa('12A')] });
+            addBuilding(tagsOf('12;12A'));
+            perform(map.context, choices()!);
+            expect(building()['addr:housenumber']).toBeUndefined();
+            expect(numbers()).toEqual(expected);
+        });
+
+        it('is moved where an RQA point without unit is', async () => {
+            await start({ units: [], rqaPoints: [rqa('14', { loc: at(1, 1) })] });
+            addBuilding(tagsOf('14'));
+            createAddress(map.context, rqaPointChoices(map.context, map.service.getError('rqa-14')!.rqaPoint!)!);
+            expect(building()['addr:housenumber']).toBeUndefined();
+            expect(nodes().map(({ loc }) => isSamePoint(loc, at(1, 1)))).toEqual([true]);
+        });
+
+        it('is not moved when a node has it too, nor before the unit is on its door', async () => {
+            await start({ rqaPoints: [rqa('12')] }, [{ loc: at(6, 0), tags: tagsOf('12') }]);
+            addBuilding(tagsOf('12'));
+            expect(choices()).toBeUndefined();
+            map.remove();
+            await start({ units: [unit('a', '12', { aligned: false })], rqaPoints: [rqa('12')] });
+            addBuilding(tagsOf('12'));
+            expect(choices()).toBeUndefined();
+        });
+    });
+
     describe('rqaPointChoices', () => {
         const POINT = at(5, 5);
         const ofPoint = () => rqaPointChoices(map.context, map.service.getError('rqa-14')!.rqaPoint!);

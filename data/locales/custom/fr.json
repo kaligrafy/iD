@@ -319,6 +319,7 @@
             "groups": {
                 "create": {
                     "title": "Créer l’adresse OSM",
+                    "from_building": "Déplacer l’adresse du bâtiment sur un nœud",
                     "annotation": "Créer une adresse OSM"
                 },
                 "separate": {
@@ -351,6 +352,9 @@
                 },
                 "elsewhere": "{addresses}: ni dans OSM ni dans le RQA à moins de 150 m. Son nœud est créé ici, à déplacer ensuite n’importe où.",
                 "missing": "Dans le RQA, pas dans OSM: {addresses}. Rien n’est envoyé avant le changeset.",
+                "on_building": "Dans OSM sur le bâtiment, qui donne son adresse au nœud: {addresses}.",
+                "differs": "{address}: le bâtiment a {key}={building}, le RQA a {rqa}. Le nœud prend la valeur du RQA.",
+                "not_in_rqa": "{address}: le bâtiment a {key}={building}, absent du RQA. Le nœud le reprend.",
                 "on_area": "Dans OSM seulement sur un polygone, pas sur cette entrée: {addresses}.",
                 "units": "Les unités ne sont pas écrites dans OSM: séparées, elles ont {count} nœuds avec la même adresse.",
                 "nodes": "Nœuds OSM à agréger: {addresses}.",

@@ -2,7 +2,7 @@ import { select as d3_select } from 'd3-selection';
 
 import { behaviorAddressPoints } from '../../../modules/behavior/address_points';
 import { behaviorPresetShortcuts } from '../../../modules/behavior/preset_shortcuts';
-import { groupSelectedAddresses, selectedGroups } from '../../../modules/behavior/selected_addresses';
+import { createSelectedAddresses, groupSelectedAddresses, selectedGroups } from '../../../modules/behavior/selected_addresses';
 import { selectedPlaces } from '../../../modules/behavior/selected_units';
 import { presetShortcuts } from '../../../modules/core/preset_shortcuts';
 import { isSamePoint } from '../../../modules/core/registry_doors';
@@ -13,7 +13,7 @@ import { modeSelectError } from '../../../modules/modes/select_error';
 import { editMenuOperations } from '../../../modules/operations/edit_menu';
 import type { NodeId, osmNode } from '../../../modules/osm';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeAddress, fakeArea, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
 describe('behavior/selected_addresses', () => {
     const at = (east: number, north: number) => metersFrom(FAKE_LOC, east, north);
@@ -65,6 +65,18 @@ describe('behavior/selected_addresses', () => {
         expect(map.message()).toBe('Address groups made: 2.');
         map.context.undo();
         expect(numbers()).toEqual([]);
+    });
+
+    it('moves the addresses of the selected buildings to nodes, except the ones which are not as in the RQA', async () => {
+        await start({ units: [unit('a', '12', FAKE_LOC), unit('c', '20', NEXT_LOT)], rqaPoints: [rqa('12', FAKE_LOC), rqa('20', NEXT_LOT, { 'addr:postcode': 'H7X 1A1' })] });
+        map.context.history().merge([
+            ...fakeArea(FAKE_LOC, 10, tagsOf('12', { building: 'house' })),
+            ...fakeArea(NEXT_LOT, 10, tagsOf('20', { building: 'house', 'addr:postcode': 'H7X 1A2' }), 'w2')
+        ]);
+        lassoBothLots();
+        createSelectedAddresses(map.context);
+        expect((map.context.history().changes().created as osmNode[]).map(({ tags }) => tags['addr:housenumber'])).toEqual(['12']);
+        expect(['w1', 'w2'].map((id) => map.context.entity(id as `w${number}`).tags['addr:housenumber'])).toEqual([undefined, '20']);
     });
 
     /** One lot with two units at each of three places, as the doors of a row of houses */

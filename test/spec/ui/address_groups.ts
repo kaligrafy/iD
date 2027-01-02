@@ -69,6 +69,46 @@ describe('ui/address_groups', () => {
         expect({ text: texts('p').join(), buttons: texts('button') }).toEqual(expected);
     });
 
+    it('moves the address of the building to a node', async () => {
+        await start([rqa('12')]);
+        map.context.history().merge(fakeArea(FAKE_LOC, 10, { ...tagsOf('12'), building: 'house' }));
+        render();
+        expect({ text: texts('p').join(), buttons: texts('button') }).toEqual({
+            text: 'In OSM on the building, which gives its address to the node: 12 Rue A.', buttons: ['Move the address of the building to a node']
+        });
+        click('Move the address of the building to a node');
+        expect(numbers()).toEqual(['12']);
+    });
+
+    it.each<{ description: string; tags: Tags; expected: string[] }>([
+        { description: 'the same tags', tags: { 'addr:postcode': 'H7X 1A1' }, expected: [] },
+        { description: 'a province, and no postal code', tags: { 'addr:province': 'QC', 'addr:state': 'QC' }, expected: [] },
+        {
+            description: 'another postal code',
+            tags: { 'addr:postcode': 'H7X 1A2' },
+            expected: ['12 Rue A: the building has addr:postcode=H7X 1A2, the RQA has H7X 1A1. The node gets the one of the RQA.']
+        },
+        {
+            description: 'another spelling of its street',
+            tags: { 'addr:street': 'rue A' },
+            expected: ['12 Rue A: the building has addr:street=rue A, the RQA has Rue A. The node gets the one of the RQA.']
+        },
+        {
+            description: 'a tag that the RQA does not have',
+            tags: { 'addr:suburb': 'Laval-Ouest' },
+            expected: ['12 Rue A: the building has addr:suburb=Laval-Ouest, the RQA does not have it. The node gets it.']
+        }
+    ])('warns before the move when the building does not have the address of the RQA: $description', async ({ tags, expected }) => {
+        const osmTags = { ...tagsOf('12'), 'addr:postcode': 'H7X 1A1' };
+        await start([{ ...rqa('12'), osmTags }]);
+        map.context.history().merge(fakeArea(FAKE_LOC, 10, { ...tagsOf('12'), ...tags, building: 'house' }));
+        render();
+        expect(texts('.registry-groups-blocker')).toEqual(expected);
+        click('Move the address of the building to a node');
+        const [node] = map.context.history().changes().created as osmNode[];
+        expect(node.tags).toEqual({ ...osmTags, ...('addr:suburb' in tags && tags) });
+    });
+
     it('tells when the address is only on an area', async () => {
         await start([rqa('12')]);
         map.addNode(FAKE_LOC, { entrance: 'main' }, 'n1');
