@@ -57,14 +57,16 @@ export type SourcesOf = (address: RegistryAddress) => string[];
  * on the doors.
  * @param context The iD application context
  * @param extent Extent of the places
- * @param options `withPois`: whether an address only on a point of interest, e.g. a shop, is in OSM
+ * @param options `withPois`: whether an address only on a point of interest, e.g. a shop, is in OSM. `withAreas`: whether one only
+ * on a way or a relation, e.g. a park, is.
  */
-export function addressSourcesAround(context: iD.Context, extent: geoExtent, { withPois = true } = {}): SourcesOf {
+export function addressSourcesAround(context: iD.Context, extent: geoExtent, { withPois = true, withAreas = true } = {}): SourcesOf {
     const graph = context.graph();
     const osm = new Set<string>();
     for (const entity of context.history().intersects(extent.padByMeters(MAX_DISTANCE_M)) as OsmEntity[]) {
         const keys = osmKeys(entity.tags);
         if (!keys.length || isInterpolationEnd(graph, entity) || (!withPois && isPoi(graph, entity))) continue;
+        if (!withAreas && entity.type !== 'node') continue;
         for (const key of keys) osm.add(key);
     }
     return ({ civics, street, sources }) => {

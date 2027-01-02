@@ -3,7 +3,7 @@ import type { RqaPoint } from '../../../modules/core/registry_types';
 import type { NodeId, osmNode } from '../../../modules/osm';
 import { renderAddressGroups } from '../../../modules/ui/address_groups';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeAddress, fakeArea, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
 describe('ui/address_groups', () => {
     const tagsOf = (housenumber: string): Tags => ({ 'addr:housenumber': housenumber, 'addr:street': 'Rue A' });
@@ -67,6 +67,16 @@ describe('ui/address_groups', () => {
         await start(rqaPoints, housenumbers);
         render(selected);
         expect({ text: texts('p').join(), buttons: texts('button') }).toEqual(expected);
+    });
+
+    it('tells when the address is only on an area', async () => {
+        await start([rqa('12')]);
+        map.addNode(FAKE_LOC, { entrance: 'main' }, 'n1');
+        map.context.history().merge(fakeArea(FAKE_LOC, 40, { ...tagsOf('12'), leisure: 'park' }));
+        render(['n1']);
+        expect({ text: texts('p').join(), buttons: texts('button') }).toEqual({
+            text: 'In OSM only on an area, not on this entrance: 12 Rue A.', buttons: ['Create the OSM address']
+        });
     });
 
     it.each([

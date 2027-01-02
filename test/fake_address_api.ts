@@ -14,6 +14,7 @@ import type {
 } from '../modules/core/registry_types';
 import { geoExtent, geoMetersToLat, geoMetersToLon, geoRawMercator, geoZoomToScale } from '../modules/geo';
 import type { Vec2 } from '../modules/geo/vector';
+import { osmNode, osmWay, type OsmEntity } from '../modules/osm';
 import { createAddressValidation } from '../modules/services/address_validation';
 
 /**
@@ -254,6 +255,12 @@ export function fakeLot(
         state: 'current',
         ...properties
     };
+}
+
+/** Closed way of OSM, with its nodes: a square of this size around a location, in metres */
+export function fakeArea(loc: Vec2, size: number, tags: Tags, id: `w${number}` = 'w1'): OsmEntity[] {
+    const nodes = rectangleRing(loc, size, size).slice(0, 4).map((corner, i) => new osmNode({ id: `n${id.slice(1)}0${i}` as `n${number}`, loc: corner }));
+    return [...nodes, new osmWay({ id, nodes: [...nodes, nodes[0]].map((node) => node.id), tags: { ...tags, area: 'yes' } })];
 }
 
 /** Answer of the API for the tile with these bounds, in a property registry with this content */

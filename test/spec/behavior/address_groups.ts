@@ -8,7 +8,7 @@ import { geoSphericalDistance } from '../../../modules/geo';
 import type { Vec2 } from '../../../modules/geo/vector';
 import { osmRelation, osmWay, type NodeId, type osmNode } from '../../../modules/osm';
 import { addressMap } from '../../address_map';
-import { FAKE_LOC, fakeAddress, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
+import { FAKE_LOC, fakeAddress, fakeArea, fakeLot, fakeRqaPoint, fakeUnit, metersFrom } from '../../fake_address_api';
 
 describe('behavior/address_groups', () => {
     const at = (east: number, north: number) => metersFrom(FAKE_LOC, east, north);
@@ -266,6 +266,26 @@ describe('behavior/address_groups', () => {
         await start({ rqaPoints: [rqa('12')] }, [{ tags: { entrance: 'main' } }]);
         createAddress(map.context, choices(['n1'])!);
         expect(nodes().map(({ id, tags }) => ({ id, tags }))).toEqual([{ id: 'n1', tags: tagsOf('12', { entrance: 'main' }) }]);
+    });
+
+    it.each([
+        { description: 'on the entrance of the unit', nodes: [{ tags: { entrance: 'main' } }], selected: ['n1'], expected: { missing: ['12'], isCreation: true } },
+        { description: 'on a unit without entrance', nodes: [], selected: [], expected: undefined },
+        {
+            description: 'on the entrance of the unit, another node having it',
+            nodes: [{ tags: { entrance: 'main' } }, { loc: at(6, 0), tags: tagsOf('12') }],
+            selected: ['n1'],
+            expected: undefined
+        },
+        { description: 'on another entrance', nodes: [{ loc: at(6, 0), tags: { entrance: 'main' } }], selected: ['n1'], expected: undefined }
+    ])('an address that only an area has, e.g. a park, can be created $description', async ({ nodes: osmNodes, selected, expected }) => {
+        await start({ rqaPoints: [rqa('12')] }, osmNodes);
+        map.context.history().merge(fakeArea(FAKE_LOC, 40, tagsOf('12', { leisure: 'park' })));
+        expect(summary(choices(selected))).toEqual(expected);
+        if (!expected) return;
+        createAddress(map.context, choices(selected)!);
+        expect(map.context.entity('n1' as NodeId).tags).toEqual(tagsOf('12', { entrance: 'main' }));
+        expect(choices(selected)).toBeUndefined();
     });
 
     describe('rqaPointChoices', () => {
