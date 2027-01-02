@@ -130,6 +130,16 @@ describe('ui/address_decisions', () => {
         expect(all('option[value=confirm_osm_place]').map((node) => node.textContent)).toEqual([choice]);
     });
 
+    it('names the nodes with the same address when they are confirmed', async () => {
+        const other = metersFrom(FAKE_LOC, 30, 0);
+        await start({ units: [fakeUnit({ aligned: true, remarks: [{ kind: 'confirm_osm_place', text: null }] }), fakeUnit({ id: 'other', loc: other, aligned: true })] });
+        for (const loc of [FAKE_LOC, other]) map.addNode(loc, { 'addr:housenumber': '12', 'addr:street': 'Rue A' }, loc === other ? 'n2' : 'n1');
+        draw();
+        expect(saved()).toEqual(['Nodes with the same address confirmed: not duplicates']);
+        expect(all('option[value=confirm_osm_place]').map((node) => node.textContent))
+            .toEqual(['Confirm that the nodes with the same address are not duplicates']);
+    });
+
     describe('approximate point', () => {
         /** To the farthest corner of the lot of 20 m, from its center */
         const PROPOSED = 15;

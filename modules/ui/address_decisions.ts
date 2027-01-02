@@ -2,7 +2,7 @@ import { areaWithAddress } from '../behavior/address_areas';
 import { approximablePoint, setMaxError } from '../behavior/approximate_points';
 import { decisionChoices, IGNORE_REASONS, isIgnoreChoice, SAVED_TEXTS, savedRemarks, takeDecision, undoDecision, type DecisionChoice } from '../behavior/decisions';
 import { errorLineEnd, hideErrorLine, showErrorLine } from '../behavior/error_line';
-import { leftToDo } from '../behavior/next_address';
+import { hasPossibleDuplicate, leftToDo } from '../behavior/next_address';
 import { elementsStillInOsm, postponedPart, removeFromOsm } from '../behavior/removed_address';
 import { t } from '../core/localizer';
 import { errorBetween, farthestCorner, locAtDistance, MAX_ERROR_M } from '../core/registry_approximation';
@@ -64,9 +64,16 @@ function activeChoice(listed: ListedDecision[], choices: DecisionChoice[]): Fill
 /** Active action each form was last given */
 const _activeByForm = new WeakMap<HTMLFormElement, FilledChoice>();
 
-/** Decisions saved on a place: each text once
- * @param area Name of the OSM area having its address, without node (see `areaWithAddress`) */
-function listedDecisions(place: DecidedPlace, area: string | undefined): ListedDecision[] {
+/** What `confirm_osm_place` confirms for a place, with the key of its texts: several nodes with the same address, the address of
+ * an area without node, or else the position of its node */
+function confirmedOf(context: iD.Context, place: DecidedPlace) {
+    if (hasPossibleDuplicate(context, place)) return { key: 'confirm_osm_duplicates' };
+    const area = areaWithAddress(context, place);
+    return area ? { key: 'confirm_osm_area', area: utilDisplayLabel(area, context.graph()) } : { key: 'confirm_osm_place' };
+}
+
+/** Decisions saved on a place: each text once */
+function listedDecisions(place: DecidedPlace, confirmed: ReturnType<typeof confirmedOf>): ListedDecision[] {
     const postponed = [...place.units, ...place.rqaPoints].flatMap(({ postponed: decision }) => decision ?? []).map((decision) => ({
         decision: 'postpone' as const,
         text: decision.reason ?? '',
@@ -82,8 +89,8 @@ function listedDecisions(place: DecidedPlace, area: string | undefined): ListedD
             : t('address_validation.approximate.saved')
     }));
     const remarks = savedRemarks(place).map(({ kind, text }) => {
-        const saved = kind === 'confirm_osm_place' && area
-            ? t('address_validation.decisions.saved.confirm_osm_area', { area })
+        const saved = kind === 'confirm_osm_place'
+            ? t(`address_validation.decisions.saved.${confirmed.key}`, { area: confirmed.area })
             : t(`address_validation.decisions.saved.${kind}`);
         return { decision: kind, text: text ?? '', label: text ? `${saved}: ${text}` : saved };
     });
@@ -102,9 +109,8 @@ function listedDecisions(place: DecidedPlace, area: string | undefined): ListedD
  */
 export function renderDecisions(context: iD.Context, body: any, place: DecidedPlace) {
     const choices = decisionChoices(place);
-    const areaEntity = areaWithAddress(context, place);
-    const area = areaEntity && utilDisplayLabel(areaEntity, context.graph());
-    const listed = listedDecisions(place, area);
+    const confirmed = confirmedOf(context, place);
+    const listed = listedDecisions(place, confirmed);
     const isShown = choices.length > 0 || listed.length > 0;
     const key = [...place.units, ...place.rqaPoints].map(({ id }) => id).join();
 
@@ -165,8 +171,8 @@ export function renderDecisions(context: iD.Context, body: any, place: DecidedPl
         .join('option')
         .order()
         .attr('value', (choice: string) => choice)
-        .text((choice: string) => (choice === 'confirm_osm_place' && area
-            ? t('address_validation.decisions.choices.confirm_osm_area', { area })
+        .text((choice: string) => (choice === 'confirm_osm_place'
+            ? t(`address_validation.decisions.choices.${confirmed.key}`, { area: confirmed.area })
             : t(`address_validation.decisions.${choice ? `choices.${choice}` : 'choose'}`)));
 
     const formNode: HTMLFormElement | null = form.node();
